@@ -12,4 +12,14 @@
     <PackageReference Include="BenchmarkDotNet" />
   </ItemGroup>
 
+  <!--
+    The tokeniser is internal, and the library grants internals to the test assembly only. The benchmarks compile the
+    same source files so they measure the production code.
+  -->
+  <ItemGroup>
+    <Compile Include="..\src\EccentricWare.Web3.RPC\Parsing\JsonTokenizer.cs" Link="Tokeniser\Linked\JsonTokenizer.cs" />
+    <Compile Include="..\src\EccentricWare.Web3.RPC\Parsing\JsonTokenKind.cs" Link="Tokeniser\Linked\JsonTokenKind.cs" />
+    <Compile Include="..\src\EccentricWare.Web3.RPC\Parsing\JsonTokenizerError.cs" Link="Tokeniser\Linked\JsonTokenizerError.cs" />
+  </ItemGroup>
+
 </Project>
