@@ -25,6 +25,52 @@ EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus.ShapeMismatch = 5 -> Ecc
 EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus.Success = 0 -> EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus
 EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus.UnexpectedBody = 4 -> EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus
 EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus.UpstreamBatchRejected = 6 -> EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus
+EccentricWare.Web3.RPC.Diagnostics.IRpcEventSink
+EccentricWare.Web3.RPC.Diagnostics.IRpcEventSink.IsEnabled(EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel level, EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory category) -> bool
+EccentricWare.Web3.RPC.Diagnostics.IRpcEventSink.OnEvent(in EccentricWare.Web3.RPC.Diagnostics.RpcEvent e) -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.Bytes.get -> long
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.Bytes.init -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.Category.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.ConnectionId.get -> long
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.ConnectionId.init -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.Count.get -> long
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.Count.init -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.Duration.get -> System.TimeSpan
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.Duration.init -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.ErrorCode.get -> int
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.ErrorCode.init -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.Exception.get -> System.Exception?
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.Exception.init -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.Excerpt.get -> System.ReadOnlySpan<byte>
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.Excerpt.init -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.ExchangeId.get -> long
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.ExchangeId.init -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.Flags.get -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.Flags.init -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.FormatMessage(System.Span<char> destination) -> int
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.HttpStatus.get -> int
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.HttpStatus.init -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.Id.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.Level.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.MessageIndex.get -> int
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.MessageIndex.init -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.MethodId.get -> EccentricWare.Web3.RPC.Methods.RpcMethodId
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.MethodId.init -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.MethodName.get -> System.ReadOnlySpan<byte>
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.MethodName.init -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.RelatedId.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.RelatedId.init -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.RpcEvent() -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.RpcEvent(EccentricWare.Web3.RPC.Diagnostics.RpcEventId id, EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel level, EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory category) -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.Status.get -> int
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.Status.init -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.StatusKind.get -> EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.StatusKind.init -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.Timestamp.get -> System.DateTimeOffset
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.Timestamp.init -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.TraceId.get -> System.Diagnostics.ActivityTraceId
+EccentricWare.Web3.RPC.Diagnostics.RpcEvent.TraceId.init -> void
 EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
 EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory.Classification = 4 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
 EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory.Consumer = 32768 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
@@ -39,6 +85,24 @@ EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory.Resources = 512 -> Eccentric
 EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory.Subscription = 128 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
 EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory.Transport = 16 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
 EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory.WebSocket = 64 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
+EccentricWare.Web3.RPC.Diagnostics.RpcEventHub
+EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.Builder
+EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.Builder.AddSink(EccentricWare.Web3.RPC.Diagnostics.IRpcEventSink! sink) -> EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.Builder!
+EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.Builder.Build() -> EccentricWare.Web3.RPC.Diagnostics.RpcEventHub!
+EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.Builder.Builder() -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.Builder.IncludeUnlistedMethodNames(bool value) -> EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.Builder!
+EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.Builder.SetLevel(EccentricWare.Web3.RPC.Diagnostics.RpcEventId id, EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel level) -> EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.Builder!
+EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.Builder.SetRateLimit(int perSecondForWarningAndBelow) -> EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.Builder!
+EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.Builder.UseTimeProvider(System.TimeProvider! time) -> EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.Builder!
+EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.Emit(in EccentricWare.Web3.RPC.Diagnostics.RpcEvent e) -> bool
+EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.IncludeUnlistedMethodNames.get -> bool
+EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.IsEnabled(EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel level, EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory category) -> bool
+EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.RateLimit.get -> int
+EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+EccentricWare.Web3.RPC.Diagnostics.RpcEventId.Equals(EccentricWare.Web3.RPC.Diagnostics.RpcEventId other) -> bool
+EccentricWare.Web3.RPC.Diagnostics.RpcEventId.RpcEventId() -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEventId.RpcEventId(int value) -> void
+EccentricWare.Web3.RPC.Diagnostics.RpcEventId.Value.get -> int
 EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel
 EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel.Critical = 5 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel
 EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel.Debug = 1 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel
@@ -592,8 +656,13 @@ EccentricWare.Web3.RPC.Writing.RpcWriteStatus.InvalidState = 2 -> EccentricWare.
 EccentricWare.Web3.RPC.Writing.RpcWriteStatus.NotCanonicalisable = 4 -> EccentricWare.Web3.RPC.Writing.RpcWriteStatus
 EccentricWare.Web3.RPC.Writing.RpcWriteStatus.ResourceExhausted = 1 -> EccentricWare.Web3.RPC.Writing.RpcWriteStatus
 EccentricWare.Web3.RPC.Writing.RpcWriteStatus.Success = 0 -> EccentricWare.Web3.RPC.Writing.RpcWriteStatus
+const EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.DefaultRateLimit = 100 -> int
+const EccentricWare.Web3.RPC.Diagnostics.RpcEventId.MinConsumerId = 60000 -> int
 const EccentricWare.Web3.RPC.Fields.RpcField.NotPositional = 255 -> byte
 const EccentricWare.Web3.RPC.Solana.SolanaFieldIds.Protocol = EccentricWare.Web3.RPC.RpcProtocol.Solana -> EccentricWare.Web3.RPC.RpcProtocol
+override EccentricWare.Web3.RPC.Diagnostics.RpcEventId.Equals(object? obj) -> bool
+override EccentricWare.Web3.RPC.Diagnostics.RpcEventId.GetHashCode() -> int
+override EccentricWare.Web3.RPC.Diagnostics.RpcEventId.ToString() -> string!
 override EccentricWare.Web3.RPC.Fields.RpcFieldId.Equals(object? obj) -> bool
 override EccentricWare.Web3.RPC.Fields.RpcFieldId.GetHashCode() -> int
 override EccentricWare.Web3.RPC.JsonRange.Equals(object? obj) -> bool
@@ -612,6 +681,47 @@ override EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.ToString() -> string
 override EccentricWare.Web3.RPC.RpcParseContext.GetHashCode() -> int
 override EccentricWare.Web3.RPC.RpcParseError.GetHashCode() -> int
 static EccentricWare.Web3.RPC.Buffers.RpcBufferPool.Shared.get -> EccentricWare.Web3.RPC.Buffers.RpcBufferPool!
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.Disabled.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventHub!
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.NextExchangeId() -> long
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.BackpressureOverflow.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.CallOutcomeUnknown.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.CorrelationFailed.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.EventSinkFaulted.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.EventsSuppressed.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.ForwardFailed.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.HttpStatusError.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.IngestTimeout.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.InterceptorFaulted.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.InterceptorTimedOut.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.LateResponse.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.MessageRejected.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.MessageRejectedByInterceptor.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.MessageTooLarge.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.MethodFoldVariant.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.NotificationDropped.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.PayloadParsed.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.PayloadRejected.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.RequestSent.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.ResourceExhausted.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.ResponseMutated.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.ResponseReceived.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.ResponseTooLarge.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.SubscriptionCreated.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.SubscriptionLost.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.SuspiciousInput.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.TransportFailed.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.UnattributedError.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.UndecidedMessage.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.UnknownSubscription.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.UnlistedMethod.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.UpstreamBatchRejected.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.UpstreamTimeout.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.UpstreamTruncated.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.WebSocketClosed.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.WebSocketConnected.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.WebSocketReconnecting.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.operator !=(EccentricWare.Web3.RPC.Diagnostics.RpcEventId left, EccentricWare.Web3.RPC.Diagnostics.RpcEventId right) -> bool
+static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.operator ==(EccentricWare.Web3.RPC.Diagnostics.RpcEventId left, EccentricWare.Web3.RPC.Diagnostics.RpcEventId right) -> bool
 static EccentricWare.Web3.RPC.Fields.RpcFieldId.operator !=(EccentricWare.Web3.RPC.Fields.RpcFieldId left, EccentricWare.Web3.RPC.Fields.RpcFieldId right) -> bool
 static EccentricWare.Web3.RPC.Fields.RpcFieldId.operator ==(EccentricWare.Web3.RPC.Fields.RpcFieldId left, EccentricWare.Web3.RPC.Fields.RpcFieldId right) -> bool
 static EccentricWare.Web3.RPC.JsonRange.operator !=(EccentricWare.Web3.RPC.JsonRange left, EccentricWare.Web3.RPC.JsonRange right) -> bool
