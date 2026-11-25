@@ -61,6 +61,13 @@ internal sealed class PooledList<T> : IDisposable
         }
     }
 
+    /// <summary>
+    /// The backing array, for readers that must not throw on a torn read (the envelope's seqlock, §5.3). Its length can
+    /// differ from <see cref="Count"/>, and slots at or past <see cref="Count"/> hold stale data, so bound-check every
+    /// index against both. <see cref="Add"/> and <see cref="Dispose"/> may replace the array.
+    /// </summary>
+    public T[] RawItems => _items;
+
     /// <summary>The elements as a span. A later <see cref="Add"/> may move them, so do not keep the span across one.</summary>
     /// <returns>A span over the first <see cref="Count"/> slots.</returns>
     public Span<T> AsSpan() => _items.AsSpan(0, _count);

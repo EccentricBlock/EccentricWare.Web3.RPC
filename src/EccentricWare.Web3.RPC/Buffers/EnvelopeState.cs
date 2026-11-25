@@ -1,0 +1,471 @@
+using System.Runtime.ExceptionServices;
+using EccentricWare.Web3.RPC.Fields;
+
+namespace EccentricWare.Web3.RPC.Buffers;
+
+/// <summary>
+/// The pooled state behind an <see cref="RpcEnvelope"/> handle (§5.3): the payload, the arena, the message, field, fact
+/// and error-offset tables, and the generation counter that invalidates old handles.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Lifetime.</b> <see cref="Rent"/> takes a state from the pool of the given <see cref="RpcBufferPool"/>, or allocates
+/// one on a miss. The parser populates it through the internal members below and then calls <see cref="CreateEnvelope"/>.
+/// <see cref="RpcEnvelope.Dispose"/> claims the state by a compare-and-swap on <see cref="Generation"/>; the single
+/// winner calls <see cref="ReleaseAndReturn"/>. A full pool drops the state and suppresses its finaliser.
+/// </para>
+/// <para>
+/// <b>Finaliser.</b> A rented state that becomes unreachable (a leaked envelope) returns its buffers and budget from
+/// the finaliser. The finaliser does not put the state back in the pool: resurrecting it would need
+/// <see cref="GC.ReRegisterForFinalize"/> and would hand the pool an object that the finaliser thread touched last.
+/// A leak is a bug, so it costs one state allocation on a later pool miss instead. Pooled states are reachable from the
+/// pool, so their finaliser never runs in steady state; if the whole pool dies, it finds nothing to release.
+/// </para>
+/// <para>
+/// <b>Tables.</b> One message, 24 fields and 4 facts live inline (§5.4), so a single call rents only its payload.
+/// Larger tables spill to pooled lists. The fact table is cleared on return; the offset-only tables are not (§5.5).
+/// </para>
+/// <para>
+/// <b>Threading.</b> One owner populates and reads a state (§4.5). The <c>TryRead*</c> and <see cref="TryResolve"/>
+/// members never throw under a concurrent recycle, so the handle's seqlock can call them before its second generation
+/// check.
+/// </para>
+/// </remarks>
+internal sealed class EnvelopeState
+{
+    /// <summary>Inline field slots (§5.4).</summary>
+    internal const int InlineFieldCount = 24;
+
+    /// <summary>Inline fact slots (§5.4).</summary>
+    internal const int InlineFactCount = 4;
+
+    /// <summary>The error offset reported for a message that has none recorded.</summary>
+    internal const int NoErrorOffset = -1;
+
+    /// <summary>
+    /// The handle generation. Only <see cref="RpcEnvelope.Dispose"/> changes it, by compare-and-swap; readers use
+    /// <c>Volatile.Read</c> so the 64-bit value cannot tear on 32-bit platforms (§5.3).
+    /// </summary>
+    internal long Generation;
+
+    private readonly RpcBufferPool _pool;
+    private readonly RpcArena _arena;
+    private SpillTable<RpcMessage, RpcMessage> _messages = new(clearOnReset: false);
+    private SpillTable<RpcField, InlineFields> _fields = new(clearOnReset: false);
+    private SpillTable<RpcFact, InlineFacts> _facts = new(clearOnReset: true);
+    private SpillTable<int, int> _errorOffsets = new(clearOnReset: false);
+
+    private byte[]? _payloadArray;
+    private int _payloadStart;
+    private int _payloadLength;
+    private bool _payloadOwned;
+    private int _payloadWritten;
+    private int _maxArenaBytes;
+
+    private EnvelopeState(RpcBufferPool pool)
+    {
+        _pool = pool;
+        _arena = new RpcArena(pool);
+    }
+
+    /// <summary>Returns the buffers of a leaked state; see the class remarks.</summary>
+    ~EnvelopeState()
+    {
+        // No handle can reach an unreachable state, but moving the generation on keeps the invariant that released
+        // state never matches a live generation.
+        Interlocked.Increment(ref Generation);
+        Interlocked.Increment(ref _pool.FinalisedEnvelopeStates);
+        try
+        {
+            ReleaseResources();
+        }
+#pragma warning disable CA1031 // An exception escaping a finaliser ends the process; a supplied pool's Return may throw.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            // RpcBufferPool.Return releases the budget charge in a finally block, so the budget is still settled.
+        }
+    }
+
+    /// <summary>The pool that supplied this state and its buffers.</summary>
+    internal RpcBufferPool Pool => _pool;
+
+    /// <summary>The arena (§5.2).</summary>
+    internal RpcArena Arena => _arena;
+
+    /// <summary>The payload-level status.</summary>
+    internal RpcParseStatus Status { get; set; }
+
+    /// <summary>The envelope flags.</summary>
+    internal RpcEnvelopeFlags Flags { get; set; }
+
+    /// <summary>Whether the root is an array.</summary>
+    internal bool IsBatch { get; set; }
+
+    /// <summary>The payload's protocol, from the parse context.</summary>
+    internal RpcProtocol Protocol { get; private set; }
+
+    /// <summary>The payload's direction.</summary>
+    internal RpcDirection Direction { get; private set; }
+
+    /// <summary>The payload's transport, from the parse context.</summary>
+    internal RpcTransportKind Transport { get; private set; }
+
+    /// <summary>The exchange id, from the parse context.</summary>
+    internal long ExchangeId { get; private set; }
+
+    /// <summary>The payload length: the first arena address.</summary>
+    internal int PayloadLength => _payloadLength;
+
+    /// <summary>The number of messages.</summary>
+    internal int MessageCount => _messages.Count;
+
+    /// <summary>The number of fields across all messages. A new message's <c>FieldStart</c> is this value.</summary>
+    internal int FieldCount => _fields.Count;
+
+    /// <summary>The number of facts.</summary>
+    internal int FactCount => _facts.Count;
+
+    /// <summary>The fact table's current storage, for hygiene tests (§5.5).</summary>
+    internal ReadOnlySpan<RpcFact> FactStorage => _facts.Snapshot;
+
+    /// <summary>Whether any table has spilled to a pooled array, for tests of the single-message path.</summary>
+    internal bool AnyTableSpilled => _messages.IsSpilled || _fields.IsSpilled || _facts.IsSpilled || _errorOffsets.IsSpilled;
+
+    /// <summary>
+    /// Takes a state from <paramref name="pool"/>, or allocates one when the pool is empty (§5.3, §20 Q3).
+    /// The state holds no payload and no messages until the parser adds them.
+    /// </summary>
+    /// <param name="pool">The buffer pool. Its state pool supplies the state, and it supplies every buffer.</param>
+    /// <param name="direction">The payload's direction.</param>
+    /// <param name="context">The parse context: protocol, transport and exchange id.</param>
+    /// <param name="maxArenaBytes">The arena limit for this payload (§6.2). It bounds reserved chunk capacity, not committed bytes (see <see cref="RpcArena"/>).</param>
+    /// <returns>An empty state.</returns>
+    internal static EnvelopeState Rent(RpcBufferPool pool, RpcDirection direction, in RpcParseContext context, int maxArenaBytes)
+    {
+        ArgumentNullException.ThrowIfNull(pool);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxArenaBytes);
+
+        if (!pool.EnvelopeStates.TryRent(out EnvelopeState? state))
+        {
+            state = new EnvelopeState(pool);
+        }
+
+        state.Direction = direction;
+        state.Protocol = context.Protocol;
+        state.Transport = context.Transport;
+        state.ExchangeId = context.ExchangeId;
+        state._maxArenaBytes = maxArenaBytes;
+        state._arena.Configure(0, maxArenaBytes);
+        return state;
+    }
+
+    /// <summary>Called by the state pool when it drops this state: its buffers are already back, so the finaliser has nothing to do.</summary>
+#pragma warning disable CA1816 // The state is not IDisposable; the pool's drop is the point where its finaliser becomes redundant (§5.3).
+    internal void SuppressFinalizer() => GC.SuppressFinalize(this);
+#pragma warning restore CA1816
+
+    /// <summary>Creates a handle for the current generation. Call it once population is complete.</summary>
+    /// <returns>The handle.</returns>
+    internal RpcEnvelope CreateEnvelope() => new(this, Volatile.Read(ref Generation));
+
+    /// <summary>
+    /// Takes ownership of a payload rented from <see cref="Pool"/>. Disposal returns it, clearing its first
+    /// <paramref name="length"/> bytes. Call before any arena use: the arena starts at <paramref name="length"/>.
+    /// </summary>
+    /// <param name="array">The rented array.</param>
+    /// <param name="length">The payload's length, from 0 to the array length.</param>
+    /// <param name="writtenLength">
+    /// The bytes ingest ever wrote into <paramref name="array"/>, from <paramref name="length"/> to the array length
+    /// (for example after an over-read probe). Disposal clears this many. Negative means <paramref name="length"/>.
+    /// </param>
+    internal void AttachRentedPayload(byte[] array, int length, int writtenLength = -1)
+    {
+        ArgumentNullException.ThrowIfNull(array);
+        if (writtenLength >= 0 && (writtenLength < length || writtenLength > array.Length))
+        {
+            throw new ArgumentOutOfRangeException(nameof(writtenLength), writtenLength, "The written length must be from the payload length to the array length.");
+        }
+
+        AttachPayload(array, 0, length, owned: true);
+        if (writtenLength >= 0)
+        {
+            _payloadWritten = writtenLength;
+        }
+    }
+
+    /// <summary>The bytes disposal clears from an owned payload, for tests.</summary>
+    internal int PayloadWrittenLength => _payloadWritten;
+
+    /// <summary>
+    /// Reads a caller-owned payload in place (§5.6) and sets <see cref="RpcEnvelopeFlags.Borrowed"/>. Disposal neither
+    /// clears nor returns it. Call before any arena use.
+    /// </summary>
+    /// <param name="array">The caller's array.</param>
+    /// <param name="start">The payload's first index in <paramref name="array"/>.</param>
+    /// <param name="length">The payload's length.</param>
+    /// <remarks>
+    /// shortcut: array-backed memory only, extend in the ingest package if a borrowed source without an array
+    /// (<c>MemoryMarshal.TryGetArray</c> fails) must stay copy-free.
+    /// </remarks>
+    internal void AttachBorrowedPayload(byte[] array, int start, int length)
+    {
+        AttachPayload(array, start, length, owned: false);
+        Flags |= RpcEnvelopeFlags.Borrowed;
+    }
+
+    /// <summary>Appends a message. Its fields must already be in the field table.</summary>
+    /// <param name="message">The message, built by the walk.</param>
+    /// <returns>The message index.</returns>
+    /// <exception cref="InvalidOperationException">The message has kind <see cref="RpcMessageKind.Invalid"/> and status <see cref="RpcMessageStatus.Success"/>.</exception>
+    internal int AddMessage(in RpcMessage message)
+    {
+        // default(RpcMessage) reads as a successful message with no flags; publishing one would fail open. Only a walk
+        // bug can get here, never input, so the check throws in Release too.
+        if (message.Kind == RpcMessageKind.Invalid && message.Status == RpcMessageStatus.Success)
+        {
+            throw new InvalidOperationException("A message of kind Invalid must carry a failing status.");
+        }
+
+        return _messages.Add(message);
+    }
+
+    /// <summary>Appends a field.</summary>
+    /// <param name="field">The field.</param>
+    /// <returns>The field's index in the envelope-wide table.</returns>
+    internal int AddField(in RpcField field) => _fields.Add(field);
+
+    /// <summary>Appends a fact to the cache.</summary>
+    /// <param name="fact">The fact.</param>
+    /// <returns>The fact's 1-based index for <see cref="RpcField.FactIndex"/>, or 0 when the table is full (65,535 facts).</returns>
+    internal ushort AddFact(in RpcFact fact)
+    {
+        if (_facts.Count >= ushort.MaxValue)
+        {
+            return 0;
+        }
+
+        return (ushort)(_facts.Add(fact) + 1);
+    }
+
+    /// <summary>Records the absolute error offset of message <paramref name="messageIndex"/>, for <see cref="RpcEnvelope.GetMessageError"/>.</summary>
+    /// <param name="messageIndex">The message index, zero or more.</param>
+    /// <param name="offset">The absolute payload offset of the fault.</param>
+    internal void SetMessageErrorOffset(int messageIndex, int offset)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(messageIndex);
+        while (_errorOffsets.Count <= messageIndex)
+        {
+            _errorOffsets.Add(NoErrorOffset);
+        }
+
+        _errorOffsets[messageIndex] = offset;
+    }
+
+    /// <summary>Gets a reference to message <paramref name="index"/>, for the owner.</summary>
+    /// <param name="index">The message index.</param>
+    /// <returns>A reference into the message table.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is outside the table.</exception>
+    internal ref RpcMessage GetMessageRef(int index) => ref _messages[index];
+
+    /// <summary>Finds message <paramref name="index"/> without throwing. Seqlock-safe.</summary>
+    /// <param name="index">The message index.</param>
+    /// <returns>A reference into the message table, or a null reference when the index is out of range.</returns>
+    internal ref readonly RpcMessage FindMessage(int index) => ref _messages.Find(index);
+
+    /// <summary>Copies message <paramref name="index"/>. Seqlock-safe.</summary>
+    /// <param name="index">The message index.</param>
+    /// <param name="message">The copy, or <c>default</c> when the index is out of range.</param>
+    /// <returns><see langword="false"/> for an index outside the table (or outside a torn snapshot).</returns>
+    internal bool TryReadMessage(int index, out RpcMessage message)
+    {
+        ReadOnlySpan<RpcMessage> storage = _messages.Snapshot;
+        if ((uint)index >= (uint)_messages.Count || (uint)index >= (uint)storage.Length)
+        {
+            message = default;
+            return false;
+        }
+
+        message = storage[index];
+        return true;
+    }
+
+    /// <summary>Gets a message's slice of the field table. Seqlock-safe.</summary>
+    /// <param name="fieldStart">The message's <see cref="RpcMessage.FieldStart"/>.</param>
+    /// <param name="fieldCount">The message's <see cref="RpcMessage.FieldCount"/>.</param>
+    /// <param name="fields">The message's fields, or empty when the slice is outside the table.</param>
+    /// <returns><see langword="false"/> when the slice does not fit the table.</returns>
+    internal bool TryGetFieldSlice(int fieldStart, int fieldCount, out ReadOnlySpan<RpcField> fields)
+    {
+        ReadOnlySpan<RpcField> storage = _fields.Snapshot;
+        int count = Math.Min(_fields.Count, storage.Length);
+        if ((uint)fieldStart > (uint)count || (uint)fieldCount > (uint)(count - fieldStart))
+        {
+            fields = default;
+            return false;
+        }
+
+        fields = storage.Slice(fieldStart, fieldCount);
+        return true;
+    }
+
+    /// <summary>Copies fact <paramref name="factIndex"/>. Seqlock-safe.</summary>
+    /// <param name="factIndex">A 1-based index from <see cref="AddFact"/>.</param>
+    /// <param name="fact">The copy, or <c>default</c> when the index is 0 or out of range.</param>
+    /// <returns><see langword="false"/> for index 0 or an index outside the table.</returns>
+    internal bool TryReadFact(ushort factIndex, out RpcFact fact)
+    {
+        ReadOnlySpan<RpcFact> storage = _facts.Snapshot;
+        int index = factIndex - 1;
+        if ((uint)index >= (uint)_facts.Count || (uint)index >= (uint)storage.Length)
+        {
+            fact = default;
+            return false;
+        }
+
+        fact = storage[index];
+        return true;
+    }
+
+    /// <summary>Reads the recorded error offset of message <paramref name="messageIndex"/>. Seqlock-safe.</summary>
+    /// <param name="messageIndex">The message index.</param>
+    /// <returns>The offset, or <see cref="NoErrorOffset"/> when none is recorded.</returns>
+    internal int ReadErrorOffset(int messageIndex)
+    {
+        ReadOnlySpan<int> storage = _errorOffsets.Snapshot;
+        return (uint)messageIndex < (uint)_errorOffsets.Count && (uint)messageIndex < (uint)storage.Length
+            ? storage[messageIndex]
+            : NoErrorOffset;
+    }
+
+    /// <summary>
+    /// Maps a range in the unified address space (§5.2) to its bytes: payload ranges below <see cref="PayloadLength"/>,
+    /// arena ranges at or above it. Never throws, even under a concurrent recycle.
+    /// </summary>
+    /// <param name="range">The range.</param>
+    /// <param name="bytes">The bytes; empty for an empty range or a rejected one.</param>
+    /// <returns>
+    /// <see langword="true"/> for an empty range or one inside the payload or inside one arena chunk's committed bytes;
+    /// <see langword="false"/> for anything else, including a range that crosses from payload to arena.
+    /// </returns>
+    internal bool TryResolve(JsonRange range, out ReadOnlySpan<byte> bytes)
+    {
+        bytes = default;
+        int offset = range.Offset;
+        int length = range.Length;
+        if (length == 0)
+        {
+            return true;
+        }
+
+        if (offset < 0 || length < 0)
+        {
+            return false;
+        }
+
+        // A torn read under a concurrent recycle can pair any of these values, so the sums are computed in 64 bits and
+        // checked against the array actually read.
+        int payloadLength = _payloadLength;
+        long end = (long)offset + length;
+        if (end <= payloadLength)
+        {
+            byte[]? array = _payloadArray;
+            long start = (long)_payloadStart + offset;
+            if (array is null || start < 0 || start + length > array.Length)
+            {
+                return false;
+            }
+
+            bytes = new ReadOnlySpan<byte>(array, (int)start, length);
+            return true;
+        }
+
+        return offset >= payloadLength && _arena.TryResolve(offset, length, out bytes);
+    }
+
+    /// <summary>
+    /// Returns every buffer and table, then the state itself to the pool. Only the winner of the dispose
+    /// compare-and-swap calls it, after the generation has moved on.
+    /// </summary>
+    internal void ReleaseAndReturn()
+    {
+        ReleaseResources();
+        _pool.EnvelopeStates.Return(this);
+    }
+
+    private void AttachPayload(byte[] array, int start, int length, bool owned)
+    {
+        ArgumentNullException.ThrowIfNull(array);
+        if ((uint)start > (uint)array.Length || (uint)length > (uint)(array.Length - start))
+        {
+            throw new ArgumentOutOfRangeException(nameof(length), length, "The payload must lie inside the array.");
+        }
+
+        if (_payloadArray is not null)
+        {
+            throw new InvalidOperationException("The state already holds a payload.");
+        }
+
+        _arena.Configure(length, _maxArenaBytes);
+        _payloadArray = array;
+        _payloadStart = start;
+        _payloadLength = length;
+        _payloadWritten = length;
+        _payloadOwned = owned;
+    }
+
+    private void ReleaseResources()
+    {
+        // Each buffer is detached before its return, and every buffer is attempted even if a supplied pool throws, so
+        // no budget stays charged and nothing is returned twice. The first exception is rethrown at the end.
+        Exception? first = null;
+        byte[]? payload = _payloadArray;
+        bool owned = _payloadOwned;
+        int written = _payloadWritten;
+        _payloadArray = null;
+        _payloadOwned = false;
+        _payloadStart = 0;
+        _payloadLength = 0;
+        _payloadWritten = 0;
+#pragma warning disable CA1031 // Collected and rethrown below, after every buffer is back.
+        if (owned)
+        {
+            try
+            {
+                _pool.Return(payload, written);
+            }
+            catch (Exception ex)
+            {
+                first = ex;
+            }
+        }
+
+        try
+        {
+            _arena.Release();
+        }
+        catch (Exception ex)
+        {
+            first ??= ex;
+        }
+#pragma warning restore CA1031
+
+        _messages.Reset();
+        _fields.Reset();
+        _facts.Reset();
+        _errorOffsets.Reset();
+
+        Status = default;
+        Flags = default;
+        IsBatch = false;
+        Protocol = default;
+        Direction = default;
+        Transport = default;
+        ExchangeId = 0;
+        _maxArenaBytes = 0;
+        if (first is not null)
+        {
+            ExceptionDispatchInfo.Throw(first);
+        }
+    }
+}

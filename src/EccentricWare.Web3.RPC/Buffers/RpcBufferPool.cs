@@ -59,6 +59,13 @@ public sealed class RpcBufferPool
 
     private readonly ArrayPool<byte> _smallPool;
     private readonly LargeBufferPool _largePool;
+    private BoundedObjectPool<EnvelopeState>? _envelopeStates;
+
+    /// <summary>
+    /// How many envelope states from this pool the finaliser has run for: leaked envelopes, or pooled states after the
+    /// pool itself became unreachable. A diagnostic for leak tests; dropped states suppress their finaliser and do not count.
+    /// </summary>
+    internal long FinalisedEnvelopeStates;
     private long _outstandingBytes;
 
     /// <summary>
@@ -144,6 +151,21 @@ public sealed class RpcBufferPool
 
     /// <summary>The large-buffer pool, exposed for tests.</summary>
     internal LargeBufferPool LargePool => _largePool;
+
+    /// <summary>
+    /// The pool of envelope states, holding up to <see cref="EnvelopeStateCapacity"/> (§5.3). Created on first use, so
+    /// a pool that never parses does not pay for a capacity of up to 2²⁰ slots. A dropped state suppresses its
+    /// finaliser: its buffers are already back, so the finaliser would have nothing to do.
+    /// </summary>
+    internal BoundedObjectPool<EnvelopeState> EnvelopeStates =>
+        Volatile.Read(ref _envelopeStates) ?? CreateEnvelopeStates();
+
+    private BoundedObjectPool<EnvelopeState> CreateEnvelopeStates()
+    {
+        // A racing creator loses the CompareExchange and adopts the winner's pool; the loser's pool is empty garbage.
+        BoundedObjectPool<EnvelopeState> created = new(EnvelopeStateCapacity, static state => state.SuppressFinalizer());
+        return Interlocked.CompareExchange(ref _envelopeStates, created, null) ?? created;
+    }
 
     /// <summary>Reads the poisoning switch. When the switch is absent, Debug builds poison and Release builds do not.</summary>
     /// <returns>The effective setting.</returns>
