@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Consumer smoke app (spec G6, §4.4). It restores the packed EccentricWare.Web3.RPC
+    package from artifacts/packages (see nuget.config) and builds like an outside consumer.
+    scripts/check-dependencies.sh restores and builds it after scripts/pack.sh has run.
+    It is not in the .slnx because restore fails until the package exists.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- A real consumer has no EF Core exclusion; G6 must see what it receives. -->
+    <ExcludeEntityFrameworkCore>false</ExcludeEntityFrameworkCore>
+    <RpcPackageVersion Condition="'$(RpcPackageVersion)' == ''">$(Version)</RpcPackageVersion>
+    <!-- A private package folder so a repacked 0.0.1 is never served from the global cache. -->
+    <RestorePackagesPath>$(RepoRoot)artifacts/consumer-smoke/packages</RestorePackagesPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="EccentricWare.Web3.RPC" VersionOverride="$(RpcPackageVersion)" />
+  </ItemGroup>
+
+</Project>

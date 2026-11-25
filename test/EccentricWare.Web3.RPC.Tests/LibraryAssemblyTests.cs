@@ -1,0 +1,77 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+
+namespace EccentricWare.Web3.RPC.Tests;
+
+// P0 scaffolding checks. The library has no types yet, so the tests load it by name.
+[TestClass]
+public sealed class LibraryAssemblyTests
+{
+    private const string LibraryName = "EccentricWare.Web3.RPC";
+
+    private static Assembly LoadLibrary() => Assembly.Load(new AssemblyName(LibraryName));
+
+    [TestMethod]
+    public void LibraryAssembly_Loads_FromTestOutput()
+    {
+        Assembly library = LoadLibrary();
+
+        Assert.AreEqual(LibraryName, library.GetName().Name);
+    }
+
+    [TestMethod]
+    public void LibraryAssembly_Version_Is001()
+    {
+        Assembly library = LoadLibrary();
+
+        Assert.AreEqual(new Version(0, 0, 1, 0), library.GetName().Version);
+        string? informational = library.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        Assert.IsNotNull(informational);
+        // SourceLink appends "+<commit>"; the SemVer part must be exactly 0.0.1.
+        Assert.AreEqual("0.0.1", informational.Split('+')[0]);
+    }
+
+    [TestMethod]
+    public void LibraryAssembly_GrantsInternalsVisibleTo_TestAssembly()
+    {
+        Assembly library = LoadLibrary();
+        string testAssemblyName = typeof(LibraryAssemblyTests).Assembly.GetName().Name!;
+
+        string[] grantees = library.GetCustomAttributes<InternalsVisibleToAttribute>()
+            .Select(attribute => attribute.AssemblyName)
+            .ToArray();
+
+        CollectionAssert.Contains(grantees, testAssemblyName);
+        Assert.HasCount(1, grantees, "Only the test assembly may see internals.");
+    }
+
+    [TestMethod]
+    public void LibraryAssembly_IsMarkedTrimmable()
+    {
+        // IsAotCompatible implies IsTrimmable, which the SDK records as assembly metadata.
+        Assembly library = LoadLibrary();
+
+        string? trimmable = library.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .SingleOrDefault(attribute => attribute.Key == "IsTrimmable")?.Value;
+
+        Assert.AreEqual("True", trimmable);
+    }
+
+    [TestMethod]
+    [DataRow("Microsoft.EntityFrameworkCore")]
+    [DataRow("Microsoft.Extensions.")]
+    [DataRow("Microsoft.AspNetCore")]
+    public void LibraryAssembly_DoesNotReference_ForbiddenDependency(string forbiddenPrefix)
+    {
+        // Spec G6, direct references only. Transitive package dependencies are checked
+        // against the packed .nuspec and a consumer deps.json by scripts/check-dependencies.sh.
+        Assembly library = LoadLibrary();
+
+        string[] offenders = library.GetReferencedAssemblies()
+            .Select(reference => reference.Name ?? string.Empty)
+            .Where(name => name.StartsWith(forbiddenPrefix, StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.IsEmpty(offenders, string.Join(", ", offenders));
+    }
+}

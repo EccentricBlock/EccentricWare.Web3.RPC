@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Spec §16.2: library-only build settings. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- CS1591 (missing XML comment on a public member) is an error, not just a warning. -->
+    <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- Spec §16.3: package metadata. -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>EccentricWare.Web3.RPC</PackageId>
+    <Authors>EccentricBlock</Authors>
+    <Company>EccentricWare</Company>
+    <Description>Allocation-free JSON-RPC 2.0 codec, interception pipeline and HTTP/WebSocket transport for EVM nodes, with fail-closed parsing of untrusted input.</Description>
+    <PackageTags>ethereum;evm;json-rpc;web3;rpc;firewall;websocket</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- No SPDX expression: the LICENSE file does not say GPL-3.0-only or GPL-3.0-or-later. -->
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <RepositoryUrl>https://github.com/EccentricBlock/EccentricWare.Web3.RPC</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageProjectUrl>https://github.com/EccentricBlock/EccentricWare.Web3.RPC</PackageProjectUrl>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <!-- No baseline until the first publish (spec §16.3). -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(RepoRoot)LICENSE" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(RepoRoot)README.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EccentricWare.Web3.RPC.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="EccentricWare.Web3.DataTypes" />
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="PublicAPI.Shipped.txt" />
+    <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
+  </ItemGroup>
+
+</Project>

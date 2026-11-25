@@ -1,0 +1,168 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  # A manual run must target a v* tag. On any other ref the gates still run, and the
+  # publish job is skipped.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  gates:
+    name: Release gates
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      gate-record-sha256: ${{ steps.gates.outputs.record-sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The runner image ships newer SDK bands in /usr/share/dotnet, and global.json (10.0.100,
+      # latestFeature) would pick the newest. setup-dotnet installs into DOTNET_INSTALL_DIR, prepends
+      # it to PATH and exports DOTNET_ROOT, so an empty folder leaves only the band installed below.
+      # The runner context is not available in job-level env, hence GITHUB_ENV.
+      - name: Use a private .NET install folder
+        run: echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/dotnet" >> "$GITHUB_ENV"
+
+      # Pinned to the 1xx band: PublicApiAnalyzers 5.0.0 and the analyzer set are verified on SDK 10.0.1xx.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.1xx
+
+      - name: Check SDK band
+        run: |
+          dotnet --list-sdks
+          sdk="$(dotnet --version)"
+          echo "SDK $sdk from $(command -v dotnet), DOTNET_ROOT=$DOTNET_ROOT"
+          [[ "$sdk" == 10.0.1* ]]
+          [[ "$(command -v dotnet)" == "$DOTNET_INSTALL_DIR/dotnet" ]]
+          [[ "$DOTNET_ROOT" == "$DOTNET_INSTALL_DIR" ]]
+
+      # The version comes from the v* tag only. Ref names are printed as plain text, never
+      # inside a workflow command.
+      - name: Resolve version
+        id: version
+        env:
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ "$REF" != refs/tags/v* ]]; then
+            printf 'Ref %s is not a v* tag: the gates run, publishing is skipped.\n' "$REF_NAME"
+            echo "version=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          version="${REF_NAME#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            printf 'Tag %s does not carry a SemVer version.\n' "$REF_NAME"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # Restore, build, test and pack (the CI gates).
+      - name: Build, test and pack
+        run: scripts/pack.sh
+
+      - name: Script tests (publish.sh, check-dependencies.sh)
+        run: scripts/tests/run.sh
+
+      - name: Native AOT smoke
+        run: |
+          dotnet publish test/EccentricWare.Web3.RPC.AotSmoke -c Release -r linux-x64 -o artifacts/aot-smoke
+          artifacts/aot-smoke/EccentricWare.Web3.RPC.AotSmoke
+
+      # Licence gate, strict G6 gate (spec §4.4, risk R5) and the tag version check, then a record
+      # of the package hashes. On a ref that is not a release tag, the packed version stands in
+      # for the tag so the gates still run; the publish job is skipped there.
+      - name: Release gates (licence, strict G6, version)
+        id: gates
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [[ -z "$VERSION" ]]; then
+            nupkg="$(ls artifacts/packages/EccentricWare.Web3.RPC.*.nupkg)"
+            VERSION="$(unzip -p "$nupkg" EccentricWare.Web3.RPC.nuspec | sed -n 's:.*<version>\([^<]*\)</version>.*:\1:p' | head -n 1)"
+          fi
+          scripts/publish.sh --gates-only --confirm "$VERSION"
+          record_sha="$(sha256sum artifacts/packages/publish-gates.sha256 | cut -d' ' -f1)"
+          echo "record-sha256=$record_sha" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: |
+            artifacts/packages/*.nupkg
+            artifacts/packages/*.snupkg
+            artifacts/packages/publish-gates.sha256
+          if-no-files-found: error
+
+  publish:
+    name: Publish to nuget.org
+    needs: gates
+    # Publish only from a v* tag, and only after every gate passed.
+    if: startsWith(github.ref, 'refs/tags/v') && needs.gates.outputs.version != ''
+    runs-on: ubuntu-24.04
+    environment: nuget
+    # This job holds the secret, so it never restores, builds, packs or runs package code.
+    # setup-dotnet is here only because the dotnet nuget push CLI needs an SDK.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The runner image ships newer SDK bands in /usr/share/dotnet, and global.json (10.0.100,
+      # latestFeature) would pick the newest. setup-dotnet installs into DOTNET_INSTALL_DIR, prepends
+      # it to PATH and exports DOTNET_ROOT, so an empty folder leaves only the band installed below.
+      # The runner context is not available in job-level env, hence GITHUB_ENV.
+      - name: Use a private .NET install folder
+        run: echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/dotnet" >> "$GITHUB_ENV"
+
+      # Pinned to the 1xx band: PublicApiAnalyzers 5.0.0 and the analyzer set are verified on SDK 10.0.1xx.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.1xx
+
+      - name: Check SDK band
+        run: |
+          dotnet --list-sdks
+          sdk="$(dotnet --version)"
+          echo "SDK $sdk from $(command -v dotnet), DOTNET_ROOT=$DOTNET_ROOT"
+          [[ "$sdk" == 10.0.1* ]]
+          [[ "$(command -v dotnet)" == "$DOTNET_INSTALL_DIR/dotnet" ]]
+          [[ "$DOTNET_ROOT" == "$DOTNET_INSTALL_DIR" ]]
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: artifacts/packages
+
+      # The gate record must be the one the gates job produced (its hash travels as a job output,
+      # outside the artifact), and the downloaded files must match the record.
+      - name: Verify gate record (no secret)
+        env:
+          RECORD_SHA256: ${{ needs.gates.outputs.gate-record-sha256 }}
+        run: |
+          cd artifacts/packages
+          [[ -n "$RECORD_SHA256" ]]
+          echo "$RECORD_SHA256  publish-gates.sha256" | sha256sum --check --strict
+          sha256sum --check --strict publish-gates.sha256
+
+      # The only step that sees the secret. --push checks the tag version against the downloaded
+      # .nupkg and the hashes against the record, then runs only dotnet nuget push.
+      - name: Push
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          VERSION: ${{ needs.gates.outputs.version }}
+        run: scripts/publish.sh --push --confirm "$VERSION"

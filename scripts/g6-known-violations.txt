@@ -1,0 +1,15 @@
+# Known G6 violations: the chain EccentricWare.Web3.DataTypes 2.1.0 brings in through
+# Microsoft.EntityFrameworkCore (spec §4.4, risk R5). check-dependencies.sh --allow-known
+# passes only when every forbidden dependency is listed here, with this exact version.
+# shortcut: CI tolerates these 10 packages, delete this file and switch the ci.yml G6 step to --strict when DataTypes ships without EF Core (R5).
+# scripts/tests/run.sh uses its own copy (fixtures/g6-known-violations.txt), so deleting this file does not break the tests.
+Microsoft.EntityFrameworkCore/10.0.15
+Microsoft.EntityFrameworkCore.Abstractions/10.0.15
+Microsoft.Extensions.Caching.Abstractions/10.0.15
+Microsoft.Extensions.Caching.Memory/10.0.15
+Microsoft.Extensions.DependencyInjection/10.0.15
+Microsoft.Extensions.DependencyInjection.Abstractions/10.0.15
+Microsoft.Extensions.Logging/10.0.15
+Microsoft.Extensions.Logging.Abstractions/10.0.15
+Microsoft.Extensions.Options/10.0.15
+Microsoft.Extensions.Primitives/10.0.15

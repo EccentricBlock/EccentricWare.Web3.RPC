@@ -1,0 +1,21 @@
+<Project>
+
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Library -->
+    <!-- Range per spec §4.3 and R10: this major only. -->
+    <PackageVersion Include="EccentricWare.Web3.DataTypes" Version="[2.1.0,3.0.0)" />
+    <!-- Must match the version DataTypes 2.1.0 declares; only used for the interim exclusion. -->
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
+    <!-- 5.0.0 matches the Roslyn 5.0 compiler in SDK 10.0.1xx; 5.3+ needs a newer compiler. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.0.0" />
+
+    <!-- Tests and benchmarks -->
+    <PackageVersion Include="MSTest" Version="4.0.1" />
+    <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+  </ItemGroup>
+
+</Project>

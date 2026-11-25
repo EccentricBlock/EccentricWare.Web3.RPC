@@ -55,3 +55,10 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Closed-source reference code (never commit)
+ChainDall-Pro
+docs/implementation-context.md
+docs/design-spec.md
+docs/p1-plan.md
+docs/benchmarks/p0-baselines.md
