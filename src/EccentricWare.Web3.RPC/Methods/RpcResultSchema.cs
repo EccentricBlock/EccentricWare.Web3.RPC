@@ -30,7 +30,7 @@ public sealed record RpcResultSchema
 
     /// <summary>
     /// The deepest JSON nesting the result may have. The response reader raises its depth limit to this value,
-    /// capped by <c>MaxDepthCeiling</c>.
+    /// capped by <c>EffectiveDepthCeiling</c>.
     /// </summary>
     public int MaxDepth { get; }
 }

@@ -61,10 +61,10 @@ public sealed class RpcEventHub
     private long _nestedEventsDropped;
     private long _clockFaultCount;
 
-    private RpcEventHub(Builder builder)
+    private RpcEventHub(Builder builder, TimeProvider time)
     {
         _sinks = [.. builder.Sinks];
-        _time = builder.Time;
+        _time = time;
         RateLimit = builder.RateLimitPerSecond;
         IncludeUnlistedMethodNames = builder.UnlistedMethodNames;
 
@@ -522,7 +522,7 @@ public sealed class RpcEventHub
 
     /// <summary>
     /// Configures and builds an <see cref="RpcEventHub"/>. A builder is not thread-safe; the hub it builds is.
-    /// <see cref="Build"/> copies the configuration, so later changes do not affect hubs already built.
+    /// <see cref="Build()"/> copies the configuration, so later changes do not affect hubs already built.
     /// </summary>
     [SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "Spec §4.2 and p1-plan name RpcEventHub.Builder.")]
     public sealed class Builder
@@ -536,6 +536,9 @@ public sealed class RpcEventHub
         internal bool UnlistedMethodNames { get; private set; }
 
         internal TimeProvider Time { get; private set; } = TimeProvider.System;
+
+        /// <summary>Whether <see cref="UseTimeProvider"/> was called, even with <see cref="TimeProvider.System"/>.</summary>
+        internal bool TimeSet { get; private set; }
 
         /// <summary>Adds a sink. Sinks receive events in the order they were added.</summary>
         /// <param name="sink">The sink.</param>
@@ -600,11 +603,20 @@ public sealed class RpcEventHub
         {
             ArgumentNullException.ThrowIfNull(time);
             Time = time;
+            TimeSet = true;
             return this;
         }
 
         /// <summary>Builds the hub, asking each sink which levels and categories it wants.</summary>
         /// <returns>The hub.</returns>
-        public RpcEventHub Build() => new(this);
+        public RpcEventHub Build() => new(this, Time);
+
+        /// <summary>
+        /// Builds the hub on <paramref name="time"/> without changing this builder, so <see cref="RpcOptions"/> can
+        /// impose its clock on a builder the consumer may reuse or share.
+        /// </summary>
+        /// <param name="time">The clock the hub uses.</param>
+        /// <returns>The hub.</returns>
+        internal RpcEventHub Build(TimeProvider time) => new(this, time);
     }
 }

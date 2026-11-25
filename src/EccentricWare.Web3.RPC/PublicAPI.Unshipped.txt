@@ -118,6 +118,32 @@ EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind.Parse = 1 -> EccentricWare.Web3
 EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind.Transport = 3 -> EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind
 EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind.View = 6 -> EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind
 EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind.WebSocketClose = 5 -> EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind
+EccentricWare.Web3.RPC.Evm.EvmLimits
+EccentricWare.Web3.RPC.Evm.EvmLimits.Equals(EccentricWare.Web3.RPC.Evm.EvmLimits other) -> bool
+EccentricWare.Web3.RPC.Evm.EvmLimits.EvmLimits() -> void
+EccentricWare.Web3.RPC.Evm.EvmLimits.IsValid.get -> bool
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxAccessListEntries.get -> int
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxAccessListEntries.init -> void
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxAuthorizations.get -> int
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxAuthorizations.init -> void
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxAuthorizationsPerSimulateCall.get -> int
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxAuthorizationsPerSimulateCall.init -> void
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxBlobs.get -> int
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxBlobs.init -> void
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxFilterAddresses.get -> int
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxFilterAddresses.init -> void
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxSimulateBlocks.get -> int
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxSimulateBlocks.init -> void
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxSimulateCallsPerBlock.get -> int
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxSimulateCallsPerBlock.init -> void
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxSimulateCallsTotal.get -> int
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxSimulateCallsTotal.init -> void
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxStorageKeysPerEntry.get -> int
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxStorageKeysPerEntry.init -> void
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxTopicAlternatives.get -> int
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxTopicAlternatives.init -> void
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxWithdrawals.get -> int
+EccentricWare.Web3.RPC.Evm.EvmLimits.MaxWithdrawals.init -> void
 EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus
 EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus.ArenaExhausted = 7 -> EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus
 EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus.InvalidHex = 2 -> EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus
@@ -202,6 +228,21 @@ EccentricWare.Web3.RPC.Fields.RpcFieldId.Protocol.get -> EccentricWare.Web3.RPC.
 EccentricWare.Web3.RPC.Fields.RpcFieldId.RpcFieldId() -> void
 EccentricWare.Web3.RPC.Fields.RpcFieldId.RpcFieldId(EccentricWare.Web3.RPC.RpcProtocol protocol, byte ordinal) -> void
 EccentricWare.Web3.RPC.Fields.RpcFieldId.Value.get -> ushort
+EccentricWare.Web3.RPC.Ingest.RpcIngestOptions
+EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.<Clone>$() -> EccentricWare.Web3.RPC.Ingest.RpcIngestOptions!
+EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.DataRateGracePeriod.get -> System.TimeSpan
+EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.DataRateGracePeriod.init -> void
+EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.Equals(EccentricWare.Web3.RPC.Ingest.RpcIngestOptions? other) -> bool
+EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.InitialBufferBytes.get -> int
+EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.InitialBufferBytes.init -> void
+EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.IsValid.get -> bool
+EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.MaxReadDuration.get -> System.TimeSpan
+EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.MaxReadDuration.init -> void
+EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.MinDataRateBytesPerSecond.get -> int
+EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.MinDataRateBytesPerSecond.init -> void
+EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.RpcIngestOptions() -> void
+EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.TrustDeclaredLengthUpTo.get -> int
+EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.TrustDeclaredLengthUpTo.init -> void
 EccentricWare.Web3.RPC.JsonRange
 EccentricWare.Web3.RPC.JsonRange.End.get -> int
 EccentricWare.Web3.RPC.JsonRange.Equals(EccentricWare.Web3.RPC.JsonRange other) -> bool
@@ -263,6 +304,11 @@ EccentricWare.Web3.RPC.Methods.RpcMethodId
 EccentricWare.Web3.RPC.Methods.RpcMethodId.Equals(EccentricWare.Web3.RPC.Methods.RpcMethodId other) -> bool
 EccentricWare.Web3.RPC.Methods.RpcMethodId.RpcMethodId() -> void
 EccentricWare.Web3.RPC.Methods.RpcMethodId.Value.get -> ushort
+EccentricWare.Web3.RPC.Methods.RpcMethodRegistry
+EccentricWare.Web3.RPC.Methods.RpcMethodRegistry.Count.get -> int
+EccentricWare.Web3.RPC.Methods.RpcMethodRegistryBuilder
+EccentricWare.Web3.RPC.Methods.RpcMethodRegistryBuilder.Build() -> EccentricWare.Web3.RPC.Methods.RpcMethodRegistry!
+EccentricWare.Web3.RPC.Methods.RpcMethodRegistryBuilder.RpcMethodRegistryBuilder() -> void
 EccentricWare.Web3.RPC.Methods.RpcParamEntry
 EccentricWare.Web3.RPC.Methods.RpcParamEntry.Deconstruct(out EccentricWare.Web3.RPC.Methods.RpcParamKind Kind, out bool Optional) -> void
 EccentricWare.Web3.RPC.Methods.RpcParamEntry.Equals(EccentricWare.Web3.RPC.Methods.RpcParamEntry other) -> bool
@@ -381,6 +427,88 @@ EccentricWare.Web3.RPC.Parsing.RpcDialect.Geth = 1 -> EccentricWare.Web3.RPC.Par
 EccentricWare.Web3.RPC.Parsing.RpcDialect.Nethermind = 2 -> EccentricWare.Web3.RPC.Parsing.RpcDialect
 EccentricWare.Web3.RPC.Parsing.RpcDialect.Reth = 3 -> EccentricWare.Web3.RPC.Parsing.RpcDialect
 EccentricWare.Web3.RPC.Parsing.RpcDialect.Unknown = 0 -> EccentricWare.Web3.RPC.Parsing.RpcDialect
+EccentricWare.Web3.RPC.Parsing.RpcDialectInfo
+EccentricWare.Web3.RPC.Parsing.RpcDialectInfo.<Clone>$() -> EccentricWare.Web3.RPC.Parsing.RpcDialectInfo!
+EccentricWare.Web3.RPC.Parsing.RpcDialectInfo.AcceptsGoFoldKeyBytes.get -> bool
+EccentricWare.Web3.RPC.Parsing.RpcDialectInfo.Dialect.get -> EccentricWare.Web3.RPC.Parsing.RpcDialect
+EccentricWare.Web3.RPC.Parsing.RpcDialectInfo.Equals(EccentricWare.Web3.RPC.Parsing.RpcDialectInfo? other) -> bool
+EccentricWare.Web3.RPC.Parsing.RpcDialectInfo.RawForwardingSafeFlags.get -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.Parsing.RpcDialectInfo.VerifiedAgainst.get -> string?
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.EffectiveDepthCeiling.get -> int
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.Equals(EccentricWare.Web3.RPC.Parsing.RpcParserLimits other) -> bool
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.IsValid.get -> bool
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxArenaBytes.get -> int
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxArenaBytes.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxBatchItems.get -> int
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxBatchItems.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxDepth.get -> int
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxDepth.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxDepthCeiling.get -> int
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxDepthCeiling.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxFieldsPerMessage.get -> int
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxFieldsPerMessage.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxIdBytes.get -> int
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxIdBytes.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxInjectedJsonBytes.get -> int
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxInjectedJsonBytes.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxKeyBytes.get -> int
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxKeyBytes.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxMapEntries.get -> int
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxMapEntries.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxMembersPerObject.get -> int
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxMembersPerObject.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxMethodBytes.get -> int
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxMethodBytes.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxNestedDocuments.get -> int
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxNestedDocuments.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxParams.get -> int
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxParams.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxPayloadBytes.get -> int
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxPayloadBytes.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcParserLimits.RpcParserLimits() -> void
+EccentricWare.Web3.RPC.Parsing.RpcParserOptions
+EccentricWare.Web3.RPC.Parsing.RpcParserOptions.<Clone>$() -> EccentricWare.Web3.RPC.Parsing.RpcParserOptions!
+EccentricWare.Web3.RPC.Parsing.RpcParserOptions.Dialect.get -> EccentricWare.Web3.RPC.Parsing.RpcDialect
+EccentricWare.Web3.RPC.Parsing.RpcParserOptions.Dialect.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcParserOptions.Equals(EccentricWare.Web3.RPC.Parsing.RpcParserOptions? other) -> bool
+EccentricWare.Web3.RPC.Parsing.RpcParserOptions.Evm.get -> EccentricWare.Web3.RPC.Evm.EvmLimits
+EccentricWare.Web3.RPC.Parsing.RpcParserOptions.Evm.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcParserOptions.IsValid.get -> bool
+EccentricWare.Web3.RPC.Parsing.RpcParserOptions.Limits.get -> EccentricWare.Web3.RPC.Parsing.RpcParserLimits
+EccentricWare.Web3.RPC.Parsing.RpcParserOptions.Limits.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcParserOptions.Profile.get -> EccentricWare.Web3.RPC.Parsing.RpcProfile!
+EccentricWare.Web3.RPC.Parsing.RpcParserOptions.Profile.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcParserOptions.RpcParserOptions() -> void
+EccentricWare.Web3.RPC.Parsing.RpcProfile
+EccentricWare.Web3.RPC.Parsing.RpcProfile.<Clone>$() -> EccentricWare.Web3.RPC.Parsing.RpcProfile!
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowDuplicateBatchIds.get -> bool
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowDuplicateBatchIds.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowEscapedMethod.get -> bool
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowEscapedMethod.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowLeadingBom.get -> bool
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowLeadingBom.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowMissingJsonRpc.get -> bool
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowMissingJsonRpc.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowNonAsciiMethod.get -> bool
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowNonAsciiMethod.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowNonIntegralId.get -> bool
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowNonIntegralId.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowNonStandardJsonRpc.get -> bool
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowNonStandardJsonRpc.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowNullId.get -> bool
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowNullId.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowNullParams.get -> bool
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowNullParams.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowOpaqueFoldDuplicates.get -> bool
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowOpaqueFoldDuplicates.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowScalarParams.get -> bool
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowScalarParams.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowUnknownEnvelopeMembers.get -> bool
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowUnknownEnvelopeMembers.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcProfile.Equals(EccentricWare.Web3.RPC.Parsing.RpcProfile? other) -> bool
+EccentricWare.Web3.RPC.Parsing.RpcProfile.IsolateNonObjectBatchItems.get -> bool
+EccentricWare.Web3.RPC.Parsing.RpcProfile.IsolateNonObjectBatchItems.init -> void
 EccentricWare.Web3.RPC.Pipeline.RpcInterceptorFailurePolicy
 EccentricWare.Web3.RPC.Pipeline.RpcInterceptorFailurePolicy.FailClosed = 0 -> EccentricWare.Web3.RPC.Pipeline.RpcInterceptorFailurePolicy
 EccentricWare.Web3.RPC.Pipeline.RpcInterceptorFailurePolicy.Ignore = 1 -> EccentricWare.Web3.RPC.Pipeline.RpcInterceptorFailurePolicy
@@ -558,6 +686,22 @@ EccentricWare.Web3.RPC.RpcMessageStatus.TooManyParams = 23 -> EccentricWare.Web3
 EccentricWare.Web3.RPC.RpcMessageStatus.UnexpectedServerNotification = 42 -> EccentricWare.Web3.RPC.RpcMessageStatus
 EccentricWare.Web3.RPC.RpcMessageStatus.UnknownKey = 26 -> EccentricWare.Web3.RPC.RpcMessageStatus
 EccentricWare.Web3.RPC.RpcMessageStatus.UnknownMember = 7 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcOptions
+EccentricWare.Web3.RPC.RpcOptions.Builder
+EccentricWare.Web3.RPC.RpcOptions.Builder.Builder() -> void
+EccentricWare.Web3.RPC.RpcOptions.Builder.TryBuild(out EccentricWare.Web3.RPC.RpcOptions? options, out System.Collections.Generic.IReadOnlyList<string!>! errors) -> bool
+EccentricWare.Web3.RPC.RpcOptions.Builder.UseEvents(EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.Builder! events) -> EccentricWare.Web3.RPC.RpcOptions.Builder!
+EccentricWare.Web3.RPC.RpcOptions.Builder.UseIngest(EccentricWare.Web3.RPC.Ingest.RpcIngestOptions! ingest) -> EccentricWare.Web3.RPC.RpcOptions.Builder!
+EccentricWare.Web3.RPC.RpcOptions.Builder.UsePool(EccentricWare.Web3.RPC.Buffers.RpcBufferPool! pool) -> EccentricWare.Web3.RPC.RpcOptions.Builder!
+EccentricWare.Web3.RPC.RpcOptions.Builder.UseRequest(EccentricWare.Web3.RPC.Parsing.RpcParserOptions! request) -> EccentricWare.Web3.RPC.RpcOptions.Builder!
+EccentricWare.Web3.RPC.RpcOptions.Builder.UseResponse(EccentricWare.Web3.RPC.Parsing.RpcParserOptions! response) -> EccentricWare.Web3.RPC.RpcOptions.Builder!
+EccentricWare.Web3.RPC.RpcOptions.Builder.UseTimeProvider(System.TimeProvider! time) -> EccentricWare.Web3.RPC.RpcOptions.Builder!
+EccentricWare.Web3.RPC.RpcOptions.Events.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventHub!
+EccentricWare.Web3.RPC.RpcOptions.Ingest.get -> EccentricWare.Web3.RPC.Ingest.RpcIngestOptions!
+EccentricWare.Web3.RPC.RpcOptions.Pool.get -> EccentricWare.Web3.RPC.Buffers.RpcBufferPool!
+EccentricWare.Web3.RPC.RpcOptions.Request.get -> EccentricWare.Web3.RPC.Parsing.RpcParserOptions!
+EccentricWare.Web3.RPC.RpcOptions.Response.get -> EccentricWare.Web3.RPC.Parsing.RpcParserOptions!
+EccentricWare.Web3.RPC.RpcOptions.Time.get -> System.TimeProvider!
 EccentricWare.Web3.RPC.RpcParamsShape
 EccentricWare.Web3.RPC.RpcParamsShape.Absent = 0 -> EccentricWare.Web3.RPC.RpcParamsShape
 EccentricWare.Web3.RPC.RpcParamsShape.Array = 2 -> EccentricWare.Web3.RPC.RpcParamsShape
@@ -704,12 +848,17 @@ EccentricWare.Web3.RPC.Writing.RpcWriteStatus.Success = 0 -> EccentricWare.Web3.
 const EccentricWare.Web3.RPC.Diagnostics.RpcEventHub.DefaultRateLimit = 100 -> int
 const EccentricWare.Web3.RPC.Diagnostics.RpcEventId.MinConsumerId = 60000 -> int
 const EccentricWare.Web3.RPC.Fields.RpcField.NotPositional = 255 -> byte
+const EccentricWare.Web3.RPC.Parsing.RpcParserLimits.MaxAddressSpaceBytes = 1073741824 -> int
 const EccentricWare.Web3.RPC.Solana.SolanaFieldIds.Protocol = EccentricWare.Web3.RPC.RpcProtocol.Solana -> EccentricWare.Web3.RPC.RpcProtocol
 override EccentricWare.Web3.RPC.Diagnostics.RpcEventId.Equals(object? obj) -> bool
 override EccentricWare.Web3.RPC.Diagnostics.RpcEventId.GetHashCode() -> int
 override EccentricWare.Web3.RPC.Diagnostics.RpcEventId.ToString() -> string!
+override EccentricWare.Web3.RPC.Evm.EvmLimits.GetHashCode() -> int
 override EccentricWare.Web3.RPC.Fields.RpcFieldId.Equals(object? obj) -> bool
 override EccentricWare.Web3.RPC.Fields.RpcFieldId.GetHashCode() -> int
+override EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.Equals(object? obj) -> bool
+override EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.GetHashCode() -> int
+override EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.ToString() -> string!
 override EccentricWare.Web3.RPC.JsonRange.Equals(object? obj) -> bool
 override EccentricWare.Web3.RPC.JsonRange.GetHashCode() -> int
 override EccentricWare.Web3.RPC.Methods.RpcMethodId.Equals(object? obj) -> bool
@@ -723,6 +872,16 @@ override EccentricWare.Web3.RPC.Methods.RpcResultSchema.ToString() -> string!
 override EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.Equals(object? obj) -> bool
 override EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.GetHashCode() -> int
 override EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.ToString() -> string!
+override EccentricWare.Web3.RPC.Parsing.RpcDialectInfo.Equals(object? obj) -> bool
+override EccentricWare.Web3.RPC.Parsing.RpcDialectInfo.GetHashCode() -> int
+override EccentricWare.Web3.RPC.Parsing.RpcDialectInfo.ToString() -> string!
+override EccentricWare.Web3.RPC.Parsing.RpcParserLimits.GetHashCode() -> int
+override EccentricWare.Web3.RPC.Parsing.RpcParserOptions.Equals(object? obj) -> bool
+override EccentricWare.Web3.RPC.Parsing.RpcParserOptions.GetHashCode() -> int
+override EccentricWare.Web3.RPC.Parsing.RpcParserOptions.ToString() -> string!
+override EccentricWare.Web3.RPC.Parsing.RpcProfile.Equals(object? obj) -> bool
+override EccentricWare.Web3.RPC.Parsing.RpcProfile.GetHashCode() -> int
+override EccentricWare.Web3.RPC.Parsing.RpcProfile.ToString() -> string!
 override EccentricWare.Web3.RPC.RpcEnvelope.Equals(object? obj) -> bool
 override EccentricWare.Web3.RPC.RpcEnvelope.GetHashCode() -> int
 override EccentricWare.Web3.RPC.RpcParseContext.GetHashCode() -> int
@@ -769,8 +928,14 @@ static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.WebSocketConnected.get -> E
 static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.WebSocketReconnecting.get -> EccentricWare.Web3.RPC.Diagnostics.RpcEventId
 static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.operator !=(EccentricWare.Web3.RPC.Diagnostics.RpcEventId left, EccentricWare.Web3.RPC.Diagnostics.RpcEventId right) -> bool
 static EccentricWare.Web3.RPC.Diagnostics.RpcEventId.operator ==(EccentricWare.Web3.RPC.Diagnostics.RpcEventId left, EccentricWare.Web3.RPC.Diagnostics.RpcEventId right) -> bool
+static EccentricWare.Web3.RPC.Evm.EvmLimits.Default.get -> EccentricWare.Web3.RPC.Evm.EvmLimits
+static EccentricWare.Web3.RPC.Evm.EvmLimits.operator !=(EccentricWare.Web3.RPC.Evm.EvmLimits left, EccentricWare.Web3.RPC.Evm.EvmLimits right) -> bool
+static EccentricWare.Web3.RPC.Evm.EvmLimits.operator ==(EccentricWare.Web3.RPC.Evm.EvmLimits left, EccentricWare.Web3.RPC.Evm.EvmLimits right) -> bool
 static EccentricWare.Web3.RPC.Fields.RpcFieldId.operator !=(EccentricWare.Web3.RPC.Fields.RpcFieldId left, EccentricWare.Web3.RPC.Fields.RpcFieldId right) -> bool
 static EccentricWare.Web3.RPC.Fields.RpcFieldId.operator ==(EccentricWare.Web3.RPC.Fields.RpcFieldId left, EccentricWare.Web3.RPC.Fields.RpcFieldId right) -> bool
+static EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.Default.get -> EccentricWare.Web3.RPC.Ingest.RpcIngestOptions!
+static EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.operator !=(EccentricWare.Web3.RPC.Ingest.RpcIngestOptions? left, EccentricWare.Web3.RPC.Ingest.RpcIngestOptions? right) -> bool
+static EccentricWare.Web3.RPC.Ingest.RpcIngestOptions.operator ==(EccentricWare.Web3.RPC.Ingest.RpcIngestOptions? left, EccentricWare.Web3.RPC.Ingest.RpcIngestOptions? right) -> bool
 static EccentricWare.Web3.RPC.JsonRange.operator !=(EccentricWare.Web3.RPC.JsonRange left, EccentricWare.Web3.RPC.JsonRange right) -> bool
 static EccentricWare.Web3.RPC.JsonRange.operator ==(EccentricWare.Web3.RPC.JsonRange left, EccentricWare.Web3.RPC.JsonRange right) -> bool
 static EccentricWare.Web3.RPC.Methods.RpcMethodId.None.get -> EccentricWare.Web3.RPC.Methods.RpcMethodId
@@ -782,9 +947,26 @@ static EccentricWare.Web3.RPC.Methods.RpcResultSchema.operator !=(EccentricWare.
 static EccentricWare.Web3.RPC.Methods.RpcResultSchema.operator ==(EccentricWare.Web3.RPC.Methods.RpcResultSchema? left, EccentricWare.Web3.RPC.Methods.RpcResultSchema? right) -> bool
 static EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.operator !=(EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo? left, EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo? right) -> bool
 static EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.operator ==(EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo? left, EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo? right) -> bool
+static EccentricWare.Web3.RPC.Parsing.RpcDialectInfo.For(EccentricWare.Web3.RPC.Parsing.RpcDialect dialect) -> EccentricWare.Web3.RPC.Parsing.RpcDialectInfo!
+static EccentricWare.Web3.RPC.Parsing.RpcDialectInfo.operator !=(EccentricWare.Web3.RPC.Parsing.RpcDialectInfo? left, EccentricWare.Web3.RPC.Parsing.RpcDialectInfo? right) -> bool
+static EccentricWare.Web3.RPC.Parsing.RpcDialectInfo.operator ==(EccentricWare.Web3.RPC.Parsing.RpcDialectInfo? left, EccentricWare.Web3.RPC.Parsing.RpcDialectInfo? right) -> bool
+static EccentricWare.Web3.RPC.Parsing.RpcParserLimits.Default.get -> EccentricWare.Web3.RPC.Parsing.RpcParserLimits
+static EccentricWare.Web3.RPC.Parsing.RpcParserLimits.ResponseDefault.get -> EccentricWare.Web3.RPC.Parsing.RpcParserLimits
+static EccentricWare.Web3.RPC.Parsing.RpcParserLimits.operator !=(EccentricWare.Web3.RPC.Parsing.RpcParserLimits left, EccentricWare.Web3.RPC.Parsing.RpcParserLimits right) -> bool
+static EccentricWare.Web3.RPC.Parsing.RpcParserLimits.operator ==(EccentricWare.Web3.RPC.Parsing.RpcParserLimits left, EccentricWare.Web3.RPC.Parsing.RpcParserLimits right) -> bool
+static EccentricWare.Web3.RPC.Parsing.RpcParserOptions.Default.get -> EccentricWare.Web3.RPC.Parsing.RpcParserOptions!
+static EccentricWare.Web3.RPC.Parsing.RpcParserOptions.ResponseDefault.get -> EccentricWare.Web3.RPC.Parsing.RpcParserOptions!
+static EccentricWare.Web3.RPC.Parsing.RpcParserOptions.operator !=(EccentricWare.Web3.RPC.Parsing.RpcParserOptions? left, EccentricWare.Web3.RPC.Parsing.RpcParserOptions? right) -> bool
+static EccentricWare.Web3.RPC.Parsing.RpcParserOptions.operator ==(EccentricWare.Web3.RPC.Parsing.RpcParserOptions? left, EccentricWare.Web3.RPC.Parsing.RpcParserOptions? right) -> bool
+static EccentricWare.Web3.RPC.Parsing.RpcProfile.Compatible.get -> EccentricWare.Web3.RPC.Parsing.RpcProfile!
+static EccentricWare.Web3.RPC.Parsing.RpcProfile.Permissive.get -> EccentricWare.Web3.RPC.Parsing.RpcProfile!
+static EccentricWare.Web3.RPC.Parsing.RpcProfile.Strict.get -> EccentricWare.Web3.RPC.Parsing.RpcProfile!
+static EccentricWare.Web3.RPC.Parsing.RpcProfile.operator !=(EccentricWare.Web3.RPC.Parsing.RpcProfile? left, EccentricWare.Web3.RPC.Parsing.RpcProfile? right) -> bool
+static EccentricWare.Web3.RPC.Parsing.RpcProfile.operator ==(EccentricWare.Web3.RPC.Parsing.RpcProfile? left, EccentricWare.Web3.RPC.Parsing.RpcProfile? right) -> bool
 static EccentricWare.Web3.RPC.RpcEnvelope.operator !=(EccentricWare.Web3.RPC.RpcEnvelope left, EccentricWare.Web3.RPC.RpcEnvelope right) -> bool
 static EccentricWare.Web3.RPC.RpcEnvelope.operator ==(EccentricWare.Web3.RPC.RpcEnvelope left, EccentricWare.Web3.RPC.RpcEnvelope right) -> bool
 static EccentricWare.Web3.RPC.RpcFlagSets.RawForwardingUnsafe(EccentricWare.Web3.RPC.Parsing.RpcDialect dialect = EccentricWare.Web3.RPC.Parsing.RpcDialect.Unknown) -> EccentricWare.Web3.RPC.RpcMessageFlags
+static EccentricWare.Web3.RPC.RpcOptions.Default.get -> EccentricWare.Web3.RPC.RpcOptions!
 static EccentricWare.Web3.RPC.RpcParseContext.operator !=(EccentricWare.Web3.RPC.RpcParseContext left, EccentricWare.Web3.RPC.RpcParseContext right) -> bool
 static EccentricWare.Web3.RPC.RpcParseContext.operator ==(EccentricWare.Web3.RPC.RpcParseContext left, EccentricWare.Web3.RPC.RpcParseContext right) -> bool
 static EccentricWare.Web3.RPC.RpcParseError.operator !=(EccentricWare.Web3.RPC.RpcParseError left, EccentricWare.Web3.RPC.RpcParseError right) -> bool
@@ -800,8 +982,12 @@ static readonly EccentricWare.Web3.RPC.RpcFlagSets.InspectionIncomplete -> Eccen
 static readonly EccentricWare.Web3.RPC.RpcFlagSets.ResourceIntensive -> EccentricWare.Web3.RPC.RpcMessageFlags
 static readonly EccentricWare.Web3.RPC.RpcFlagSets.Suspicious -> EccentricWare.Web3.RPC.RpcMessageFlags
 static readonly EccentricWare.Web3.RPC.RpcFlagSets.TenantSensitive -> EccentricWare.Web3.RPC.RpcMessageFlags
+~override EccentricWare.Web3.RPC.Evm.EvmLimits.Equals(object obj) -> bool
+~override EccentricWare.Web3.RPC.Evm.EvmLimits.ToString() -> string
 ~override EccentricWare.Web3.RPC.Methods.RpcParamEntry.Equals(object obj) -> bool
 ~override EccentricWare.Web3.RPC.Methods.RpcParamEntry.ToString() -> string
+~override EccentricWare.Web3.RPC.Parsing.RpcParserLimits.Equals(object obj) -> bool
+~override EccentricWare.Web3.RPC.Parsing.RpcParserLimits.ToString() -> string
 ~override EccentricWare.Web3.RPC.RpcParseContext.Equals(object obj) -> bool
 ~override EccentricWare.Web3.RPC.RpcParseContext.ToString() -> string
 ~override EccentricWare.Web3.RPC.RpcParseError.Equals(object obj) -> bool
