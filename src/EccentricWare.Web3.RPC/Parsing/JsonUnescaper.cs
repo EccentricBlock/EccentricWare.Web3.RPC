@@ -146,6 +146,70 @@ internal static class JsonUnescaper
         return JsonUnescapeStatus.Success;
     }
 
+    /// <summary>
+    /// Checks the escapes in <paramref name="source"/> without decoding them, for strings the walk interprets but does not
+    /// keep, such as an <c>id</c> or a <c>jsonrpc</c> value (I8). The rules are those of <see cref="Unescape"/>.
+    /// </summary>
+    /// <param name="source">The raw string content, without the quotes. Any length; nothing is written.</param>
+    /// <returns>
+    /// <see cref="JsonUnescapeStatus.Success"/> exactly when <see cref="Unescape"/> succeeds with a destination of
+    /// <c>source.Length</c> bytes; <see cref="JsonUnescapeStatus.InvalidEscape"/> otherwise.
+    /// </returns>
+    public static JsonUnescapeStatus Validate(ReadOnlySpan<byte> source)
+    {
+        int read = 0;
+        while (true)
+        {
+            int run = source[read..].IndexOf((byte)'\\');
+            if (run < 0)
+            {
+                return JsonUnescapeStatus.Success;
+            }
+
+            read += run;
+            if (read + 1 >= source.Length)
+            {
+                return JsonUnescapeStatus.InvalidEscape;
+            }
+
+            byte escape = source[read + 1];
+            read += 2;
+            if (escape == (byte)'u')
+            {
+                if (!TryReadHex4(source, read, out uint codePoint))
+                {
+                    return JsonUnescapeStatus.InvalidEscape;
+                }
+
+                read += 4;
+                if (codePoint - 0xD800u <= 0x3FFu)
+                {
+                    if (read + 1 >= source.Length
+                        || source[read] != (byte)'\\'
+                        || source[read + 1] != (byte)'u'
+                        || !TryReadHex4(source, read + 2, out uint low)
+                        || low - 0xDC00u > 0x3FFu)
+                    {
+                        return JsonUnescapeStatus.InvalidEscape;
+                    }
+
+                    read += 6;
+                }
+                else if (codePoint - 0xDC00u <= 0x3FFu)
+                {
+                    return JsonUnescapeStatus.InvalidEscape;
+                }
+
+                continue;
+            }
+
+            if (escape is not ((byte)'"' or (byte)'\\' or (byte)'/' or (byte)'b' or (byte)'f' or (byte)'n' or (byte)'r' or (byte)'t'))
+            {
+                return JsonUnescapeStatus.InvalidEscape;
+            }
+        }
+    }
+
     private static bool TryReadHex4(ReadOnlySpan<byte> source, int start, out uint value)
     {
         value = 0;

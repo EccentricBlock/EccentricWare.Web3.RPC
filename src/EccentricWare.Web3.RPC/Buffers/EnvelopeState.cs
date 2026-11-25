@@ -54,6 +54,7 @@ internal sealed class EnvelopeState
     private SpillTable<RpcField, InlineFields> _fields = new(clearOnReset: false);
     private SpillTable<RpcFact, InlineFacts> _facts = new(clearOnReset: true);
     private SpillTable<int, int> _errorOffsets = new(clearOnReset: false);
+    private SpillTable<bool, bool> _errorInMemberName = new(clearOnReset: false);
 
     private byte[]? _payloadArray;
     private int _payloadStart;
@@ -262,6 +263,39 @@ internal sealed class EnvelopeState
         _errorOffsets[messageIndex] = offset;
     }
 
+    /// <summary>
+    /// Records that message <paramref name="messageIndex"/>'s <see cref="RpcMessageStatus.InvalidEscape"/> came from a
+    /// member name, which maps to -32600; one in a value maps to -32602 (§7.4).
+    /// </summary>
+    /// <param name="messageIndex">The message index, zero or more.</param>
+    internal void SetMessageErrorInMemberName(int messageIndex)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(messageIndex);
+        while (_errorInMemberName.Count <= messageIndex)
+        {
+            _errorInMemberName.Add(false);
+        }
+
+        _errorInMemberName[messageIndex] = true;
+    }
+
+    /// <summary>Whether message <paramref name="messageIndex"/>'s error came from a member name. Seqlock-safe.</summary>
+    /// <param name="messageIndex">The message index.</param>
+    /// <returns><see langword="false"/> when nothing was recorded.</returns>
+    internal bool IsMessageErrorInMemberName(int messageIndex)
+    {
+        ReadOnlySpan<bool> storage = _errorInMemberName.Snapshot;
+        return (uint)messageIndex < (uint)_errorInMemberName.Count
+            && (uint)messageIndex < (uint)storage.Length
+            && storage[messageIndex];
+    }
+
+    /// <summary>
+    /// The request walk's reusable scratch (per-depth duplicate sets, key and depth buffers). It stays with the pooled
+    /// state so a warm state walks without allocating; the walk leaves it holding no rented storage.
+    /// </summary>
+    internal Parsing.RequestWalkScratch? WalkScratch { get; set; }
+
     /// <summary>Gets a reference to message <paramref name="index"/>, for the owner.</summary>
     /// <param name="index">The message index.</param>
     /// <returns>A reference into the message table.</returns>
@@ -454,6 +488,7 @@ internal sealed class EnvelopeState
         _fields.Reset();
         _facts.Reset();
         _errorOffsets.Reset();
+        _errorInMemberName.Reset();
 
         Status = default;
         Flags = default;
