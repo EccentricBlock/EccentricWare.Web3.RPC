@@ -9,6 +9,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Update="Strings\Fixtures\*.tsv" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\EccentricWare.Web3.RPC\EccentricWare.Web3.RPC.csproj" />
   </ItemGroup>
 
