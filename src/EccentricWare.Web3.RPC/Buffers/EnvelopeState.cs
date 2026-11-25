@@ -1,5 +1,7 @@
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using EccentricWare.Web3.RPC.Fields;
+using EccentricWare.Web3.RPC.Ingest;
 
 namespace EccentricWare.Web3.RPC.Buffers;
 
@@ -57,9 +59,13 @@ internal sealed class EnvelopeState
     private SpillTable<bool, bool> _errorInMemberName = new(clearOnReset: false);
 
     private byte[]? _payloadArray;
+
+    // Borrowed memory with no backing array (MemoryMarshal.TryGetArray failed). Set only while _payloadArray is null.
+    private ReadOnlyMemory<byte> _payloadMemory;
     private int _payloadStart;
     private int _payloadLength;
     private bool _payloadOwned;
+    private bool _payloadAttached;
     private int _payloadWritten;
     private int _maxArenaBytes;
 
@@ -115,6 +121,12 @@ internal sealed class EnvelopeState
     /// <summary>The exchange id, from the parse context.</summary>
     internal long ExchangeId { get; private set; }
 
+    /// <summary>
+    /// The state's stream-read operation (§5.7): the <see cref="System.Threading.Tasks.Sources.IValueTaskSource{TResult}"/>
+    /// behind <see cref="RpcPayloadReader.ReadAsync"/>. Created on the first stream read and pooled with the state.
+    /// </summary>
+    internal StreamReadOperation? StreamRead { get; set; }
+
     /// <summary>The payload length: the first arena address.</summary>
     internal int PayloadLength => _payloadLength;
 
@@ -161,9 +173,25 @@ internal sealed class EnvelopeState
         return state;
     }
 
-    /// <summary>Called by the state pool when it drops this state: its buffers are already back, so the finaliser has nothing to do.</summary>
+    /// <summary>
+    /// Called by the state pool when it drops this state: its buffers are already back, so the finaliser has nothing to
+    /// do. Also disposes the stream-read timer, so a clock that tracks its timers lets the state go.
+    /// </summary>
 #pragma warning disable CA1816 // The state is not IDisposable; the pool's drop is the point where its finaliser becomes redundant (§5.3).
-    internal void SuppressFinalizer() => GC.SuppressFinalize(this);
+    internal void SuppressFinalizer()
+    {
+        GC.SuppressFinalize(this);
+#pragma warning disable CA1031 // A supplied clock's timer must not fail the envelope's Dispose or GetResult that dropped this state.
+        try
+        {
+            StreamRead?.DisposeTimer();
+        }
+        catch (Exception)
+        {
+            // The state is unreachable once dropped; its timer is idle, so the GC reclaims it either way.
+        }
+#pragma warning restore CA1031
+    }
 #pragma warning restore CA1816
 
     /// <summary>Creates a handle for the current generation. Call it once population is complete.</summary>
@@ -205,13 +233,35 @@ internal sealed class EnvelopeState
     /// <param name="array">The caller's array.</param>
     /// <param name="start">The payload's first index in <paramref name="array"/>.</param>
     /// <param name="length">The payload's length.</param>
-    /// <remarks>
-    /// shortcut: array-backed memory only, extend in the ingest package if a borrowed source without an array
-    /// (<c>MemoryMarshal.TryGetArray</c> fails) must stay copy-free.
-    /// </remarks>
     internal void AttachBorrowedPayload(byte[] array, int start, int length)
     {
         AttachPayload(array, start, length, owned: false);
+        Flags |= RpcEnvelopeFlags.Borrowed;
+    }
+
+    /// <summary>
+    /// Reads caller-owned memory in place (§5.6) and sets <see cref="RpcEnvelopeFlags.Borrowed"/>. When
+    /// <see cref="MemoryMarshal.TryGetArray{T}(ReadOnlyMemory{T}, out ArraySegment{T})"/> succeeds, the state keeps the
+    /// array and offset, which saves a virtual <c>Span</c> call on every slice; otherwise it keeps the memory itself.
+    /// Disposal neither clears nor returns it. Call before any arena use.
+    /// </summary>
+    /// <param name="memory">The caller's memory. It must outlive the envelope and stay unmodified.</param>
+    internal void AttachBorrowedPayload(ReadOnlyMemory<byte> memory)
+    {
+        if (MemoryMarshal.TryGetArray(memory, out ArraySegment<byte> segment) && segment.Array is not null)
+        {
+            AttachBorrowedPayload(segment.Array, segment.Offset, segment.Count);
+            return;
+        }
+
+        ThrowIfPayloadAttached();
+        _arena.Configure(memory.Length, _maxArenaBytes);
+        _payloadAttached = true;
+        _payloadMemory = memory;
+        _payloadStart = 0;
+        _payloadLength = memory.Length;
+        _payloadWritten = 0;
+        _payloadOwned = false;
         Flags |= RpcEnvelopeFlags.Borrowed;
     }
 
@@ -404,8 +454,13 @@ internal sealed class EnvelopeState
         if (end <= payloadLength)
         {
             byte[]? array = _payloadArray;
+            if (array is null)
+            {
+                return TryResolveMemory(offset, length, out bytes);
+            }
+
             long start = (long)_payloadStart + offset;
-            if (array is null || start < 0 || start + length > array.Length)
+            if (start < 0 || start + length > array.Length)
             {
                 return false;
             }
@@ -435,17 +490,47 @@ internal sealed class EnvelopeState
             throw new ArgumentOutOfRangeException(nameof(length), length, "The payload must lie inside the array.");
         }
 
-        if (_payloadArray is not null)
-        {
-            throw new InvalidOperationException("The state already holds a payload.");
-        }
-
+        ThrowIfPayloadAttached();
         _arena.Configure(length, _maxArenaBytes);
+        _payloadAttached = true;
         _payloadArray = array;
         _payloadStart = start;
         _payloadLength = length;
         _payloadWritten = length;
         _payloadOwned = owned;
+    }
+
+    private void ThrowIfPayloadAttached()
+    {
+        if (_payloadAttached)
+        {
+            throw new InvalidOperationException("The state already holds a payload.");
+        }
+    }
+
+    private bool TryResolveMemory(int offset, int length, out ReadOnlySpan<byte> bytes)
+    {
+        // A torn copy under a concurrent recycle can pair one tenant's manager with another's bounds, and a manager its
+        // owner disposed too early can throw from GetSpan. Either way the range is unreadable, and TryResolve never throws.
+        ReadOnlyMemory<byte> memory = _payloadMemory;
+        if ((long)offset + length > memory.Length)
+        {
+            bytes = default;
+            return false;
+        }
+
+#pragma warning disable CA1031 // See above: any failure here means the range cannot be resolved.
+        try
+        {
+            bytes = memory.Span.Slice(offset, length);
+            return true;
+        }
+        catch (Exception)
+        {
+            bytes = default;
+            return false;
+        }
+#pragma warning restore CA1031
     }
 
     private void ReleaseResources()
@@ -457,6 +542,8 @@ internal sealed class EnvelopeState
         bool owned = _payloadOwned;
         int written = _payloadWritten;
         _payloadArray = null;
+        _payloadMemory = default;
+        _payloadAttached = false;
         _payloadOwned = false;
         _payloadStart = 0;
         _payloadLength = 0;
