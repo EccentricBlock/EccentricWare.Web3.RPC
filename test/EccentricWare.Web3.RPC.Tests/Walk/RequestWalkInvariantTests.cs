@@ -321,7 +321,7 @@ public sealed class RequestWalkInvariantTests
     }
 
     [TestMethod]
-    public void I10_SingleMessage_IsNeverMixed_AndABatchRootFailsClosedUntilBatchesLand()
+    public void I10_SingleMessage_IsNeverMixed_AndAMixedBatchIsRejected()
     {
         using (WalkResult single = WalkKit.Walk(Call))
         {
@@ -329,10 +329,23 @@ public sealed class RequestWalkInvariantTests
             Assert.IsFalse(single.Envelope.IsBatch);
         }
 
-        using WalkResult mixed = WalkKit.Walk("""[{"jsonrpc":"2.0","id":1,"method":"a"},{"jsonrpc":"2.0","id":1,"result":"0x1"}]""");
-        Assert.AreEqual(RequestWalkOutcome.BatchRootNotSupported, mixed.Outcome);
-        Assert.IsTrue(mixed.Envelope.IsBatch);
-        mixed.AssertPayloadFailure(RpcParseStatus.InvalidRoot, 0);
+        const string Mixed = """[{"jsonrpc":"2.0","id":1,"method":"a"},{"jsonrpc":"2.0","id":2,"result":"0x1"}]""";
+        using (WalkResult strict = WalkKit.Walk(Mixed))
+        {
+            // Strict: the response item fails (I12), and InvalidItem (30) outranks MixedBatch (31).
+            Assert.IsTrue(strict.Envelope.IsBatch);
+            Assert.AreEqual(RpcParseStatus.InvalidItem, strict.Error.Status);
+            Assert.AreEqual(1, strict.Error.MessageIndex);
+            Assert.AreEqual(2, strict.Envelope.Count);
+        }
+
+        using WalkResult compatible = WalkKit.Walk(Mixed, WalkKit.Compatible);
+        Assert.AreEqual(RpcParseStatus.MixedBatch, compatible.Error.Status);
+        Assert.AreEqual(RpcParseStatus.MixedBatch, compatible.Envelope.Status);
+        Assert.AreEqual(1, compatible.Error.MessageIndex);
+        Assert.AreEqual(compatible.OffsetOf("\"result\""), compatible.Error.Offset);
+        // MissingMethod (14) outranks ForbiddenMember (33) on the item, yet the batch still sees the response member.
+        Assert.AreEqual(RpcMessageStatus.MissingMethod, compatible.Envelope[1].Status);
     }
 
     [TestMethod]

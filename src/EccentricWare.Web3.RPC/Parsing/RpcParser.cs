@@ -1,0 +1,188 @@
+using System.Buffers;
+using EccentricWare.Web3.RPC.Buffers;
+using EccentricWare.Web3.RPC.Diagnostics;
+using EccentricWare.Web3.RPC.Ingest;
+using EccentricWare.Web3.RPC.Methods;
+
+namespace EccentricWare.Web3.RPC.Parsing;
+
+/// <summary>
+/// Parses JSON-RPC 2.0 request payloads into pooled <see cref="RpcEnvelope"/>s (§7.1). A parser is immutable and safe
+/// to share across threads; create one per options and registry pair and reuse it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Contract.</b> Every overload returns <c>error.Status</c>. When ingest succeeds, the envelope is valid even if the
+/// status is not <see cref="RpcParseStatus.Success"/>, and you must dispose it. When ingest fails
+/// (<see cref="RpcParseStatus.PayloadEmpty"/> to <see cref="RpcParseStatus.PayloadAborted"/>), the envelope is
+/// <c>default</c>. Check the message statuses as well as the envelope status (§6.8, §15.3).
+/// </para>
+/// <para>
+/// <b>Exceptions.</b> No input throws (G5). Only caller errors do: a <see langword="null"/> stream, a negative declared
+/// length, a context whose protocol is <see cref="RpcProtocol.Unknown"/> or undefined (§20 Q10), and cancellation of
+/// your own token in <see cref="ParseRequestAsync"/>.
+/// </para>
+/// <para>
+/// <b>Exchange ids and events.</b> A context with <see cref="RpcParseContext.ExchangeId"/> 0 gets an id from
+/// <see cref="RpcEventHub.NextExchangeId"/>. Each parse emits its §13.4 events (1001 to 1006 and 2001) once, after the
+/// walk, through <see cref="RpcOptions.Events"/>.
+/// </para>
+/// <para>
+/// <b>Allocations.</b> None after warm-up, for single messages and batches within the limits, on every overload (§5.7).
+/// </para>
+/// <para>The response side (<c>TryParseResponse</c>, <c>ParseResponseAsync</c>) arrives in a later version.</para>
+/// </remarks>
+public sealed class RpcParser : IRpcPayloadParseStep
+{
+    private readonly RpcOptions _options;
+    private readonly RpcMethodRegistry _registry;
+
+    /// <summary>Creates a parser.</summary>
+    /// <param name="options">The options: request limits, profile and dialect, ingest settings, pool, events and clock.</param>
+    /// <param name="registry">The method registry used to classify each message.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> or <paramref name="registry"/> is <see langword="null"/>.</exception>
+    public RpcParser(RpcOptions options, RpcMethodRegistry registry)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(registry);
+        _options = options;
+        _registry = registry;
+    }
+
+    /// <summary>Parses a request payload, copying it once into a pooled buffer (§5.6).</summary>
+    /// <param name="utf8">The UTF-8 payload.</param>
+    /// <param name="context">The protocol, transport, exchange id and connection id.</param>
+    /// <param name="envelope">The envelope: valid whenever ingest succeeded, otherwise <c>default</c>. Dispose a valid one.</param>
+    /// <param name="error">The payload-level result: status, absolute offset and message index (-1 at payload level).</param>
+    /// <returns><c>error.Status</c>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><c>context.Protocol</c> is <see cref="RpcProtocol.Unknown"/> or not a defined <see cref="RpcProtocol"/> value (§7.1, §20 Q10). Thrown before anything is rented or emitted.</exception>
+    public RpcParseStatus TryParseRequest(ReadOnlySpan<byte> utf8, in RpcParseContext context, out RpcEnvelope envelope, out RpcParseError error)
+    {
+        ThrowIfNoProtocol(in context);
+        RpcParseContext allocated = WithExchangeId(context);
+        RpcParseStatus ingest = RpcPayloadReader.TryRead(utf8, _options, RpcDirection.ClientToServer, allocated, out EnvelopeState? state);
+        return Complete(ingest, state, allocated, utf8.Length, out envelope, out error);
+    }
+
+    /// <summary>Parses a request payload held in one or more segments, copying it once into a pooled buffer (§5.6).</summary>
+    /// <param name="utf8">The UTF-8 payload.</param>
+    /// <param name="context">The protocol, transport, exchange id and connection id.</param>
+    /// <param name="envelope">The envelope: valid whenever ingest succeeded, otherwise <c>default</c>. Dispose a valid one.</param>
+    /// <param name="error">The payload-level result: status, absolute offset and message index (-1 at payload level).</param>
+    /// <returns><c>error.Status</c>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><c>context.Protocol</c> is <see cref="RpcProtocol.Unknown"/> or not a defined <see cref="RpcProtocol"/> value (§7.1, §20 Q10). Thrown before anything is rented or emitted.</exception>
+    public RpcParseStatus TryParseRequest(in ReadOnlySequence<byte> utf8, in RpcParseContext context, out RpcEnvelope envelope, out RpcParseError error)
+    {
+        ThrowIfNoProtocol(in context);
+        RpcParseContext allocated = WithExchangeId(context);
+        RpcParseStatus ingest = RpcPayloadReader.TryRead(utf8, _options, RpcDirection.ClientToServer, allocated, out EnvelopeState? state);
+        return Complete(ingest, state, allocated, utf8.Length, out envelope, out error);
+    }
+
+    /// <summary>
+    /// Parses a request payload in place, without copying it, and sets <see cref="RpcEnvelopeFlags.Borrowed"/> (§5.6).
+    /// </summary>
+    /// <param name="utf8">
+    /// The UTF-8 payload. It MUST outlive the envelope and stay unmodified; otherwise the bytes you forward could differ
+    /// from the bytes the parser inspected.
+    /// </param>
+    /// <param name="context">The protocol, transport, exchange id and connection id.</param>
+    /// <param name="envelope">The envelope: valid whenever ingest succeeded, otherwise <c>default</c>. Dispose a valid one.</param>
+    /// <param name="error">The payload-level result: status, absolute offset and message index (-1 at payload level).</param>
+    /// <returns><c>error.Status</c>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><c>context.Protocol</c> is <see cref="RpcProtocol.Unknown"/> or not a defined <see cref="RpcProtocol"/> value (§7.1, §20 Q10). Thrown before anything is rented or emitted.</exception>
+    public RpcParseStatus TryParseRequestBorrowed(ReadOnlyMemory<byte> utf8, in RpcParseContext context, out RpcEnvelope envelope, out RpcParseError error)
+    {
+        ThrowIfNoProtocol(in context);
+        RpcParseContext allocated = WithExchangeId(context);
+        RpcParseStatus ingest = RpcPayloadReader.TryReadBorrowed(utf8, _options, RpcDirection.ClientToServer, allocated, out EnvelopeState? state);
+        return Complete(ingest, state, allocated, utf8.Length, out envelope, out error);
+    }
+
+    /// <summary>
+    /// Reads a request body progressively under the ingest time limits, then parses it (§5.6). Allocates nothing after
+    /// warm-up: the pooled envelope state is the value-task source (§5.7).
+    /// </summary>
+    /// <param name="body">The body. It must signal the end with a zero-length read, as HTTP body streams do.</param>
+    /// <param name="declaredLength">The declared length, such as <c>Content-Length</c>, or <see langword="null"/>.</param>
+    /// <param name="context">The protocol, transport, exchange id and connection id.</param>
+    /// <param name="cancellationToken">Your token. Its cancellation is the only outcome that throws (§20 Q1).</param>
+    /// <returns>
+    /// The result. On ingest success its envelope is valid and you must dispose it; on ingest failure (including
+    /// <see cref="RpcParseStatus.PayloadTimeout"/> and <see cref="RpcParseStatus.PayloadAborted"/>) it is <c>default</c>.
+    /// Await it exactly once.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="body"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="declaredLength"/> is negative, or <c>context.Protocol</c> is <see cref="RpcProtocol.Unknown"/> or not
+    /// a defined <see cref="RpcProtocol"/> value (§7.1, §20 Q10). Thrown synchronously, before anything is rented or emitted.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">Thrown when awaited, if <paramref name="cancellationToken"/> was cancelled.</exception>
+    public ValueTask<RpcParseResult> ParseRequestAsync(Stream body, long? declaredLength, RpcParseContext context, CancellationToken cancellationToken)
+    {
+        ThrowIfNoProtocol(in context);
+        return RpcPayloadReader.ReadAsync(body, declaredLength, _options, RpcDirection.ClientToServer, WithExchangeId(context), this, cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    RpcParseError IRpcPayloadParseStep.Parse(EnvelopeState state) => Parse(state);
+
+    /// <inheritdoc/>
+    void IRpcPayloadParseStep.OnIngestFailed(in RpcParseContext context, RpcParseError error) =>
+        RpcParseEvents.IngestFailed(_options.Events, context, error.Status, error.Offset);
+
+    // §7.1 and §20 Q10: the protocol comes from the caller, not the payload, so a missing one is a caller error, not input.
+    private static void ThrowIfNoProtocol(in RpcParseContext context)
+    {
+        if (context.Protocol == RpcProtocol.Unknown || !Enum.IsDefined(context.Protocol))
+        {
+            throw new ArgumentOutOfRangeException(nameof(context), context.Protocol, "The parse context must name a defined protocol other than Unknown.");
+        }
+    }
+
+    private static RpcParseContext WithExchangeId(in RpcParseContext context) =>
+        context.ExchangeId != 0 ? context : context with { ExchangeId = RpcEventHub.NextExchangeId() };
+
+    private RpcParseStatus Complete(RpcParseStatus ingest, EnvelopeState? state, in RpcParseContext context, long bytes, out RpcEnvelope envelope, out RpcParseError error)
+    {
+        if (ingest != RpcParseStatus.Success || state is null)
+        {
+            // §7.1: no envelope after an ingest failure. PayloadTooLarge points at the first byte past the limit, as in
+            // the walk; the other ingest statuses have no position. A success without a state cannot happen; it fails closed.
+            RpcParseStatus status = ingest != RpcParseStatus.Success ? ingest : RpcParseStatus.ResourceExhausted;
+            int offset = status == RpcParseStatus.PayloadTooLarge ? _options.Request.Limits.MaxPayloadBytes : 0;
+            envelope = default;
+            error = new RpcParseError(status, offset, -1);
+            RpcParseEvents.IngestFailed(_options.Events, context, status, bytes);
+            return status;
+        }
+
+        try
+        {
+            error = Parse(state);
+        }
+        catch (Exception)
+        {
+            // Not input (G5): a library bug or a faulting consumer clock. No handle exists, so the state goes back here.
+            Interlocked.Increment(ref state.Generation);
+            state.ReleaseAndReturn();
+            throw;
+        }
+
+        envelope = state.CreateEnvelope();
+        return error.Status;
+    }
+
+    // The walk and its events. Duration covers the walk only, not ingest, so the sync and stream paths report the same thing.
+    private RpcParseError Parse(EnvelopeState state)
+    {
+        RpcEventHub hub = _options.Events;
+        TimeProvider time = _options.Time;
+        bool timed = RpcParseEvents.WantsDuration(hub);
+        long started = timed ? time.GetTimestamp() : 0;
+        RpcParseError error = RpcRequestWalk.Walk(state, _options.Request, _registry);
+        TimeSpan duration = timed ? time.GetElapsedTime(started) : TimeSpan.Zero;
+        RpcParseEvents.Parsed(hub, state, error, duration);
+        return error;
+    }
+}

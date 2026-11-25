@@ -7,24 +7,9 @@ using EccentricWare.Web3.RPC.Methods;
 
 namespace EccentricWare.Web3.RPC.Parsing;
 
-/// <summary>What <see cref="RpcRequestWalk.Walk"/> did with the root value.</summary>
-internal enum RequestWalkOutcome : byte
-{
-    /// <summary>The walk ran to a status: a single message, or a payload-level failure.</summary>
-    Completed = 0,
-
-    /// <summary>
-    /// The root is an array. Batches are not walked yet: the tokeniser still judges the bytes, so malformed input gets
-    /// its syntax or trailing-content status; otherwise the state gets <see cref="RpcParseStatus.InvalidRoot"/> with
-    /// <c>IsBatch</c> set and no messages, which fails closed.
-    /// </summary>
-    /// <remarks>shortcut: batch roots are refused, upgrade in walk-batch-events with the batch walk (§6.7).</remarks>
-    BatchRootNotSupported = 1,
-}
-
 /// <summary>
 /// The request walk (§6.1): runs over an <see cref="EnvelopeState"/> that holds a payload and fills in its status,
-/// flags, message, error offset and arena data. Never throws on input and allocates nothing on a warm state (G5, §5.7).
+/// flags, messages, error offsets and arena data. Never throws on input and allocates nothing on a warm state (G5, §5.7).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -32,8 +17,8 @@ internal enum RequestWalkOutcome : byte
 /// <see cref="JsonTokenizer"/> (I2), which validates every byte and enforces <c>MaxDepth</c>. Nothing is skipped: every
 /// object at every depth goes through a per-depth <see cref="DuplicateKeySet"/> (I5, I7, I8) and the member limit.
 /// After the root closes, the bytes after it must be whitespace (I3). Syntax failures (<c>InvalidUtf8</c>,
-/// <c>InvalidJson</c>, <c>DepthExceeded</c>) and every other payload-level status leave the envelope with no messages,
-/// so no id is exposed (§7.1).
+/// <c>InvalidJson</c>, <c>DepthExceeded</c>) and every other payload-level status below <c>InvalidItem</c> leave the
+/// envelope with no messages, so no id is exposed (§7.1), and writers answer with one error object (§6.7).
 /// </para>
 /// <para>
 /// Message-level defects are all recorded; the message reports the lowest <see cref="RpcMessageStatus"/> value, ties
@@ -41,10 +26,22 @@ internal enum RequestWalkOutcome : byte
 /// every profile, and the message carries the failure.
 /// </para>
 /// <para>
-/// When <c>params</c> precedes <c>method</c>, the main reader still walks it (depth, duplicates), and once the root has
-/// closed a second reader re-reads the params range for the method-dependent step: the <c>MaxParams</c> count now, and
-/// extraction from P3 (F31). That reader owns its depth stack, adds the range offset to every offset and the params
-/// depth to every depth, and sets <see cref="RpcMessageFlags.DeferredExtraction"/>.
+/// <b>Batches</b> (§6.7). Each object item goes through the same message walk as a single message, on the same reader.
+/// The walk stops at item <c>MaxBatchItems + 1</c>: once item <c>MaxBatchItems</c> has closed, a following <c>,</c>
+/// gives <see cref="RpcParseStatus.BatchTooLarge"/> and nothing after it is tokenised. An item that is not an object
+/// becomes a message with <see cref="RpcMessageStatus.NotAnObject"/>. After the trailing-content check come the batch
+/// checks: <see cref="RpcParseStatus.InvalidItem"/> when an item fails and the profile does not isolate failing items
+/// (§6.5 L619, §6.8), <see cref="RpcParseStatus.MixedBatch"/> when an item carries <c>result</c> or <c>error</c> (I10,
+/// recorded alongside I12), and <see cref="RpcParseStatus.DuplicateId"/> when two exposed ids are equal under §10.3
+/// and the profile rejects it (§6.5 L620). The lowest of these wins, and the envelope keeps its messages so writers can
+/// frame one entry per item (§20 Q2).
+/// </para>
+/// <para>
+/// When <c>params</c> precedes <c>method</c>, the main reader still walks it (depth, duplicates), and once the message
+/// object has closed a second reader re-reads the params range for the method-dependent step: the <c>MaxParams</c>
+/// count now, and extraction from P3 (F31). That reader owns its depth stack, never shared with the main reader, adds
+/// the range offset to every offset and the params depth to every depth, and sets
+/// <see cref="RpcMessageFlags.DeferredExtraction"/>.
 /// </para>
 /// </remarks>
 internal static class RpcRequestWalk
@@ -67,17 +64,17 @@ internal static class RpcRequestWalk
     /// <param name="state">A rented state with its payload attached and nothing else populated.</param>
     /// <param name="options">The request parser options: profile, dialect and limits.</param>
     /// <param name="registry">The method registry used to classify the method.</param>
-    /// <param name="outcome">Whether the walk ran or met a batch root it does not handle yet.</param>
     /// <returns>
-    /// The payload-level result, also stored in the state's status. A payload-level failure carries its absolute offset
-    /// and message index -1. Success carries offset 0 and message index -1; the message's own status may still fail.
+    /// The payload-level result, also stored in the state's status. A failure below <c>InvalidItem</c> carries its
+    /// absolute offset and message index -1. A batch status (<c>InvalidItem</c>, <c>MixedBatch</c>,
+    /// <c>DuplicateId</c>) carries the index of the first item that caused it and that item's offset. Success carries
+    /// offset 0 and message index -1; messages may still fail on their own.
     /// </returns>
-    internal static RpcParseError Walk(EnvelopeState state, RpcParserOptions options, RpcMethodRegistry registry, out RequestWalkOutcome outcome)
+    internal static RpcParseError Walk(EnvelopeState state, RpcParserOptions options, RpcMethodRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(registry);
-        outcome = RequestWalkOutcome.Completed;
 
         RpcParserLimits limits = options.Limits;
         if (!state.TryResolve(new JsonRange(0, state.PayloadLength), out ReadOnlySpan<byte> payload))
@@ -111,6 +108,8 @@ internal static class RpcRequestWalk
             state.Flags |= RpcEnvelopeFlags.BomStripped;
         }
 
+        // I1 runs over the whole body before the walk (§6.1), so a batch over the item limit with invalid UTF-8 after
+        // item MaxBatchItems + 1 is InvalidUtf8; the tokeniser never reads past that item.
         if (!Utf8.IsValid(body))
         {
             return Fail(state, RpcParseStatus.InvalidUtf8, start + FirstInvalidUtf8(body));
@@ -120,7 +119,7 @@ internal static class RpcRequestWalk
         scratch.Prepare(limits.MaxDepth);
         try
         {
-            return WalkRoot(state, options, registry, scratch, body, start, out outcome);
+            return WalkRoot(state, options, registry, scratch, body, start);
         }
         finally
         {
@@ -134,12 +133,9 @@ internal static class RpcRequestWalk
         RpcMethodRegistry registry,
         RequestWalkScratch scratch,
         ReadOnlySpan<byte> body,
-        int start,
-        out RequestWalkOutcome outcome)
+        int start)
     {
-        outcome = RequestWalkOutcome.Completed;
-        int maxDepth = options.Limits.MaxDepth;
-        var reader = new JsonTokenizer(body, maxDepth, scratch.MainDepthStack, baseOffset: start);
+        var reader = new JsonTokenizer(body, options.Limits.MaxDepth, scratch.MainDepthStack, baseOffset: start);
         if (!reader.Read())
         {
             return SyntaxFailure(state, in reader);
@@ -150,23 +146,7 @@ internal static class RpcRequestWalk
             case JsonTokenKind.StartObject:
                 break;
             case JsonTokenKind.StartArray:
-                // Syntax and trailing bytes are still judged, so malformed batches get their -32700 status (§6.7).
-                state.IsBatch = true;
-                outcome = RequestWalkOutcome.BatchRootNotSupported;
-                int root = reader.TokenStart;
-                while (reader.Read())
-                {
-                }
-
-                if (reader.HasError)
-                {
-                    return SyntaxFailure(state, in reader);
-                }
-
-                int tail = body[reader.BytesConsumed..].IndexOfAnyExcept(JsonTokenizer.Whitespace);
-                return tail >= 0
-                    ? Fail(state, RpcParseStatus.TrailingContent, start + reader.BytesConsumed + tail)
-                    : Fail(state, RpcParseStatus.InvalidRoot, root);
+                return WalkBatch(state, options, registry, scratch, body, start, ref reader);
             default:
                 // A scalar root: InvalidRoot outranks any trailing content (§6.8), so the rest is not examined.
                 return Fail(state, RpcParseStatus.InvalidRoot, reader.TokenStart);
@@ -190,13 +170,207 @@ internal static class RpcRequestWalk
             return Fail(state, RpcParseStatus.TrailingContent, start + consumed + trailing);
         }
 
+        if (!TryAddMessage(state, registry, scratch, options.Limits.MaxDepth, ref walk, out RpcParseError failure))
+        {
+            return failure;
+        }
+
+        state.Status = RpcParseStatus.Success;
+        return new RpcParseError(RpcParseStatus.Success, 0, -1);
+    }
+
+    /// <summary>Walks a batch whose <c>[</c> the reader has just returned (§6.7, §6.8).</summary>
+    private static RpcParseError WalkBatch(
+        EnvelopeState state,
+        RpcParserOptions options,
+        RpcMethodRegistry registry,
+        RequestWalkScratch scratch,
+        ReadOnlySpan<byte> body,
+        int start,
+        ref JsonTokenizer reader)
+    {
+        state.IsBatch = true;
+        int root = reader.TokenStart;
+        int maxItems = options.Limits.MaxBatchItems;
+        int items = 0;
+        int responseItem = -1;
+        int responseOffset = 0;
+        while (reader.Read())
+        {
+            if (reader.CurrentDepth == 0)
+            {
+                // The root's ']'; the next Read returns false.
+                continue;
+            }
+
+            // Every token at depth 1 starts an item: the loops below consume each item to its end.
+            items++;
+            int itemStart = reader.TokenStart;
+            switch (reader.TokenKind)
+            {
+                case JsonTokenKind.StartObject:
+                    var walk = new MessageWalk(state, scratch, options, objectDepth: 1, objectStart: itemStart);
+                    while (reader.Read())
+                    {
+                        walk.OnToken(ref reader);
+                        if (reader.CurrentDepth == 1 && reader.TokenKind == JsonTokenKind.EndObject)
+                        {
+                            break;
+                        }
+                    }
+
+                    if (reader.HasError)
+                    {
+                        break;
+                    }
+
+                    if (walk.ResponseMemberOffset >= 0 && responseItem < 0)
+                    {
+                        responseItem = state.MessageCount;
+                        responseOffset = walk.ResponseMemberOffset;
+                    }
+
+                    if (!TryAddMessage(state, registry, scratch, options.Limits.MaxDepth, ref walk, out RpcParseError failure))
+                    {
+                        state.ClearMessages();
+                        return failure;
+                    }
+
+                    break;
+
+                case JsonTokenKind.StartArray:
+                    // Walked to its end like any value (depth, syntax); its contents cannot change NotAnObject, the
+                    // lowest message status.
+                    while (reader.Read() && !(reader.CurrentDepth == 1 && reader.TokenKind == JsonTokenKind.EndArray))
+                    {
+                    }
+
+                    if (!reader.HasError)
+                    {
+                        AddNotAnObject(state, itemStart, reader.TokenStart + 1);
+                    }
+
+                    break;
+
+                default:
+                    AddNotAnObject(state, itemStart, itemStart + TokenLength(in reader));
+                    break;
+            }
+
+            if (reader.HasError)
+            {
+                break;
+            }
+
+            // §6.2: the walk stops at item MaxBatchItems + 1; the ',' after the last allowed item announces it, and
+            // nothing after it is tokenised.
+            if (items == maxItems && TryFindNextItem(body, reader.BytesConsumed, out int next))
+            {
+                state.ClearMessages();
+                return Fail(state, RpcParseStatus.BatchTooLarge, start + next);
+            }
+        }
+
+        if (reader.HasError)
+        {
+            state.ClearMessages();
+            return SyntaxFailure(state, in reader);
+        }
+
+        if (items == 0)
+        {
+            // EmptyBatch (21) outranks TrailingContent (23) (§6.8).
+            return Fail(state, RpcParseStatus.EmptyBatch, root);
+        }
+
+        int consumed = reader.BytesConsumed;
+        int trailing = body[consumed..].IndexOfAnyExcept(JsonTokenizer.Whitespace);
+        if (trailing >= 0)
+        {
+            // §7.1: no ids after TrailingContent, so the walked items go.
+            state.ClearMessages();
+            return Fail(state, RpcParseStatus.TrailingContent, start + consumed + trailing);
+        }
+
+        return CheckBatch(state, options, scratch, responseItem, responseOffset);
+    }
+
+    // The batch checks (§6.4 I10, §6.5 L619-620, §6.8). The lowest applicable status wins.
+    private static RpcParseError CheckBatch(EnvelopeState state, RpcParserOptions options, RequestWalkScratch scratch, int responseItem, int responseOffset)
+    {
+        RpcParseError result = new(RpcParseStatus.Success, 0, -1);
+        if (BatchIds.MarkDuplicates(state, scratch, out int duplicate, out int duplicateOffset) != RpcParseStatus.Success)
+        {
+            // A budget refusal: the duplicate check could not run, so the batch is not accepted.
+            state.ClearMessages();
+            return Fail(state, RpcParseStatus.ResourceExhausted, 0);
+        }
+
+        if (duplicate >= 0 && !options.Profile.AllowDuplicateBatchIds)
+        {
+            result = new RpcParseError(RpcParseStatus.DuplicateId, duplicateOffset, duplicate);
+        }
+
+        if (responseItem >= 0)
+        {
+            // I10, recorded alongside I12 in every profile (p1-plan §4): in Strict the item's ForbiddenMember makes
+            // InvalidItem, which outranks it.
+            result = new RpcParseError(RpcParseStatus.MixedBatch, responseOffset, responseItem);
+        }
+
+        if (!options.Profile.IsolateNonObjectBatchItems)
+        {
+            int count = state.MessageCount;
+            for (int i = 0; i < count; i++)
+            {
+                if (state.GetMessageRef(i).Status != RpcMessageStatus.Success)
+                {
+                    result = new RpcParseError(RpcParseStatus.InvalidItem, state.ReadErrorOffset(i), i);
+                    break;
+                }
+            }
+        }
+
+        state.Status = result.Status;
+        return result;
+    }
+
+    // After an item closes: whitespace, then ',' if another item follows. Returns the next item's offset in the body,
+    // or the body's length when nothing follows the ','.
+    private static bool TryFindNextItem(ReadOnlySpan<byte> body, int consumed, out int next)
+    {
+        next = 0;
+        int separator = body[consumed..].IndexOfAnyExcept(JsonTokenizer.Whitespace);
+        if (separator < 0 || body[consumed + separator] != (byte)',')
+        {
+            return false;
+        }
+
+        int after = consumed + separator + 1;
+        int item = body[after..].IndexOfAnyExcept(JsonTokenizer.Whitespace);
+        next = item < 0 ? body.Length : after + item;
+        return true;
+    }
+
+    // Runs the deferred params reader if needed, finishes the message and appends it. False only on a fault the main
+    // reader rules out, with the payload-level failure.
+    private static bool TryAddMessage(
+        EnvelopeState state,
+        RpcMethodRegistry registry,
+        RequestWalkScratch scratch,
+        int maxDepth,
+        ref MessageWalk walk,
+        out RpcParseError failure)
+    {
+        failure = default;
         if (walk.DeferParams)
         {
-            // The main reader has finished; this reader has its own depth stack (tokeniser scratch rule).
+            // This reader has its own depth stack (tokeniser scratch rule), so it may run while the main reader is live.
             JsonRange range = walk.ParamsRange;
             if (!state.TryResolve(range, out ReadOnlySpan<byte> paramsBytes))
             {
-                return Fail(state, RpcParseStatus.InvalidJson, range.Offset);
+                failure = Fail(state, RpcParseStatus.InvalidJson, range.Offset);
+                return false;
             }
 
             var deferred = new JsonTokenizer(paramsBytes, maxDepth, scratch.DeferredDepthStack, baseOffset: range.Offset, depthBias: walk.MemberDepth);
@@ -204,7 +378,8 @@ internal static class RpcRequestWalk
             if (deferred.HasError)
             {
                 // The main reader accepted these bytes, so this is unreachable; fail closed if it ever happens.
-                return SyntaxFailure(state, in deferred);
+                failure = SyntaxFailure(state, in deferred);
+                return false;
             }
         }
 
@@ -219,8 +394,35 @@ internal static class RpcRequestWalk
             }
         }
 
-        state.Status = RpcParseStatus.Success;
-        return new RpcParseError(RpcParseStatus.Success, 0, -1);
+        return true;
+    }
+
+    // §6.5 L619: a batch item that is not an object (null included). Unlisted like any message the registry cannot match.
+    private static void AddNotAnObject(EnvelopeState state, int start, int end)
+    {
+        RpcMethodMatch unmatched = RpcMethodMatch.Unmatched;
+        var message = new RpcMessage(
+            range: new JsonRange(start, end - start),
+            methodRange: default,
+            valueRange: default,
+            idRange: default,
+            fieldPresence: 0,
+            flags: unmatched.MessageFlags,
+            fieldStart: state.FieldCount,
+            errorCode: 0,
+            methodFlags: unmatched.MethodFlags,
+            methodId: unmatched.Id,
+            fieldCount: 0,
+            kind: RpcMessageKind.Invalid,
+            idKind: RpcIdKind.None,
+            valueKind: RpcValueKind.None,
+            paramsShape: RpcParamsShape.Absent,
+            intent: unmatched.Intent,
+            cost: unmatched.Cost,
+            riskLevel: unmatched.RiskLevel,
+            status: RpcMessageStatus.NotAnObject);
+        int index = state.AddMessage(message);
+        state.SetMessageErrorOffset(index, start);
     }
 
     private static RpcParseError SyntaxFailure(EnvelopeState state, in JsonTokenizer reader)
@@ -355,6 +557,7 @@ internal static class RpcRequestWalk
         private bool _countParams;
         private int _paramsCount;
         private bool _paramsLimitHit;
+        private int _responseMemberOffset;
 
         public MessageWalk(EnvelopeState state, RequestWalkScratch scratch, RpcParserOptions options, int objectDepth, int objectStart)
         {
@@ -367,6 +570,7 @@ internal static class RpcRequestWalk
             _start = objectStart;
             _end = objectStart;
             _member = MemberNone;
+            _responseMemberOffset = -1;
             scratch.BeginObject(objectDepth);
         }
 
@@ -378,6 +582,9 @@ internal static class RpcRequestWalk
 
         /// <summary>The first <c>params</c> value's range.</summary>
         public readonly JsonRange ParamsRange => _paramsRange;
+
+        /// <summary>The offset of the first <c>result</c> or <c>error</c> member name (I12), or -1 when there is none.</summary>
+        public readonly int ResponseMemberOffset => _responseMemberOffset;
 
         public void OnToken(ref JsonTokenizer reader)
         {
@@ -583,8 +790,13 @@ internal static class RpcRequestWalk
                 case JsonKeyMatchKind.Exact:
                     if (ordinal is KeyResult or KeyError)
                     {
-                        // I12: geth would treat method + id + result as a call (F10).
+                        // I12: geth would treat method + id + result as a call (F10). A batch also records I10 from it.
                         Record(RpcMessageStatus.ForbiddenMember, offset);
+                        if (_responseMemberOffset < 0)
+                        {
+                            _responseMemberOffset = offset;
+                        }
+
                         return;
                     }
 

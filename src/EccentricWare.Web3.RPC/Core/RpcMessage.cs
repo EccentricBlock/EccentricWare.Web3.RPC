@@ -74,6 +74,13 @@ public readonly struct RpcMessage
         _status = status;
     }
 
+    /// <summary>A copy with <paramref name="flags"/> added, for batch checks that run after the message was stored.</summary>
+    /// <param name="flags">The flags to add.</param>
+    /// <returns>The copy.</returns>
+    internal RpcMessage WithAddedFlags(RpcMessageFlags flags) => new(
+        _range, _methodRange, _valueRange, _idRange, _fieldPresence, _flags | flags, _fieldStart, _errorCode, _methodFlags, _methodId,
+        _fieldCount, _kind, _idKind, _valueKind, _paramsShape, _intent, _cost, _riskLevel, _status);
+
     /// <summary>The whole message object.</summary>
     public JsonRange Range => _range;
 

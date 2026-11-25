@@ -22,6 +22,10 @@ internal sealed class RequestWalkScratch
     private ulong[] _mainDepth = [];
     private ulong[] _deferredDepth = [];
     private int _highestSet = -1;
+    private int[] _idTable = [];
+    private int[] _idHashes = [];
+    private int _idTableUsed;
+    private int _idHashesUsed;
 
     /// <summary>Creates empty scratch that charges <paramref name="pool"/>.</summary>
     /// <param name="pool">The state's pool.</param>
@@ -91,6 +95,39 @@ internal sealed class RequestWalkScratch
         return _sets[depth] ??= new DuplicateKeySet(_pool);
     }
 
+    /// <summary>The id table and hash storage as they stand, for hygiene tests (§5.5).</summary>
+    internal (int[] Table, int[] Hashes) IdStorage => (_idTable, _idHashes);
+
+    /// <summary>The batch id hash table (<see cref="BatchIds"/>), cleared. Allocates only when it grows.</summary>
+    /// <param name="size">The table size, a power of two.</param>
+    /// <returns>A zeroed table of exactly <paramref name="size"/> slots.</returns>
+    internal Span<int> IdTable(int size)
+    {
+        if (_idTable.Length < size)
+        {
+            _idTable = new int[size];
+        }
+
+        _idTableUsed = Math.Max(_idTableUsed, size);
+        Span<int> table = _idTable.AsSpan(0, size);
+        table.Clear();
+        return table;
+    }
+
+    /// <summary>One hash slot per batch message (<see cref="BatchIds"/>). Allocates only when it grows.</summary>
+    /// <param name="count">The message count.</param>
+    /// <returns><paramref name="count"/> slots; only slots of stored ids are read.</returns>
+    internal Span<int> IdHashes(int count)
+    {
+        if (_idHashes.Length < count)
+        {
+            _idHashes = new int[count];
+        }
+
+        _idHashesUsed = Math.Max(_idHashesUsed, count);
+        return _idHashes.AsSpan(0, count);
+    }
+
     /// <summary>Empties every set the walk touched, returning rented storage to the pool.</summary>
     internal void Release()
     {
@@ -101,7 +138,11 @@ internal sealed class RequestWalkScratch
 
         _highestSet = -1;
 
-        // Keys and jsonrpc values pass through here; leave nothing from this request on the pooled state (§5.5).
+        // Keys, jsonrpc values and id hashes pass through here; leave nothing from this request on the pooled state (§5.5).
         KeyScratch.AsSpan().Clear();
+        _idTable.AsSpan(0, _idTableUsed).Clear();
+        _idHashes.AsSpan(0, _idHashesUsed).Clear();
+        _idTableUsed = 0;
+        _idHashesUsed = 0;
     }
 }

@@ -69,21 +69,19 @@ public sealed class RequestWalkPayloadTests
     {
         using WalkResult r = WalkKit.Walk(json);
         r.AssertPayloadFailure(RpcParseStatus.InvalidRoot, json.Length - json.TrimStart().Length);
-        Assert.AreEqual(RequestWalkOutcome.Completed, r.Outcome);
     }
 
     [TestMethod]
-    [DataRow("[]")]
-    [DataRow(" [" + Request + "]")]
-    [DataRow("[1,\"a\"]")]
-    [DataRow("[{\"id\":{\"method\":\"eth_call\"},\"method\":\"eth_sendRawTransaction\",\"params\":[\"0x02\"]}]")]
-    public void BatchRoot_FailsClosedUntilTheBatchWalkLands(string json)
+    [DataRow("[]", RpcParseStatus.EmptyBatch, 0)]
+    [DataRow(" [" + Request + "]", RpcParseStatus.Success, 1)]
+    [DataRow("[1,\"a\"]", RpcParseStatus.Success, 2)]
+    [DataRow("[{\"id\":{\"method\":\"eth_call\"},\"method\":\"eth_sendRawTransaction\",\"params\":[\"0x02\"]}]", RpcParseStatus.Success, 1)]
+    public void BatchRoot_IsWalkedAsABatch(string json, RpcParseStatus status, int count)
     {
-        // shortcut: batch roots are refused until walk-batch-events; this test changes with it.
         using WalkResult r = WalkKit.Walk(json, WalkKit.Permissive);
-        Assert.AreEqual(RequestWalkOutcome.BatchRootNotSupported, r.Outcome);
         Assert.IsTrue(r.Envelope.IsBatch);
-        r.AssertPayloadFailure(RpcParseStatus.InvalidRoot, json.IndexOf('[', StringComparison.Ordinal));
+        Assert.AreEqual(status, r.Error.Status);
+        Assert.AreEqual(count, r.Envelope.Count);
     }
 
     [TestMethod]
@@ -93,7 +91,7 @@ public sealed class RequestWalkPayloadTests
     public void BatchRoot_StillGetsItsSyntaxStatus(string json, RpcParseStatus status)
     {
         using WalkResult r = WalkKit.Walk(json, WalkKit.Permissive);
-        Assert.AreEqual(RequestWalkOutcome.BatchRootNotSupported, r.Outcome);
+        Assert.IsTrue(r.Envelope.IsBatch);
         int offset = status == RpcParseStatus.TrailingContent ? json.IndexOf('x', StringComparison.Ordinal)
             : json.EndsWith(']') ? json.Length - 1 : json.Length;
         r.AssertPayloadFailure(status, offset);

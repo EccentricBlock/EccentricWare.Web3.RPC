@@ -121,6 +121,9 @@ internal sealed class EnvelopeState
     /// <summary>The exchange id, from the parse context.</summary>
     internal long ExchangeId { get; private set; }
 
+    /// <summary>The connection id, from the parse context; the parser's events carry it (§13.2).</summary>
+    internal long ConnectionId { get; private set; }
+
     /// <summary>
     /// The state's stream-read operation (§5.7): the <see cref="System.Threading.Tasks.Sources.IValueTaskSource{TResult}"/>
     /// behind <see cref="RpcPayloadReader.ReadAsync"/>. Created on the first stream read and pooled with the state.
@@ -168,6 +171,7 @@ internal sealed class EnvelopeState
         state.Protocol = context.Protocol;
         state.Transport = context.Transport;
         state.ExchangeId = context.ExchangeId;
+        state.ConnectionId = context.ConnectionId;
         state._maxArenaBytes = maxArenaBytes;
         state._arena.Configure(0, maxArenaBytes);
         return state;
@@ -279,6 +283,18 @@ internal sealed class EnvelopeState
         }
 
         return _messages.Add(message);
+    }
+
+    /// <summary>
+    /// Removes every message and its error records, for a payload-level failure found after items were walked (a batch
+    /// that ends in a syntax error or trailing content): no id may be exposed then (§7.1). Arena data stays until
+    /// disposal; no message refers to it any more.
+    /// </summary>
+    internal void ClearMessages()
+    {
+        _messages.Reset();
+        _errorOffsets.Reset();
+        _errorInMemberName.Reset();
     }
 
     /// <summary>Appends a field.</summary>
@@ -584,6 +600,7 @@ internal sealed class EnvelopeState
         Direction = default;
         Transport = default;
         ExchangeId = 0;
+        ConnectionId = 0;
         _maxArenaBytes = 0;
         if (first is not null)
         {

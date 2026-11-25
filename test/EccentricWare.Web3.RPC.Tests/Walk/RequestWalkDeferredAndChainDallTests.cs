@@ -92,10 +92,13 @@ public sealed class RequestWalkDeferredAndChainDallTests
             Assert.AreEqual(new JsonRange(0, r.Payload.Length), r.Message.Range);
         }
 
-        // The batch form fails closed until the batch walk lands; it never classifies eth_call.
+        // The batch form walks each item the same way; it never classifies eth_call.
         using WalkResult batch = WalkKit.Walk("""[{"id":{"method":"eth_call"},"method":"eth_sendRawTransaction","params":["0x02"]}]""", WalkKit.Permissive);
-        Assert.AreEqual(RequestWalkOutcome.BatchRootNotSupported, batch.Outcome);
-        Assert.AreEqual(0, batch.Envelope.Count);
+        Assert.AreEqual(RpcParseStatus.Success, batch.Error.Status);
+        Assert.AreEqual(1, batch.Envelope.Count);
+        Assert.AreEqual(RpcMessageStatus.InvalidId, batch.Envelope[0].Status);
+        Assert.AreEqual("eth_sendRawTransaction", batch.Text(batch.Envelope[0].MethodRange));
+        Assert.AreEqual(0, batch.Envelope.GetIdToken(0).Length);
     }
 
     [TestMethod]

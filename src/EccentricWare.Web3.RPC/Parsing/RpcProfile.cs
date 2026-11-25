@@ -80,12 +80,19 @@ public sealed record RpcProfile
     public bool AllowScalarParams { get; init; }
 
     /// <summary>
-    /// A batch item that is not an object, or is <c>null</c>. False rejects the whole payload with <c>InvalidItem</c>;
-    /// true rejects only that item with <c>NotAnObject</c> and parses the others.
+    /// A batch item that is not an object, or is <c>null</c> (§6.5 L619). The item is a message with
+    /// <c>NotAnObject</c> either way. False rejects the whole payload with <c>InvalidItem</c>; true rejects only that
+    /// item and parses the others. The same choice applies to an item that fails any other check (§6.8: Strict makes
+    /// the envelope <c>InvalidItem</c>, the other profiles leave the failure on the item). The envelope keeps every
+    /// item, so writers answer each one (§6.7).
     /// </summary>
     public bool IsolateNonObjectBatchItems { get; init; }
 
-    /// <summary>Two items in one batch with the same <c>id</c>. False gives <c>DuplicateId</c>; true sets <c>DuplicateIdInBatch</c>.</summary>
+    /// <summary>
+    /// Two items in one batch with equal ids under §10.3 (strings after unescaping, numbers by value). Every such item
+    /// gets <c>DuplicateIdInBatch</c> in every profile, so writers can find them; false also rejects the payload with
+    /// <c>DuplicateId</c>.
+    /// </summary>
     public bool AllowDuplicateBatchIds { get; init; }
 
     /// <summary><c>"id": null</c>. False gives <c>NullId</c>; true sets <c>IdNull</c>.</summary>

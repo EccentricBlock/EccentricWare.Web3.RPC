@@ -41,8 +41,8 @@ internal static class WalkKit
         options ??= Strict;
         pool ??= EnvelopeTestKit.NewPool();
         EnvelopeState state = Attach(pool, payload, options, borrowed);
-        RpcParseError error = RpcRequestWalk.Walk(state, options, Registry, out RequestWalkOutcome outcome);
-        return new WalkResult(state, state.CreateEnvelope(), error, outcome, payload);
+        RpcParseError error = RpcRequestWalk.Walk(state, options, Registry);
+        return new WalkResult(state, state.CreateEnvelope(), error, payload);
     }
 
     public static EnvelopeState Attach(RpcBufferPool pool, byte[] payload, RpcParserOptions options, bool borrowed)
@@ -91,15 +91,13 @@ internal static class WalkKit
 }
 
 /// <summary>A walked envelope with its inputs. Dispose returns the state.</summary>
-internal sealed class WalkResult(EnvelopeState state, RpcEnvelope envelope, RpcParseError error, RequestWalkOutcome outcome, byte[] payload) : IDisposable
+internal sealed class WalkResult(EnvelopeState state, RpcEnvelope envelope, RpcParseError error, byte[] payload) : IDisposable
 {
     public EnvelopeState State { get; } = state;
 
     public RpcEnvelope Envelope { get; } = envelope;
 
     public RpcParseError Error { get; } = error;
-
-    public RequestWalkOutcome Outcome { get; } = outcome;
 
     public byte[] Payload { get; } = payload;
 

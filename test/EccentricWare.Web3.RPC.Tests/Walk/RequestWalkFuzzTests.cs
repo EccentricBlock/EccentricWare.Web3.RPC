@@ -122,17 +122,18 @@ public sealed class RequestWalkFuzzTests
     private static string WalkAndCheck(RpcBufferPool pool, byte[] payload, RpcParserOptions options, bool borrowed)
     {
         EnvelopeState state = WalkKit.Attach(pool, payload, options, borrowed);
-        RpcParseError error = RpcRequestWalk.Walk(state, options, WalkKit.Registry, out RequestWalkOutcome outcome);
+        RpcParseError error = RpcRequestWalk.Walk(state, options, WalkKit.Registry);
         RpcEnvelope envelope = state.CreateEnvelope();
         try
         {
             var text = new StringBuilder();
             text.Append(envelope.Status).Append('|').Append(envelope.Count).Append('|')
-                .Append(error.Offset).Append('|').Append(error.MessageIndex).Append('|').Append(outcome).Append('|').Append(envelope.Flags & ~RpcEnvelopeFlags.Borrowed);
+                .Append(error.Offset).Append('|').Append(error.MessageIndex).Append('|').Append(envelope.Flags & ~RpcEnvelopeFlags.Borrowed);
             Assert.AreEqual(error.Status, envelope.Status);
             Assert.IsTrue(error.Offset >= 0 && (error.Offset <= payload.Length || error.Status == RpcParseStatus.PayloadTooLarge), "payload offset in range");
-            if (error.Status != RpcParseStatus.Success)
+            if (error.Status is not (RpcParseStatus.Success or RpcParseStatus.InvalidItem or RpcParseStatus.MixedBatch or RpcParseStatus.DuplicateId))
             {
+                // Single-error-object statuses expose no message (§6.7, §7.1); the batch statuses keep theirs (§20 Q2).
                 Assert.AreEqual(0, envelope.Count);
             }
 

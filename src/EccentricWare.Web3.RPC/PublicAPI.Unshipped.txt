@@ -434,6 +434,12 @@ EccentricWare.Web3.RPC.Parsing.RpcDialectInfo.Dialect.get -> EccentricWare.Web3.
 EccentricWare.Web3.RPC.Parsing.RpcDialectInfo.Equals(EccentricWare.Web3.RPC.Parsing.RpcDialectInfo? other) -> bool
 EccentricWare.Web3.RPC.Parsing.RpcDialectInfo.RawForwardingSafeFlags.get -> EccentricWare.Web3.RPC.RpcMessageFlags
 EccentricWare.Web3.RPC.Parsing.RpcDialectInfo.VerifiedAgainst.get -> string?
+EccentricWare.Web3.RPC.Parsing.RpcParser
+EccentricWare.Web3.RPC.Parsing.RpcParser.ParseRequestAsync(System.IO.Stream! body, long? declaredLength, EccentricWare.Web3.RPC.RpcParseContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<EccentricWare.Web3.RPC.RpcParseResult>
+EccentricWare.Web3.RPC.Parsing.RpcParser.RpcParser(EccentricWare.Web3.RPC.RpcOptions! options, EccentricWare.Web3.RPC.Methods.RpcMethodRegistry! registry) -> void
+EccentricWare.Web3.RPC.Parsing.RpcParser.TryParseRequest(System.ReadOnlySpan<byte> utf8, in EccentricWare.Web3.RPC.RpcParseContext context, out EccentricWare.Web3.RPC.RpcEnvelope envelope, out EccentricWare.Web3.RPC.RpcParseError error) -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.Parsing.RpcParser.TryParseRequest(in System.Buffers.ReadOnlySequence<byte> utf8, in EccentricWare.Web3.RPC.RpcParseContext context, out EccentricWare.Web3.RPC.RpcEnvelope envelope, out EccentricWare.Web3.RPC.RpcParseError error) -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.Parsing.RpcParser.TryParseRequestBorrowed(System.ReadOnlyMemory<byte> utf8, in EccentricWare.Web3.RPC.RpcParseContext context, out EccentricWare.Web3.RPC.RpcEnvelope envelope, out EccentricWare.Web3.RPC.RpcParseError error) -> EccentricWare.Web3.RPC.RpcParseStatus
 EccentricWare.Web3.RPC.Parsing.RpcParserLimits
 EccentricWare.Web3.RPC.Parsing.RpcParserLimits.EffectiveDepthCeiling.get -> int
 EccentricWare.Web3.RPC.Parsing.RpcParserLimits.Equals(EccentricWare.Web3.RPC.Parsing.RpcParserLimits other) -> bool

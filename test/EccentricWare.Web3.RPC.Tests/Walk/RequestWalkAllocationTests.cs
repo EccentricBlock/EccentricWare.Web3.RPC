@@ -82,7 +82,7 @@ public sealed class RequestWalkAllocationTests
     private static void WalkOnce(RpcBufferPool pool, WalkVector vector, bool borrowed)
     {
         EnvelopeState state = WalkKit.Attach(pool, vector.Payload, vector.Options, borrowed);
-        RpcRequestWalk.Walk(state, vector.Options, WalkKit.Registry, out _);
+        RpcRequestWalk.Walk(state, vector.Options, WalkKit.Registry);
         RpcEnvelope envelope = state.CreateEnvelope();
         envelope.Dispose();
     }
