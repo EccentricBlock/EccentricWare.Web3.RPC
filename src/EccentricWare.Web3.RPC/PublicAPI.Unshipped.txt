@@ -1,4 +1,21 @@
 #nullable enable
+EccentricWare.Web3.RPC.Buffers.PooledBufferWriter
+EccentricWare.Web3.RPC.Buffers.PooledBufferWriter.Advance(int count) -> void
+EccentricWare.Web3.RPC.Buffers.PooledBufferWriter.Dispose() -> void
+EccentricWare.Web3.RPC.Buffers.PooledBufferWriter.GetMemory(int sizeHint = 0) -> System.Memory<byte>
+EccentricWare.Web3.RPC.Buffers.PooledBufferWriter.GetSpan(int sizeHint = 0) -> System.Span<byte>
+EccentricWare.Web3.RPC.Buffers.PooledBufferWriter.PooledBufferWriter(EccentricWare.Web3.RPC.Buffers.RpcBufferPool! pool) -> void
+EccentricWare.Web3.RPC.Buffers.PooledBufferWriter.Reset() -> void
+EccentricWare.Web3.RPC.Buffers.PooledBufferWriter.WrittenCount.get -> int
+EccentricWare.Web3.RPC.Buffers.PooledBufferWriter.WrittenSpan.get -> System.ReadOnlySpan<byte>
+EccentricWare.Web3.RPC.Buffers.RpcBufferPool
+EccentricWare.Web3.RPC.Buffers.RpcBufferPool.ClearOnReturn.get -> bool
+EccentricWare.Web3.RPC.Buffers.RpcBufferPool.EnvelopeStateCapacity.get -> int
+EccentricWare.Web3.RPC.Buffers.RpcBufferPool.LargeBufferRetention.get -> int
+EccentricWare.Web3.RPC.Buffers.RpcBufferPool.MaxOutstandingBytes.get -> long
+EccentricWare.Web3.RPC.Buffers.RpcBufferPool.MaxRetainedBufferBytes.get -> long
+EccentricWare.Web3.RPC.Buffers.RpcBufferPool.OutstandingBytes.get -> long
+EccentricWare.Web3.RPC.Buffers.RpcBufferPool.RpcBufferPool(System.Buffers.ArrayPool<byte>? smallPool = null, long maxOutstandingBytes = 9223372036854775807, int largeBufferRetention = 4, long maxRetainedBufferBytes = 33554432, bool clearOnReturn = true, int? envelopeStateCapacity = null) -> void
 EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus
 EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus.Ambiguous = 3 -> EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus
 EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus.Mismatch = 2 -> EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus
@@ -594,6 +611,7 @@ override EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.GetHashCode() -> int
 override EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.ToString() -> string!
 override EccentricWare.Web3.RPC.RpcParseContext.GetHashCode() -> int
 override EccentricWare.Web3.RPC.RpcParseError.GetHashCode() -> int
+static EccentricWare.Web3.RPC.Buffers.RpcBufferPool.Shared.get -> EccentricWare.Web3.RPC.Buffers.RpcBufferPool!
 static EccentricWare.Web3.RPC.Fields.RpcFieldId.operator !=(EccentricWare.Web3.RPC.Fields.RpcFieldId left, EccentricWare.Web3.RPC.Fields.RpcFieldId right) -> bool
 static EccentricWare.Web3.RPC.Fields.RpcFieldId.operator ==(EccentricWare.Web3.RPC.Fields.RpcFieldId left, EccentricWare.Web3.RPC.Fields.RpcFieldId right) -> bool
 static EccentricWare.Web3.RPC.JsonRange.operator !=(EccentricWare.Web3.RPC.JsonRange left, EccentricWare.Web3.RPC.JsonRange right) -> bool

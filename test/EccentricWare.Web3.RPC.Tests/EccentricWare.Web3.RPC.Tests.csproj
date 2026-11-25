@@ -12,4 +12,9 @@
     <ProjectReference Include="..\..\src\EccentricWare.Web3.RPC\EccentricWare.Web3.RPC.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Spec §5.3: returned buffers are poisoned with 0xDB in test runs, Release included. -->
+    <RuntimeHostConfigurationOption Include="EccentricWare.Web3.RPC.PoisonReturnedBuffers" Value="true" />
+  </ItemGroup>
+
 </Project>
