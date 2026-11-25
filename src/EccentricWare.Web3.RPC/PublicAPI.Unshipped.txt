@@ -635,6 +635,11 @@ EccentricWare.Web3.RPC.Transport.WebSockets.RpcBackpressurePolicy
 EccentricWare.Web3.RPC.Transport.WebSockets.RpcBackpressurePolicy.Disconnect = 0 -> EccentricWare.Web3.RPC.Transport.WebSockets.RpcBackpressurePolicy
 EccentricWare.Web3.RPC.Transport.WebSockets.RpcBackpressurePolicy.DropNotifications = 2 -> EccentricWare.Web3.RPC.Transport.WebSockets.RpcBackpressurePolicy
 EccentricWare.Web3.RPC.Transport.WebSockets.RpcBackpressurePolicy.TerminateSubscription = 1 -> EccentricWare.Web3.RPC.Transport.WebSockets.RpcBackpressurePolicy
+EccentricWare.Web3.RPC.Writing.RpcBatchWriter
+EccentricWare.Web3.RPC.Writing.RpcBatchWriter.RpcBatchWriter() -> void
+EccentricWare.Web3.RPC.Writing.RpcBatchWriter.RpcBatchWriter(System.Buffers.IBufferWriter<byte>! output, bool isBatch) -> void
+EccentricWare.Web3.RPC.Writing.RpcBatchWriter.TryComplete(out bool hasBody) -> EccentricWare.Web3.RPC.Writing.RpcWriteStatus
+EccentricWare.Web3.RPC.Writing.RpcBatchWriter.TryWriteError(System.ReadOnlySpan<byte> idToken, int code, System.ReadOnlySpan<byte> messageUtf8) -> EccentricWare.Web3.RPC.Writing.RpcWriteStatus
 EccentricWare.Web3.RPC.Writing.RpcErrorCode
 EccentricWare.Web3.RPC.Writing.RpcErrorCode.ExecutionReverted = 3 -> EccentricWare.Web3.RPC.Writing.RpcErrorCode
 EccentricWare.Web3.RPC.Writing.RpcErrorCode.InternalError = -32603 -> EccentricWare.Web3.RPC.Writing.RpcErrorCode
@@ -650,6 +655,14 @@ EccentricWare.Web3.RPC.Writing.RpcErrorCode.ResourceNotFound = -32001 -> Eccentr
 EccentricWare.Web3.RPC.Writing.RpcErrorCode.ResourceUnavailable = -32002 -> EccentricWare.Web3.RPC.Writing.RpcErrorCode
 EccentricWare.Web3.RPC.Writing.RpcErrorCode.SyncTimeout = 4 -> EccentricWare.Web3.RPC.Writing.RpcErrorCode
 EccentricWare.Web3.RPC.Writing.RpcErrorCode.TransactionRejected = -32003 -> EccentricWare.Web3.RPC.Writing.RpcErrorCode
+EccentricWare.Web3.RPC.Writing.RpcErrorMapping
+EccentricWare.Web3.RPC.Writing.RpcErrorMapping.GetMessageUtf8(EccentricWare.Web3.RPC.RpcMessageStatus status, bool inMemberName) -> System.ReadOnlySpan<byte>
+EccentricWare.Web3.RPC.Writing.RpcErrorMapping.GetMessageUtf8(EccentricWare.Web3.RPC.RpcParseStatus status) -> System.ReadOnlySpan<byte>
+EccentricWare.Web3.RPC.Writing.RpcErrorMapping.WithMessages(System.ReadOnlySpan<System.Collections.Generic.KeyValuePair<EccentricWare.Web3.RPC.RpcParseStatus, string!>> parseMessages, System.ReadOnlySpan<System.Collections.Generic.KeyValuePair<EccentricWare.Web3.RPC.RpcMessageStatus, string!>> messageMessages) -> EccentricWare.Web3.RPC.Writing.RpcErrorMapping!
+EccentricWare.Web3.RPC.Writing.RpcErrorWriter
+EccentricWare.Web3.RPC.Writing.RpcErrorWriter.RpcErrorWriter() -> void
+EccentricWare.Web3.RPC.Writing.RpcErrorWriter.RpcErrorWriter(System.Buffers.IBufferWriter<byte>! output) -> void
+EccentricWare.Web3.RPC.Writing.RpcErrorWriter.TryWriteError(System.ReadOnlySpan<byte> idToken, int code, System.ReadOnlySpan<byte> messageUtf8) -> EccentricWare.Web3.RPC.Writing.RpcWriteStatus
 EccentricWare.Web3.RPC.Writing.RpcWriteStatus
 EccentricWare.Web3.RPC.Writing.RpcWriteStatus.InvalidArgument = 3 -> EccentricWare.Web3.RPC.Writing.RpcWriteStatus
 EccentricWare.Web3.RPC.Writing.RpcWriteStatus.InvalidState = 2 -> EccentricWare.Web3.RPC.Writing.RpcWriteStatus
@@ -740,6 +753,13 @@ static EccentricWare.Web3.RPC.RpcParseContext.operator !=(EccentricWare.Web3.RPC
 static EccentricWare.Web3.RPC.RpcParseContext.operator ==(EccentricWare.Web3.RPC.RpcParseContext left, EccentricWare.Web3.RPC.RpcParseContext right) -> bool
 static EccentricWare.Web3.RPC.RpcParseError.operator !=(EccentricWare.Web3.RPC.RpcParseError left, EccentricWare.Web3.RPC.RpcParseError right) -> bool
 static EccentricWare.Web3.RPC.RpcParseError.operator ==(EccentricWare.Web3.RPC.RpcParseError left, EccentricWare.Web3.RPC.RpcParseError right) -> bool
+static EccentricWare.Web3.RPC.Writing.RpcErrorMapping.BatchRejectedMessageUtf8.get -> System.ReadOnlySpan<byte>
+static EccentricWare.Web3.RPC.Writing.RpcErrorMapping.Default.get -> EccentricWare.Web3.RPC.Writing.RpcErrorMapping!
+static EccentricWare.Web3.RPC.Writing.RpcErrorMapping.GetCode(EccentricWare.Web3.RPC.RpcMessageStatus status, bool inMemberName) -> int
+static EccentricWare.Web3.RPC.Writing.RpcErrorMapping.GetCode(EccentricWare.Web3.RPC.RpcParseStatus status) -> int
+static EccentricWare.Web3.RPC.Writing.RpcErrorMapping.GetHttpStatus(EccentricWare.Web3.RPC.RpcMessageStatus status) -> int
+static EccentricWare.Web3.RPC.Writing.RpcErrorMapping.GetHttpStatus(EccentricWare.Web3.RPC.RpcParseStatus status) -> int
+static EccentricWare.Web3.RPC.Writing.RpcErrorMapping.UndecidedMessageUtf8.get -> System.ReadOnlySpan<byte>
 static readonly EccentricWare.Web3.RPC.RpcFlagSets.InspectionIncomplete -> EccentricWare.Web3.RPC.RpcMessageFlags
 static readonly EccentricWare.Web3.RPC.RpcFlagSets.ResourceIntensive -> EccentricWare.Web3.RPC.RpcMessageFlags
 static readonly EccentricWare.Web3.RPC.RpcFlagSets.Suspicious -> EccentricWare.Web3.RPC.RpcMessageFlags
