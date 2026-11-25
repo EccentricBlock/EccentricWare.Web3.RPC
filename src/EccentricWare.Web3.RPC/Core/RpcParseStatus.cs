@@ -1,0 +1,65 @@
+namespace EccentricWare.Web3.RPC;
+
+/// <summary>
+/// The payload-level result of a parse. When the walk finds several faults, it reports the lowest value,
+/// so a lower value means higher precedence. Use equality tests: the order carries no other meaning.
+/// </summary>
+public enum RpcParseStatus : byte
+{
+    /// <summary>The payload parsed. Individual messages can still carry a failing <see cref="RpcMessageStatus"/>.</summary>
+    Success = 0,
+
+    /// <summary>The body is empty.</summary>
+    PayloadEmpty = 1,
+
+    /// <summary>The body exceeds <c>MaxPayloadBytes</c>.</summary>
+    PayloadTooLarge = 2,
+
+    /// <summary>More bytes arrived than the declared length.</summary>
+    PayloadTooLong = 3,
+
+    /// <summary>Fewer bytes arrived than the declared length.</summary>
+    PayloadTruncated = 4,
+
+    /// <summary>The read exceeded <c>MaxReadDuration</c> or fell below the minimum data rate.</summary>
+    PayloadTimeout = 5,
+
+    /// <summary>The buffer pool refused a rent because the outstanding-bytes budget is spent.</summary>
+    ResourceExhausted = 6,
+
+    /// <summary>The body stream threw an <see cref="System.IO.IOException"/>, for example because the client aborted.</summary>
+    PayloadAborted = 7,
+
+    /// <summary>The payload starts with a UTF-8 byte-order mark and the profile rejects it.</summary>
+    BomNotAllowed = 10,
+
+    /// <summary>The payload is not valid UTF-8.</summary>
+    InvalidUtf8 = 11,
+
+    /// <summary>The payload is not RFC 8259 JSON.</summary>
+    InvalidJson = 12,
+
+    /// <summary>The payload nests deeper than <c>MaxDepth</c>.</summary>
+    DepthExceeded = 13,
+
+    /// <summary>The root value is neither an object nor an array.</summary>
+    InvalidRoot = 20,
+
+    /// <summary>The root is an empty array.</summary>
+    EmptyBatch = 21,
+
+    /// <summary>The batch has more than <c>MaxBatchItems</c> items.</summary>
+    BatchTooLarge = 22,
+
+    /// <summary>Bytes other than whitespace follow the root value.</summary>
+    TrailingContent = 23,
+
+    /// <summary>A <c>Strict</c> batch contains an item that failed validation.</summary>
+    InvalidItem = 30,
+
+    /// <summary>A batch mixes requests or notifications with responses or server notifications.</summary>
+    MixedBatch = 31,
+
+    /// <summary>A <c>Strict</c> batch contains two requests with the same <c>id</c>.</summary>
+    DuplicateId = 32,
+}

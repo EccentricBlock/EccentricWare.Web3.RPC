@@ -1,1 +1,624 @@
 #nullable enable
+EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus
+EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus.Ambiguous = 3 -> EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus
+EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus.Mismatch = 2 -> EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus
+EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus.NotApplicable = 1 -> EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus
+EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus.RegistryMismatch = 7 -> EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus
+EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus.ShapeMismatch = 5 -> EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus
+EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus.Success = 0 -> EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus
+EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus.UnexpectedBody = 4 -> EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus
+EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus.UpstreamBatchRejected = 6 -> EccentricWare.Web3.RPC.Correlation.RpcCorrelationStatus
+EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
+EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory.Classification = 4 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
+EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory.Consumer = 32768 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
+EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory.Correlation = 32 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
+EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory.Diagnostics = 1024 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
+EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory.Disposition = 8 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
+EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory.Ingest = 1 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
+EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory.None = 0 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
+EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory.Parse = 2 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
+EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory.Pipeline = 256 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
+EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory.Resources = 512 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
+EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory.Subscription = 128 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
+EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory.Transport = 16 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
+EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory.WebSocket = 64 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventCategory
+EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel
+EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel.Critical = 5 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel
+EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel.Debug = 1 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel
+EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel.Error = 4 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel
+EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel.Information = 2 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel
+EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel.Trace = 0 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel
+EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel.Warning = 3 -> EccentricWare.Web3.RPC.Diagnostics.RpcEventLevel
+EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind
+EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind.Correlation = 4 -> EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind
+EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind.Message = 2 -> EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind
+EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind.None = 0 -> EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind
+EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind.Parse = 1 -> EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind
+EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind.Transport = 3 -> EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind
+EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind.View = 6 -> EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind
+EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind.WebSocketClose = 5 -> EccentricWare.Web3.RPC.Diagnostics.RpcStatusKind
+EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus
+EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus.ArenaExhausted = 7 -> EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus
+EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus.InvalidHex = 2 -> EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus
+EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus.MalformedTransaction = 6 -> EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus
+EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus.MalformedWrapper = 4 -> EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus
+EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus.NotApplicable = 1 -> EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus
+EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus.SidecarMismatch = 5 -> EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus
+EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus.Success = 0 -> EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus
+EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus.UnsupportedType = 3 -> EccentricWare.Web3.RPC.Evm.RawTx.EvmRawTransactionStatus
+EccentricWare.Web3.RPC.Evm.RawTx.EvmSigningHashStatus
+EccentricWare.Web3.RPC.Evm.RawTx.EvmSigningHashStatus.ArenaExhausted = 4 -> EccentricWare.Web3.RPC.Evm.RawTx.EvmSigningHashStatus
+EccentricWare.Web3.RPC.Evm.RawTx.EvmSigningHashStatus.InvalidSignature = 3 -> EccentricWare.Web3.RPC.Evm.RawTx.EvmSigningHashStatus
+EccentricWare.Web3.RPC.Evm.RawTx.EvmSigningHashStatus.NotDecoded = 1 -> EccentricWare.Web3.RPC.Evm.RawTx.EvmSigningHashStatus
+EccentricWare.Web3.RPC.Evm.RawTx.EvmSigningHashStatus.Success = 0 -> EccentricWare.Web3.RPC.Evm.RawTx.EvmSigningHashStatus
+EccentricWare.Web3.RPC.Evm.RawTx.EvmSigningHashStatus.UnsupportedType = 2 -> EccentricWare.Web3.RPC.Evm.RawTx.EvmSigningHashStatus
+EccentricWare.Web3.RPC.Evm.Results.EvmEnumeratorStatus
+EccentricWare.Web3.RPC.Evm.Results.EvmEnumeratorStatus.Ended = 1 -> EccentricWare.Web3.RPC.Evm.Results.EvmEnumeratorStatus
+EccentricWare.Web3.RPC.Evm.Results.EvmEnumeratorStatus.InvalidElement = 2 -> EccentricWare.Web3.RPC.Evm.Results.EvmEnumeratorStatus
+EccentricWare.Web3.RPC.Evm.Results.EvmEnumeratorStatus.Success = 0 -> EccentricWare.Web3.RPC.Evm.Results.EvmEnumeratorStatus
+EccentricWare.Web3.RPC.Evm.Results.EvmViewStatus
+EccentricWare.Web3.RPC.Evm.Results.EvmViewStatus.DepthExceeded = 6 -> EccentricWare.Web3.RPC.Evm.Results.EvmViewStatus
+EccentricWare.Web3.RPC.Evm.Results.EvmViewStatus.DuplicateKey = 4 -> EccentricWare.Web3.RPC.Evm.Results.EvmViewStatus
+EccentricWare.Web3.RPC.Evm.Results.EvmViewStatus.InvalidShape = 3 -> EccentricWare.Web3.RPC.Evm.Results.EvmViewStatus
+EccentricWare.Web3.RPC.Evm.Results.EvmViewStatus.InvalidValue = 5 -> EccentricWare.Web3.RPC.Evm.Results.EvmViewStatus
+EccentricWare.Web3.RPC.Evm.Results.EvmViewStatus.Null = 1 -> EccentricWare.Web3.RPC.Evm.Results.EvmViewStatus
+EccentricWare.Web3.RPC.Evm.Results.EvmViewStatus.Success = 0 -> EccentricWare.Web3.RPC.Evm.Results.EvmViewStatus
+EccentricWare.Web3.RPC.Evm.Results.EvmViewStatus.WrongKind = 2 -> EccentricWare.Web3.RPC.Evm.Results.EvmViewStatus
+EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataKind
+EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataKind.DaiPermit = 2 -> EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataKind
+EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataKind.Erc2612Permit = 1 -> EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataKind
+EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataKind.Permit2Batch = 4 -> EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataKind
+EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataKind.Permit2BatchTransferFrom = 6 -> EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataKind
+EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataKind.Permit2BatchWitnessTransferFrom = 8 -> EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataKind
+EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataKind.Permit2Single = 3 -> EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataKind
+EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataKind.Permit2TransferFrom = 5 -> EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataKind
+EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataKind.Permit2WitnessTransferFrom = 7 -> EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataKind
+EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataKind.Unrecognised = 0 -> EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataKind
+EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataStatus
+EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataStatus.InvalidDocument = 2 -> EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataStatus
+EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataStatus.InvalidDomain = 4 -> EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataStatus
+EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataStatus.InvalidMessage = 5 -> EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataStatus
+EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataStatus.InvalidTypes = 3 -> EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataStatus
+EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataStatus.Legacy = 7 -> EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataStatus
+EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataStatus.LimitExceeded = 6 -> EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataStatus
+EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataStatus.NotApplicable = 1 -> EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataStatus
+EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataStatus.Success = 0 -> EccentricWare.Web3.RPC.Evm.TypedData.EvmTypedDataStatus
+EccentricWare.Web3.RPC.Fields.RpcFact
+EccentricWare.Web3.RPC.Fields.RpcFact.Kind.get -> EccentricWare.Web3.RPC.Fields.RpcFactKind
+EccentricWare.Web3.RPC.Fields.RpcFact.RpcFact() -> void
+EccentricWare.Web3.RPC.Fields.RpcFact.Status.get -> EccentricWare.Web3.RPC.Fields.RpcFactStatus
+EccentricWare.Web3.RPC.Fields.RpcFactKind
+EccentricWare.Web3.RPC.Fields.RpcFactKind.Address = 1 -> EccentricWare.Web3.RPC.Fields.RpcFactKind
+EccentricWare.Web3.RPC.Fields.RpcFactKind.ArenaRange = 6 -> EccentricWare.Web3.RPC.Fields.RpcFactKind
+EccentricWare.Web3.RPC.Fields.RpcFactKind.Hash32 = 3 -> EccentricWare.Web3.RPC.Fields.RpcFactKind
+EccentricWare.Web3.RPC.Fields.RpcFactKind.None = 0 -> EccentricWare.Web3.RPC.Fields.RpcFactKind
+EccentricWare.Web3.RPC.Fields.RpcFactKind.Selector = 4 -> EccentricWare.Web3.RPC.Fields.RpcFactKind
+EccentricWare.Web3.RPC.Fields.RpcFactKind.UInt256 = 2 -> EccentricWare.Web3.RPC.Fields.RpcFactKind
+EccentricWare.Web3.RPC.Fields.RpcFactKind.UInt64 = 5 -> EccentricWare.Web3.RPC.Fields.RpcFactKind
+EccentricWare.Web3.RPC.Fields.RpcFactStatus
+EccentricWare.Web3.RPC.Fields.RpcFactStatus.Absent = 2 -> EccentricWare.Web3.RPC.Fields.RpcFactStatus
+EccentricWare.Web3.RPC.Fields.RpcFactStatus.Invalid = 4 -> EccentricWare.Web3.RPC.Fields.RpcFactStatus
+EccentricWare.Web3.RPC.Fields.RpcFactStatus.NotApplicable = 5 -> EccentricWare.Web3.RPC.Fields.RpcFactStatus
+EccentricWare.Web3.RPC.Fields.RpcFactStatus.NotComputed = 0 -> EccentricWare.Web3.RPC.Fields.RpcFactStatus
+EccentricWare.Web3.RPC.Fields.RpcFactStatus.Null = 3 -> EccentricWare.Web3.RPC.Fields.RpcFactStatus
+EccentricWare.Web3.RPC.Fields.RpcFactStatus.Present = 1 -> EccentricWare.Web3.RPC.Fields.RpcFactStatus
+EccentricWare.Web3.RPC.Fields.RpcField
+EccentricWare.Web3.RPC.Fields.RpcField.FactIndex.get -> ushort
+EccentricWare.Web3.RPC.Fields.RpcField.Flags.get -> EccentricWare.Web3.RPC.Fields.RpcFieldFlags
+EccentricWare.Web3.RPC.Fields.RpcField.Id.get -> EccentricWare.Web3.RPC.Fields.RpcFieldId
+EccentricWare.Web3.RPC.Fields.RpcField.ParamIndex.get -> byte
+EccentricWare.Web3.RPC.Fields.RpcField.ParamKind.get -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Fields.RpcField.Range.get -> EccentricWare.Web3.RPC.JsonRange
+EccentricWare.Web3.RPC.Fields.RpcField.RpcField() -> void
+EccentricWare.Web3.RPC.Fields.RpcField.TokenKind.get -> EccentricWare.Web3.RPC.RpcTokenKind
+EccentricWare.Web3.RPC.Fields.RpcFieldFlags
+EccentricWare.Web3.RPC.Fields.RpcFieldFlags.KindCode = 255 -> EccentricWare.Web3.RPC.Fields.RpcFieldFlags
+EccentricWare.Web3.RPC.Fields.RpcFieldFlags.None = 0 -> EccentricWare.Web3.RPC.Fields.RpcFieldFlags
+EccentricWare.Web3.RPC.Fields.RpcFieldId
+EccentricWare.Web3.RPC.Fields.RpcFieldId.Equals(EccentricWare.Web3.RPC.Fields.RpcFieldId other) -> bool
+EccentricWare.Web3.RPC.Fields.RpcFieldId.Ordinal.get -> byte
+EccentricWare.Web3.RPC.Fields.RpcFieldId.Protocol.get -> EccentricWare.Web3.RPC.RpcProtocol
+EccentricWare.Web3.RPC.Fields.RpcFieldId.RpcFieldId() -> void
+EccentricWare.Web3.RPC.Fields.RpcFieldId.RpcFieldId(EccentricWare.Web3.RPC.RpcProtocol protocol, byte ordinal) -> void
+EccentricWare.Web3.RPC.Fields.RpcFieldId.Value.get -> ushort
+EccentricWare.Web3.RPC.JsonRange
+EccentricWare.Web3.RPC.JsonRange.End.get -> int
+EccentricWare.Web3.RPC.JsonRange.Equals(EccentricWare.Web3.RPC.JsonRange other) -> bool
+EccentricWare.Web3.RPC.JsonRange.IsEmpty.get -> bool
+EccentricWare.Web3.RPC.JsonRange.JsonRange() -> void
+EccentricWare.Web3.RPC.JsonRange.JsonRange(int offset, int length) -> void
+EccentricWare.Web3.RPC.JsonRange.Length.get -> int
+EccentricWare.Web3.RPC.JsonRange.Offset.get -> int
+EccentricWare.Web3.RPC.Methods.RpcCost
+EccentricWare.Web3.RPC.Methods.RpcCost.High = 3 -> EccentricWare.Web3.RPC.Methods.RpcCost
+EccentricWare.Web3.RPC.Methods.RpcCost.Low = 1 -> EccentricWare.Web3.RPC.Methods.RpcCost
+EccentricWare.Web3.RPC.Methods.RpcCost.Medium = 2 -> EccentricWare.Web3.RPC.Methods.RpcCost
+EccentricWare.Web3.RPC.Methods.RpcCost.Unbounded = 4 -> EccentricWare.Web3.RPC.Methods.RpcCost
+EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.AccountManagement = 15 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.ConsensusEngine = 21 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.FeeEstimate = 8 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.ManageFilters = 12 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.Mempool = 16 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.Metadata = 1 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.Mining = 20 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.NetworkInfo = 2 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.NodeAdmin = 18 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.NodeMaintenance = 19 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.QueryBlocks = 4 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.QueryLogs = 7 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.QueryReceipts = 6 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.QueryTransactions = 5 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.ReadState = 3 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.ServerPush = 23 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.Sign = 14 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.Simulate = 9 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.SubmitTransaction = 13 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.Subscribe = 10 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.Trace = 17 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.Unknown = 0 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.Unsubscribe = 11 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcIntent.Wallet = 22 -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.Methods.RpcMethodFlags.Deprecated = 4096 -> EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.Methods.RpcMethodFlags.FileSystemAccess = 128 -> EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.Methods.RpcMethodFlags.Idempotent = 1024 -> EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.Methods.RpcMethodFlags.MayContainSecrets = 16 -> EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.Methods.RpcMethodFlags.Mutating = 1 -> EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.Methods.RpcMethodFlags.NonStandard = 8192 -> EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.Methods.RpcMethodFlags.None = 0 -> EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.Methods.RpcMethodFlags.PrivacySensitive = 64 -> EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.Methods.RpcMethodFlags.Privileged = 32 -> EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.Methods.RpcMethodFlags.ProviderExtension = 32768 -> EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.Methods.RpcMethodFlags.RequiresWebSocket = 512 -> EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.Methods.RpcMethodFlags.Signing = 8 -> EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.Methods.RpcMethodFlags.Simulation = 2048 -> EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.Methods.RpcMethodFlags.Stateful = 256 -> EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.Methods.RpcMethodFlags.SubmitsTransaction = 2 -> EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.Methods.RpcMethodFlags.Unlisted = 65536 -> EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.Methods.RpcMethodFlags.UsesNodeKeys = 4 -> EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.Methods.RpcMethodFlags.WalletOnly = 16384 -> EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.Methods.RpcMethodId
+EccentricWare.Web3.RPC.Methods.RpcMethodId.Equals(EccentricWare.Web3.RPC.Methods.RpcMethodId other) -> bool
+EccentricWare.Web3.RPC.Methods.RpcMethodId.RpcMethodId() -> void
+EccentricWare.Web3.RPC.Methods.RpcMethodId.Value.get -> ushort
+EccentricWare.Web3.RPC.Methods.RpcParamEntry
+EccentricWare.Web3.RPC.Methods.RpcParamEntry.Deconstruct(out EccentricWare.Web3.RPC.Methods.RpcParamKind Kind, out bool Optional) -> void
+EccentricWare.Web3.RPC.Methods.RpcParamEntry.Equals(EccentricWare.Web3.RPC.Methods.RpcParamEntry other) -> bool
+EccentricWare.Web3.RPC.Methods.RpcParamEntry.Kind.get -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamEntry.Kind.init -> void
+EccentricWare.Web3.RPC.Methods.RpcParamEntry.Optional.get -> bool
+EccentricWare.Web3.RPC.Methods.RpcParamEntry.Optional.init -> void
+EccentricWare.Web3.RPC.Methods.RpcParamEntry.RpcParamEntry() -> void
+EccentricWare.Web3.RPC.Methods.RpcParamEntry.RpcParamEntry(EccentricWare.Web3.RPC.Methods.RpcParamKind Kind, bool Optional = false) -> void
+EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.Address = 1 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.BlockId = 14 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.BlockOverrides = 22 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.BlockTag = 13 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.Bool = 10 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.CallObject = 19 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.Data = 7 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.FilterId = 30 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.FilterObject = 20 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.FloatArray = 17 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.Hash32 = 8 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.Hash32Array = 16 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.JsonInt = 6 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.JsonUInt = 5 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.Opaque = 0 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.Quantity256 = 3 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.Quantity64 = 2 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.QuantityOrDecimal = 4 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.RawTransaction = 25 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.Secret = 12 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.SimulatePayload = 23 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.StateOverride = 21 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.StorageSlot = 9 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.StorageSlotArray = 15 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.StorageValuesRequest = 24 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.String = 11 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.SubscriptionId = 29 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.SubscriptionKind = 27 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.SubscriptionNotification = 33 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.SubscriptionOptions = 28 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.TraceCallConfig = 32 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.TraceConfig = 31 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.TraceTypes = 18 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamKind.TypedData = 26 -> EccentricWare.Web3.RPC.Methods.RpcParamKind
+EccentricWare.Web3.RPC.Methods.RpcParamSchema
+EccentricWare.Web3.RPC.Methods.RpcParamSchema.Entries.get -> System.ReadOnlySpan<EccentricWare.Web3.RPC.Methods.RpcParamEntry>
+EccentricWare.Web3.RPC.Methods.RpcParamSchema.Equals(EccentricWare.Web3.RPC.Methods.RpcParamSchema? other) -> bool
+EccentricWare.Web3.RPC.Methods.RpcParamSchema.MaxCount.get -> int
+EccentricWare.Web3.RPC.Methods.RpcParamSchema.MinCount.get -> int
+EccentricWare.Web3.RPC.Methods.RpcParamSchema.RpcParamSchema(params System.ReadOnlySpan<EccentricWare.Web3.RPC.Methods.RpcParamEntry> entries) -> void
+EccentricWare.Web3.RPC.Methods.RpcResultSchema
+EccentricWare.Web3.RPC.Methods.RpcResultSchema.<Clone>$() -> EccentricWare.Web3.RPC.Methods.RpcResultSchema!
+EccentricWare.Web3.RPC.Methods.RpcResultSchema.Equals(EccentricWare.Web3.RPC.Methods.RpcResultSchema? other) -> bool
+EccentricWare.Web3.RPC.Methods.RpcResultSchema.Kind.get -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchema.MaxDepth.get -> int
+EccentricWare.Web3.RPC.Methods.RpcResultSchema.Nullable.get -> bool
+EccentricWare.Web3.RPC.Methods.RpcResultSchema.RpcResultSchema(EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind kind, bool nullable, int maxDepth) -> void
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.AccessListResult = 23 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.AccountProof = 21 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.Address = 7 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.AddressArray = 8 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.Block = 11 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.Bool = 2 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.Data = 5 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.DataArray = 9 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.FeeHistory = 20 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.FilterId = 26 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.Hash = 6 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.HashArray = 10 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.HashOrLogArray = 19 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.Header = 12 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.Log = 17 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.LogArray = 18 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.Null = 1 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.Opaque = 0 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.Quantity = 4 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.Receipt = 15 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.ReceiptArray = 16 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.SimulateResult = 24 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.String = 3 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.StringArray = 28 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.SubscriptionId = 27 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.SyncStatus = 22 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.Trace = 25 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.Transaction = 13 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind.TransactionArray = 14 -> EccentricWare.Web3.RPC.Methods.RpcResultSchemaKind
+EccentricWare.Web3.RPC.Methods.RpcRiskLevel
+EccentricWare.Web3.RPC.Methods.RpcRiskLevel.Critical = 4 -> EccentricWare.Web3.RPC.Methods.RpcRiskLevel
+EccentricWare.Web3.RPC.Methods.RpcRiskLevel.High = 3 -> EccentricWare.Web3.RPC.Methods.RpcRiskLevel
+EccentricWare.Web3.RPC.Methods.RpcRiskLevel.Low = 1 -> EccentricWare.Web3.RPC.Methods.RpcRiskLevel
+EccentricWare.Web3.RPC.Methods.RpcRiskLevel.Medium = 2 -> EccentricWare.Web3.RPC.Methods.RpcRiskLevel
+EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo
+EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.<Clone>$() -> EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo!
+EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.Deconstruct(out string! Namespace, out string! Kind, out string! SubscribeMethod, out string! UnsubscribeMethod, out string! NotificationMethod, out EccentricWare.Web3.RPC.Methods.RpcParamSchema! Options, out EccentricWare.Web3.RPC.Methods.RpcResultSchema! NotificationResult) -> void
+EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.Equals(EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo? other) -> bool
+EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.Kind.get -> string!
+EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.Kind.init -> void
+EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.Namespace.get -> string!
+EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.Namespace.init -> void
+EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.NotificationMethod.get -> string!
+EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.NotificationMethod.init -> void
+EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.NotificationResult.get -> EccentricWare.Web3.RPC.Methods.RpcResultSchema!
+EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.NotificationResult.init -> void
+EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.Options.get -> EccentricWare.Web3.RPC.Methods.RpcParamSchema!
+EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.Options.init -> void
+EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.RpcSubscriptionInfo(string! Namespace, string! Kind, string! SubscribeMethod, string! UnsubscribeMethod, string! NotificationMethod, EccentricWare.Web3.RPC.Methods.RpcParamSchema! Options, EccentricWare.Web3.RPC.Methods.RpcResultSchema! NotificationResult) -> void
+EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.SubscribeMethod.get -> string!
+EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.SubscribeMethod.init -> void
+EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.UnsubscribeMethod.get -> string!
+EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.UnsubscribeMethod.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcDialect
+EccentricWare.Web3.RPC.Parsing.RpcDialect.Besu = 5 -> EccentricWare.Web3.RPC.Parsing.RpcDialect
+EccentricWare.Web3.RPC.Parsing.RpcDialect.Erigon = 4 -> EccentricWare.Web3.RPC.Parsing.RpcDialect
+EccentricWare.Web3.RPC.Parsing.RpcDialect.Geth = 1 -> EccentricWare.Web3.RPC.Parsing.RpcDialect
+EccentricWare.Web3.RPC.Parsing.RpcDialect.Nethermind = 2 -> EccentricWare.Web3.RPC.Parsing.RpcDialect
+EccentricWare.Web3.RPC.Parsing.RpcDialect.Reth = 3 -> EccentricWare.Web3.RPC.Parsing.RpcDialect
+EccentricWare.Web3.RPC.Parsing.RpcDialect.Unknown = 0 -> EccentricWare.Web3.RPC.Parsing.RpcDialect
+EccentricWare.Web3.RPC.Pipeline.RpcInterceptorFailurePolicy
+EccentricWare.Web3.RPC.Pipeline.RpcInterceptorFailurePolicy.FailClosed = 0 -> EccentricWare.Web3.RPC.Pipeline.RpcInterceptorFailurePolicy
+EccentricWare.Web3.RPC.Pipeline.RpcInterceptorFailurePolicy.Ignore = 1 -> EccentricWare.Web3.RPC.Pipeline.RpcInterceptorFailurePolicy
+EccentricWare.Web3.RPC.Proxy.ForwardBody
+EccentricWare.Web3.RPC.Proxy.ForwardBody.Canonical = 2 -> EccentricWare.Web3.RPC.Proxy.ForwardBody
+EccentricWare.Web3.RPC.Proxy.ForwardBody.ProfileDefault = 0 -> EccentricWare.Web3.RPC.Proxy.ForwardBody
+EccentricWare.Web3.RPC.Proxy.ForwardBody.Raw = 1 -> EccentricWare.Web3.RPC.Proxy.ForwardBody
+EccentricWare.Web3.RPC.Proxy.ForwardIdMode
+EccentricWare.Web3.RPC.Proxy.ForwardIdMode.Preserve = 1 -> EccentricWare.Web3.RPC.Proxy.ForwardIdMode
+EccentricWare.Web3.RPC.Proxy.ForwardIdMode.Rewrite = 0 -> EccentricWare.Web3.RPC.Proxy.ForwardIdMode
+EccentricWare.Web3.RPC.Proxy.UpstreamErrorPolicy
+EccentricWare.Web3.RPC.Proxy.UpstreamErrorPolicy.PassThrough = 1 -> EccentricWare.Web3.RPC.Proxy.UpstreamErrorPolicy
+EccentricWare.Web3.RPC.Proxy.UpstreamErrorPolicy.Replace = 2 -> EccentricWare.Web3.RPC.Proxy.UpstreamErrorPolicy
+EccentricWare.Web3.RPC.Proxy.UpstreamErrorPolicy.Sanitise = 0 -> EccentricWare.Web3.RPC.Proxy.UpstreamErrorPolicy
+EccentricWare.Web3.RPC.RpcDirection
+EccentricWare.Web3.RPC.RpcDirection.ClientToServer = 1 -> EccentricWare.Web3.RPC.RpcDirection
+EccentricWare.Web3.RPC.RpcDirection.ServerToClient = 2 -> EccentricWare.Web3.RPC.RpcDirection
+EccentricWare.Web3.RPC.RpcDisposition
+EccentricWare.Web3.RPC.RpcDisposition.Drop = 4 -> EccentricWare.Web3.RPC.RpcDisposition
+EccentricWare.Web3.RPC.RpcDisposition.Forward = 1 -> EccentricWare.Web3.RPC.RpcDisposition
+EccentricWare.Web3.RPC.RpcDisposition.Reject = 2 -> EccentricWare.Web3.RPC.RpcDisposition
+EccentricWare.Web3.RPC.RpcDisposition.RespondLocally = 3 -> EccentricWare.Web3.RPC.RpcDisposition
+EccentricWare.Web3.RPC.RpcDisposition.Undecided = 0 -> EccentricWare.Web3.RPC.RpcDisposition
+EccentricWare.Web3.RPC.RpcEnvelopeFlags
+EccentricWare.Web3.RPC.RpcEnvelopeFlags.BomStripped = 1 -> EccentricWare.Web3.RPC.RpcEnvelopeFlags
+EccentricWare.Web3.RPC.RpcEnvelopeFlags.Borrowed = 2 -> EccentricWare.Web3.RPC.RpcEnvelopeFlags
+EccentricWare.Web3.RPC.RpcEnvelopeFlags.ContentTypeUnexpected = 8 -> EccentricWare.Web3.RPC.RpcEnvelopeFlags
+EccentricWare.Web3.RPC.RpcEnvelopeFlags.None = 0 -> EccentricWare.Web3.RPC.RpcEnvelopeFlags
+EccentricWare.Web3.RPC.RpcEnvelopeFlags.Rewritten = 4 -> EccentricWare.Web3.RPC.RpcEnvelopeFlags
+EccentricWare.Web3.RPC.RpcFlagSets
+EccentricWare.Web3.RPC.RpcIdKind
+EccentricWare.Web3.RPC.RpcIdKind.Integer = 2 -> EccentricWare.Web3.RPC.RpcIdKind
+EccentricWare.Web3.RPC.RpcIdKind.None = 0 -> EccentricWare.Web3.RPC.RpcIdKind
+EccentricWare.Web3.RPC.RpcIdKind.Null = 1 -> EccentricWare.Web3.RPC.RpcIdKind
+EccentricWare.Web3.RPC.RpcIdKind.Number = 3 -> EccentricWare.Web3.RPC.RpcIdKind
+EccentricWare.Web3.RPC.RpcIdKind.String = 4 -> EccentricWare.Web3.RPC.RpcIdKind
+EccentricWare.Web3.RPC.RpcMessage
+EccentricWare.Web3.RPC.RpcMessage.Cost.get -> EccentricWare.Web3.RPC.Methods.RpcCost
+EccentricWare.Web3.RPC.RpcMessage.ErrorCode.get -> int
+EccentricWare.Web3.RPC.RpcMessage.FieldCount.get -> ushort
+EccentricWare.Web3.RPC.RpcMessage.FieldPresence.get -> ulong
+EccentricWare.Web3.RPC.RpcMessage.FieldStart.get -> int
+EccentricWare.Web3.RPC.RpcMessage.Flags.get -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessage.IdKind.get -> EccentricWare.Web3.RPC.RpcIdKind
+EccentricWare.Web3.RPC.RpcMessage.IdRange.get -> EccentricWare.Web3.RPC.JsonRange
+EccentricWare.Web3.RPC.RpcMessage.Intent.get -> EccentricWare.Web3.RPC.Methods.RpcIntent
+EccentricWare.Web3.RPC.RpcMessage.Kind.get -> EccentricWare.Web3.RPC.RpcMessageKind
+EccentricWare.Web3.RPC.RpcMessage.MethodFlags.get -> EccentricWare.Web3.RPC.Methods.RpcMethodFlags
+EccentricWare.Web3.RPC.RpcMessage.MethodId.get -> EccentricWare.Web3.RPC.Methods.RpcMethodId
+EccentricWare.Web3.RPC.RpcMessage.MethodRange.get -> EccentricWare.Web3.RPC.JsonRange
+EccentricWare.Web3.RPC.RpcMessage.ParamsShape.get -> EccentricWare.Web3.RPC.RpcParamsShape
+EccentricWare.Web3.RPC.RpcMessage.Range.get -> EccentricWare.Web3.RPC.JsonRange
+EccentricWare.Web3.RPC.RpcMessage.RiskLevel.get -> EccentricWare.Web3.RPC.Methods.RpcRiskLevel
+EccentricWare.Web3.RPC.RpcMessage.RpcMessage() -> void
+EccentricWare.Web3.RPC.RpcMessage.Status.get -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessage.ValueKind.get -> EccentricWare.Web3.RPC.RpcValueKind
+EccentricWare.Web3.RPC.RpcMessage.ValueRange.get -> EccentricWare.Web3.RPC.JsonRange
+EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.AuthorizationAnyChain = 1099511627776 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.CustomTracer = 274877906944 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.DeferredExtraction = 524288 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.DuplicateIdInBatch = 262144 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.DuplicateKeysInResult = 35184372088832 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.ErrorCodeInvalid = 8796093022208 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.ErrorMessageMissing = 17592186044416 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.EscapedValue = 4096 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.ExtraParams = 256 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.GrammarLenient = 8192 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.HexPrefixUpper = 16384 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.IdNotIntegral = 131072 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.IdNull = 65536 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.InputDataBothPresent = 32768 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.JsonRpcInvalid = 67108864 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.JsonRpcMissing = 2 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.KeyFoldVariant = 2048 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.LocallyAnswered = 68719476736 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.MethodEscaped = 8 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.MethodFoldVariant = 16 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.MethodNotAscii = 32 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.MissingParams = 134217728 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.Mutated = 34359738368 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.None = 0 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.Notification = 1 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.OpaqueFoldDuplicate = 4398046511104 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.OpaqueParams = 512 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.ParamsNotExtracted = 128 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.ParamsNull = 64 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.ParamsScalar = 268435456 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.ResultOrErrorNull = 8589934592 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.ServerNotificationOverHttp = 70368744177664 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.TenantBoundId = 2199023255552 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.ToNull = 1048576 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.TraceTimeoutOverride = 549755813888 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.TypedDataChainIdString = 536870912 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.TypedDataDomainPrimary = 137438953472 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.TypedDataExtraMessageFields = 16777216 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.TypedDataImpreciseNumber = 33554432 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.TypedDataLegacy = 8388608 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.TypedDataNoChainId = 1073741824 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.TypedDataNoVerifyingContract = 2147483648 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.TypedDataPresent = 4194304 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.UnknownKeys = 1024 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.UnknownMembers = 4 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.UpstreamBatchRejected = 17179869184 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.UpstreamTruncated = 4294967296 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageFlags.WebSocketOnlyOverHttp = 2097152 -> EccentricWare.Web3.RPC.RpcMessageFlags
+EccentricWare.Web3.RPC.RpcMessageKind
+EccentricWare.Web3.RPC.RpcMessageKind.ErrorResponse = 4 -> EccentricWare.Web3.RPC.RpcMessageKind
+EccentricWare.Web3.RPC.RpcMessageKind.Invalid = 0 -> EccentricWare.Web3.RPC.RpcMessageKind
+EccentricWare.Web3.RPC.RpcMessageKind.Notification = 2 -> EccentricWare.Web3.RPC.RpcMessageKind
+EccentricWare.Web3.RPC.RpcMessageKind.Request = 1 -> EccentricWare.Web3.RPC.RpcMessageKind
+EccentricWare.Web3.RPC.RpcMessageKind.Response = 3 -> EccentricWare.Web3.RPC.RpcMessageKind
+EccentricWare.Web3.RPC.RpcMessageKind.ServerNotification = 5 -> EccentricWare.Web3.RPC.RpcMessageKind
+EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.ArenaExhausted = 32 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.DuplicateKey = 24 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.DuplicateMember = 5 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.EscapedValue = 27 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.FoldVariantKey = 25 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.FoldedMemberName = 6 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.ForbiddenMember = 33 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.IdNotIntegral = 13 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.IdTooLong = 11 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.InputDataMismatch = 29 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.InvalidErrorObject = 41 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.InvalidEscape = 4 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.InvalidId = 10 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.InvalidJsonRpc = 9 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.InvalidMethod = 15 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.InvalidParamsShape = 20 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.InvalidResponseShape = 40 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.InvalidValue = 28 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.KeyTooLong = 3 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.MethodEscaped = 18 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.MethodFoldVariant = 19 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.MethodNotAscii = 17 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.MethodTooLong = 16 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.MissingJsonRpc = 8 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.MissingMethod = 14 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.NestedLimitExceeded = 30 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.NonAsciiKey = 34 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.NotAnObject = 1 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.NullId = 12 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.ParamsLimitExceeded = 21 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.Success = 0 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.TooFewParams = 22 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.TooManyFields = 31 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.TooManyMembers = 2 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.TooManyParams = 23 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.UnexpectedServerNotification = 42 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.UnknownKey = 26 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcMessageStatus.UnknownMember = 7 -> EccentricWare.Web3.RPC.RpcMessageStatus
+EccentricWare.Web3.RPC.RpcParamsShape
+EccentricWare.Web3.RPC.RpcParamsShape.Absent = 0 -> EccentricWare.Web3.RPC.RpcParamsShape
+EccentricWare.Web3.RPC.RpcParamsShape.Array = 2 -> EccentricWare.Web3.RPC.RpcParamsShape
+EccentricWare.Web3.RPC.RpcParamsShape.Null = 1 -> EccentricWare.Web3.RPC.RpcParamsShape
+EccentricWare.Web3.RPC.RpcParamsShape.Object = 3 -> EccentricWare.Web3.RPC.RpcParamsShape
+EccentricWare.Web3.RPC.RpcParamsShape.Scalar = 4 -> EccentricWare.Web3.RPC.RpcParamsShape
+EccentricWare.Web3.RPC.RpcParseContext
+EccentricWare.Web3.RPC.RpcParseContext.ConnectionId.get -> long
+EccentricWare.Web3.RPC.RpcParseContext.ConnectionId.init -> void
+EccentricWare.Web3.RPC.RpcParseContext.Deconstruct(out EccentricWare.Web3.RPC.RpcProtocol Protocol, out EccentricWare.Web3.RPC.RpcTransportKind Transport, out long ExchangeId, out long ConnectionId) -> void
+EccentricWare.Web3.RPC.RpcParseContext.Equals(EccentricWare.Web3.RPC.RpcParseContext other) -> bool
+EccentricWare.Web3.RPC.RpcParseContext.ExchangeId.get -> long
+EccentricWare.Web3.RPC.RpcParseContext.ExchangeId.init -> void
+EccentricWare.Web3.RPC.RpcParseContext.Protocol.get -> EccentricWare.Web3.RPC.RpcProtocol
+EccentricWare.Web3.RPC.RpcParseContext.Protocol.init -> void
+EccentricWare.Web3.RPC.RpcParseContext.RpcParseContext() -> void
+EccentricWare.Web3.RPC.RpcParseContext.RpcParseContext(EccentricWare.Web3.RPC.RpcProtocol Protocol, EccentricWare.Web3.RPC.RpcTransportKind Transport, long ExchangeId = 0, long ConnectionId = 0) -> void
+EccentricWare.Web3.RPC.RpcParseContext.Transport.get -> EccentricWare.Web3.RPC.RpcTransportKind
+EccentricWare.Web3.RPC.RpcParseContext.Transport.init -> void
+EccentricWare.Web3.RPC.RpcParseError
+EccentricWare.Web3.RPC.RpcParseError.Deconstruct(out EccentricWare.Web3.RPC.RpcParseStatus Status, out int Offset, out int MessageIndex) -> void
+EccentricWare.Web3.RPC.RpcParseError.Equals(EccentricWare.Web3.RPC.RpcParseError other) -> bool
+EccentricWare.Web3.RPC.RpcParseError.MessageIndex.get -> int
+EccentricWare.Web3.RPC.RpcParseError.MessageIndex.init -> void
+EccentricWare.Web3.RPC.RpcParseError.Offset.get -> int
+EccentricWare.Web3.RPC.RpcParseError.Offset.init -> void
+EccentricWare.Web3.RPC.RpcParseError.RpcParseError() -> void
+EccentricWare.Web3.RPC.RpcParseError.RpcParseError(EccentricWare.Web3.RPC.RpcParseStatus Status, int Offset, int MessageIndex) -> void
+EccentricWare.Web3.RPC.RpcParseError.Status.get -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseError.Status.init -> void
+EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseStatus.BatchTooLarge = 22 -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseStatus.BomNotAllowed = 10 -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseStatus.DepthExceeded = 13 -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseStatus.DuplicateId = 32 -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseStatus.EmptyBatch = 21 -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseStatus.InvalidItem = 30 -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseStatus.InvalidJson = 12 -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseStatus.InvalidRoot = 20 -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseStatus.InvalidUtf8 = 11 -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseStatus.MixedBatch = 31 -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseStatus.PayloadAborted = 7 -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseStatus.PayloadEmpty = 1 -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseStatus.PayloadTimeout = 5 -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseStatus.PayloadTooLarge = 2 -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseStatus.PayloadTooLong = 3 -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseStatus.PayloadTruncated = 4 -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseStatus.ResourceExhausted = 6 -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseStatus.Success = 0 -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcParseStatus.TrailingContent = 23 -> EccentricWare.Web3.RPC.RpcParseStatus
+EccentricWare.Web3.RPC.RpcProtocol
+EccentricWare.Web3.RPC.RpcProtocol.Evm = 1 -> EccentricWare.Web3.RPC.RpcProtocol
+EccentricWare.Web3.RPC.RpcProtocol.Solana = 2 -> EccentricWare.Web3.RPC.RpcProtocol
+EccentricWare.Web3.RPC.RpcProtocol.Unknown = 0 -> EccentricWare.Web3.RPC.RpcProtocol
+EccentricWare.Web3.RPC.RpcResponseAction
+EccentricWare.Web3.RPC.RpcResponseAction.Continue = 0 -> EccentricWare.Web3.RPC.RpcResponseAction
+EccentricWare.Web3.RPC.RpcResponseAction.DropNotification = 3 -> EccentricWare.Web3.RPC.RpcResponseAction
+EccentricWare.Web3.RPC.RpcResponseAction.ReplaceError = 2 -> EccentricWare.Web3.RPC.RpcResponseAction
+EccentricWare.Web3.RPC.RpcResponseAction.ReplaceResult = 1 -> EccentricWare.Web3.RPC.RpcResponseAction
+EccentricWare.Web3.RPC.RpcTokenKind
+EccentricWare.Web3.RPC.RpcTokenKind.Array = 7 -> EccentricWare.Web3.RPC.RpcTokenKind
+EccentricWare.Web3.RPC.RpcTokenKind.False = 4 -> EccentricWare.Web3.RPC.RpcTokenKind
+EccentricWare.Web3.RPC.RpcTokenKind.None = 0 -> EccentricWare.Web3.RPC.RpcTokenKind
+EccentricWare.Web3.RPC.RpcTokenKind.Null = 5 -> EccentricWare.Web3.RPC.RpcTokenKind
+EccentricWare.Web3.RPC.RpcTokenKind.Number = 2 -> EccentricWare.Web3.RPC.RpcTokenKind
+EccentricWare.Web3.RPC.RpcTokenKind.Object = 6 -> EccentricWare.Web3.RPC.RpcTokenKind
+EccentricWare.Web3.RPC.RpcTokenKind.String = 1 -> EccentricWare.Web3.RPC.RpcTokenKind
+EccentricWare.Web3.RPC.RpcTokenKind.True = 3 -> EccentricWare.Web3.RPC.RpcTokenKind
+EccentricWare.Web3.RPC.RpcTransportKind
+EccentricWare.Web3.RPC.RpcTransportKind.Http = 1 -> EccentricWare.Web3.RPC.RpcTransportKind
+EccentricWare.Web3.RPC.RpcTransportKind.None = 0 -> EccentricWare.Web3.RPC.RpcTransportKind
+EccentricWare.Web3.RPC.RpcTransportKind.WebSocket = 2 -> EccentricWare.Web3.RPC.RpcTransportKind
+EccentricWare.Web3.RPC.RpcValueKind
+EccentricWare.Web3.RPC.RpcValueKind.Error = 3 -> EccentricWare.Web3.RPC.RpcValueKind
+EccentricWare.Web3.RPC.RpcValueKind.None = 0 -> EccentricWare.Web3.RPC.RpcValueKind
+EccentricWare.Web3.RPC.RpcValueKind.Params = 1 -> EccentricWare.Web3.RPC.RpcValueKind
+EccentricWare.Web3.RPC.RpcValueKind.Result = 2 -> EccentricWare.Web3.RPC.RpcValueKind
+EccentricWare.Web3.RPC.Solana.SolanaFieldIds
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus.AuthenticationFailed = 5 -> EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus.Backpressure = 13 -> EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus.Cancelled = 1 -> EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus.ConnectFailed = 3 -> EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus.ConnectionClosed = 12 -> EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus.CorrelationFailed = 10 -> EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus.HttpStatusError = 6 -> EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus.InterceptorFailed = 15 -> EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus.InvalidResponse = 9 -> EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus.InvalidState = 18 -> EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus.NotSupported = 17 -> EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus.OutcomeUnknown = 16 -> EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus.ResourceExhausted = 14 -> EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus.ResponseTooLarge = 7 -> EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus.ResponseTruncated = 8 -> EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus.Success = 0 -> EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus.Timeout = 2 -> EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus.TlsFailed = 4 -> EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.RpcTransportStatus.UnexpectedBody = 11 -> EccentricWare.Web3.RPC.Transport.RpcTransportStatus
+EccentricWare.Web3.RPC.Transport.WebSockets.RpcBackpressurePolicy
+EccentricWare.Web3.RPC.Transport.WebSockets.RpcBackpressurePolicy.Disconnect = 0 -> EccentricWare.Web3.RPC.Transport.WebSockets.RpcBackpressurePolicy
+EccentricWare.Web3.RPC.Transport.WebSockets.RpcBackpressurePolicy.DropNotifications = 2 -> EccentricWare.Web3.RPC.Transport.WebSockets.RpcBackpressurePolicy
+EccentricWare.Web3.RPC.Transport.WebSockets.RpcBackpressurePolicy.TerminateSubscription = 1 -> EccentricWare.Web3.RPC.Transport.WebSockets.RpcBackpressurePolicy
+EccentricWare.Web3.RPC.Writing.RpcErrorCode
+EccentricWare.Web3.RPC.Writing.RpcErrorCode.ExecutionReverted = 3 -> EccentricWare.Web3.RPC.Writing.RpcErrorCode
+EccentricWare.Web3.RPC.Writing.RpcErrorCode.InternalError = -32603 -> EccentricWare.Web3.RPC.Writing.RpcErrorCode
+EccentricWare.Web3.RPC.Writing.RpcErrorCode.InvalidInput = -32000 -> EccentricWare.Web3.RPC.Writing.RpcErrorCode
+EccentricWare.Web3.RPC.Writing.RpcErrorCode.InvalidParams = -32602 -> EccentricWare.Web3.RPC.Writing.RpcErrorCode
+EccentricWare.Web3.RPC.Writing.RpcErrorCode.InvalidRequest = -32600 -> EccentricWare.Web3.RPC.Writing.RpcErrorCode
+EccentricWare.Web3.RPC.Writing.RpcErrorCode.JsonRpcVersionNotSupported = -32006 -> EccentricWare.Web3.RPC.Writing.RpcErrorCode
+EccentricWare.Web3.RPC.Writing.RpcErrorCode.LimitExceeded = -32005 -> EccentricWare.Web3.RPC.Writing.RpcErrorCode
+EccentricWare.Web3.RPC.Writing.RpcErrorCode.MethodNotFound = -32601 -> EccentricWare.Web3.RPC.Writing.RpcErrorCode
+EccentricWare.Web3.RPC.Writing.RpcErrorCode.MethodNotSupported = -32004 -> EccentricWare.Web3.RPC.Writing.RpcErrorCode
+EccentricWare.Web3.RPC.Writing.RpcErrorCode.ParseError = -32700 -> EccentricWare.Web3.RPC.Writing.RpcErrorCode
+EccentricWare.Web3.RPC.Writing.RpcErrorCode.ResourceNotFound = -32001 -> EccentricWare.Web3.RPC.Writing.RpcErrorCode
+EccentricWare.Web3.RPC.Writing.RpcErrorCode.ResourceUnavailable = -32002 -> EccentricWare.Web3.RPC.Writing.RpcErrorCode
+EccentricWare.Web3.RPC.Writing.RpcErrorCode.SyncTimeout = 4 -> EccentricWare.Web3.RPC.Writing.RpcErrorCode
+EccentricWare.Web3.RPC.Writing.RpcErrorCode.TransactionRejected = -32003 -> EccentricWare.Web3.RPC.Writing.RpcErrorCode
+EccentricWare.Web3.RPC.Writing.RpcWriteStatus
+EccentricWare.Web3.RPC.Writing.RpcWriteStatus.InvalidArgument = 3 -> EccentricWare.Web3.RPC.Writing.RpcWriteStatus
+EccentricWare.Web3.RPC.Writing.RpcWriteStatus.InvalidState = 2 -> EccentricWare.Web3.RPC.Writing.RpcWriteStatus
+EccentricWare.Web3.RPC.Writing.RpcWriteStatus.NotCanonicalisable = 4 -> EccentricWare.Web3.RPC.Writing.RpcWriteStatus
+EccentricWare.Web3.RPC.Writing.RpcWriteStatus.ResourceExhausted = 1 -> EccentricWare.Web3.RPC.Writing.RpcWriteStatus
+EccentricWare.Web3.RPC.Writing.RpcWriteStatus.Success = 0 -> EccentricWare.Web3.RPC.Writing.RpcWriteStatus
+const EccentricWare.Web3.RPC.Fields.RpcField.NotPositional = 255 -> byte
+const EccentricWare.Web3.RPC.Solana.SolanaFieldIds.Protocol = EccentricWare.Web3.RPC.RpcProtocol.Solana -> EccentricWare.Web3.RPC.RpcProtocol
+override EccentricWare.Web3.RPC.Fields.RpcFieldId.Equals(object? obj) -> bool
+override EccentricWare.Web3.RPC.Fields.RpcFieldId.GetHashCode() -> int
+override EccentricWare.Web3.RPC.JsonRange.Equals(object? obj) -> bool
+override EccentricWare.Web3.RPC.JsonRange.GetHashCode() -> int
+override EccentricWare.Web3.RPC.Methods.RpcMethodId.Equals(object? obj) -> bool
+override EccentricWare.Web3.RPC.Methods.RpcMethodId.GetHashCode() -> int
+override EccentricWare.Web3.RPC.Methods.RpcParamEntry.GetHashCode() -> int
+override EccentricWare.Web3.RPC.Methods.RpcParamSchema.Equals(object? obj) -> bool
+override EccentricWare.Web3.RPC.Methods.RpcParamSchema.GetHashCode() -> int
+override EccentricWare.Web3.RPC.Methods.RpcResultSchema.Equals(object? obj) -> bool
+override EccentricWare.Web3.RPC.Methods.RpcResultSchema.GetHashCode() -> int
+override EccentricWare.Web3.RPC.Methods.RpcResultSchema.ToString() -> string!
+override EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.Equals(object? obj) -> bool
+override EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.GetHashCode() -> int
+override EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.ToString() -> string!
+override EccentricWare.Web3.RPC.RpcParseContext.GetHashCode() -> int
+override EccentricWare.Web3.RPC.RpcParseError.GetHashCode() -> int
+static EccentricWare.Web3.RPC.Fields.RpcFieldId.operator !=(EccentricWare.Web3.RPC.Fields.RpcFieldId left, EccentricWare.Web3.RPC.Fields.RpcFieldId right) -> bool
+static EccentricWare.Web3.RPC.Fields.RpcFieldId.operator ==(EccentricWare.Web3.RPC.Fields.RpcFieldId left, EccentricWare.Web3.RPC.Fields.RpcFieldId right) -> bool
+static EccentricWare.Web3.RPC.JsonRange.operator !=(EccentricWare.Web3.RPC.JsonRange left, EccentricWare.Web3.RPC.JsonRange right) -> bool
+static EccentricWare.Web3.RPC.JsonRange.operator ==(EccentricWare.Web3.RPC.JsonRange left, EccentricWare.Web3.RPC.JsonRange right) -> bool
+static EccentricWare.Web3.RPC.Methods.RpcMethodId.None.get -> EccentricWare.Web3.RPC.Methods.RpcMethodId
+static EccentricWare.Web3.RPC.Methods.RpcMethodId.operator !=(EccentricWare.Web3.RPC.Methods.RpcMethodId left, EccentricWare.Web3.RPC.Methods.RpcMethodId right) -> bool
+static EccentricWare.Web3.RPC.Methods.RpcMethodId.operator ==(EccentricWare.Web3.RPC.Methods.RpcMethodId left, EccentricWare.Web3.RPC.Methods.RpcMethodId right) -> bool
+static EccentricWare.Web3.RPC.Methods.RpcParamEntry.operator !=(EccentricWare.Web3.RPC.Methods.RpcParamEntry left, EccentricWare.Web3.RPC.Methods.RpcParamEntry right) -> bool
+static EccentricWare.Web3.RPC.Methods.RpcParamEntry.operator ==(EccentricWare.Web3.RPC.Methods.RpcParamEntry left, EccentricWare.Web3.RPC.Methods.RpcParamEntry right) -> bool
+static EccentricWare.Web3.RPC.Methods.RpcResultSchema.operator !=(EccentricWare.Web3.RPC.Methods.RpcResultSchema? left, EccentricWare.Web3.RPC.Methods.RpcResultSchema? right) -> bool
+static EccentricWare.Web3.RPC.Methods.RpcResultSchema.operator ==(EccentricWare.Web3.RPC.Methods.RpcResultSchema? left, EccentricWare.Web3.RPC.Methods.RpcResultSchema? right) -> bool
+static EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.operator !=(EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo? left, EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo? right) -> bool
+static EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo.operator ==(EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo? left, EccentricWare.Web3.RPC.Methods.RpcSubscriptionInfo? right) -> bool
+static EccentricWare.Web3.RPC.RpcFlagSets.RawForwardingUnsafe(EccentricWare.Web3.RPC.Parsing.RpcDialect dialect = EccentricWare.Web3.RPC.Parsing.RpcDialect.Unknown) -> EccentricWare.Web3.RPC.RpcMessageFlags
+static EccentricWare.Web3.RPC.RpcParseContext.operator !=(EccentricWare.Web3.RPC.RpcParseContext left, EccentricWare.Web3.RPC.RpcParseContext right) -> bool
+static EccentricWare.Web3.RPC.RpcParseContext.operator ==(EccentricWare.Web3.RPC.RpcParseContext left, EccentricWare.Web3.RPC.RpcParseContext right) -> bool
+static EccentricWare.Web3.RPC.RpcParseError.operator !=(EccentricWare.Web3.RPC.RpcParseError left, EccentricWare.Web3.RPC.RpcParseError right) -> bool
+static EccentricWare.Web3.RPC.RpcParseError.operator ==(EccentricWare.Web3.RPC.RpcParseError left, EccentricWare.Web3.RPC.RpcParseError right) -> bool
+static readonly EccentricWare.Web3.RPC.RpcFlagSets.InspectionIncomplete -> EccentricWare.Web3.RPC.RpcMessageFlags
+static readonly EccentricWare.Web3.RPC.RpcFlagSets.ResourceIntensive -> EccentricWare.Web3.RPC.RpcMessageFlags
+static readonly EccentricWare.Web3.RPC.RpcFlagSets.Suspicious -> EccentricWare.Web3.RPC.RpcMessageFlags
+static readonly EccentricWare.Web3.RPC.RpcFlagSets.TenantSensitive -> EccentricWare.Web3.RPC.RpcMessageFlags
+~override EccentricWare.Web3.RPC.Methods.RpcParamEntry.Equals(object obj) -> bool
+~override EccentricWare.Web3.RPC.Methods.RpcParamEntry.ToString() -> string
+~override EccentricWare.Web3.RPC.RpcParseContext.Equals(object obj) -> bool
+~override EccentricWare.Web3.RPC.RpcParseContext.ToString() -> string
+~override EccentricWare.Web3.RPC.RpcParseError.Equals(object obj) -> bool
+~override EccentricWare.Web3.RPC.RpcParseError.ToString() -> string
