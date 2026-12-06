@@ -518,6 +518,22 @@ public readonly struct RpcEnvelope : IDisposable, IEquatable<RpcEnvelope>
     /// <inheritdoc/>
     public bool Equals(RpcEnvelope other) => ReferenceEquals(_state, other._state) && _generation == other._generation;
 
+    /// <summary>Whether this is the <c>default</c> handle, which the parser returns after an ingest failure (§7.1).</summary>
+    internal bool IsDefault => _state is null;
+
+    /// <summary>
+    /// Whether message <paramref name="index"/>'s <see cref="RpcMessageStatus.InvalidEscape"/> came from a member name
+    /// (-32600) rather than a value (-32602) (§7.4).
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The envelope is disposed or <c>default</c>, or was disposed during the call.</exception>
+    internal bool IsMessageErrorInMemberName(int index)
+    {
+        EnvelopeState state = Enter();
+        bool value = state.IsMessageErrorInMemberName(index);
+        Exit(state);
+        return value;
+    }
+
     /// <inheritdoc/>
     public override bool Equals([NotNullWhen(true)] object? obj) => obj is RpcEnvelope other && Equals(other);
 

@@ -189,7 +189,8 @@ public sealed class RpcErrorMapping
     public static int GetHttpStatus(RpcMessageStatus status) =>
         TryGetCode(status, inMemberName: false, out _) ? 200 : throw OutOfRange(nameof(status), status);
 
-    private static bool TryGetCode(RpcParseStatus status, out int code)
+    /// <summary>The code for a failing payload status; <see langword="false"/> for <c>Success</c> or an undefined value.</summary>
+    internal static bool TryGetCode(RpcParseStatus status, out int code)
     {
         code = status switch
         {

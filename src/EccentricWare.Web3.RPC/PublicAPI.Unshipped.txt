@@ -984,6 +984,7 @@ static EccentricWare.Web3.RPC.Writing.RpcErrorMapping.GetCode(EccentricWare.Web3
 static EccentricWare.Web3.RPC.Writing.RpcErrorMapping.GetHttpStatus(EccentricWare.Web3.RPC.RpcMessageStatus status) -> int
 static EccentricWare.Web3.RPC.Writing.RpcErrorMapping.GetHttpStatus(EccentricWare.Web3.RPC.RpcParseStatus status) -> int
 static EccentricWare.Web3.RPC.Writing.RpcErrorMapping.UndecidedMessageUtf8.get -> System.ReadOnlySpan<byte>
+static EccentricWare.Web3.RPC.Writing.RpcErrorWriter.TryWriteRejection(EccentricWare.Web3.RPC.RpcEnvelope envelope, EccentricWare.Web3.RPC.RpcParseStatus status, EccentricWare.Web3.RPC.Writing.RpcErrorMapping! mapping, System.Buffers.IBufferWriter<byte>! output, out bool rejected, out int httpStatus) -> EccentricWare.Web3.RPC.Writing.RpcWriteStatus
 static readonly EccentricWare.Web3.RPC.RpcFlagSets.InspectionIncomplete -> EccentricWare.Web3.RPC.RpcMessageFlags
 static readonly EccentricWare.Web3.RPC.RpcFlagSets.ResourceIntensive -> EccentricWare.Web3.RPC.RpcMessageFlags
 static readonly EccentricWare.Web3.RPC.RpcFlagSets.Suspicious -> EccentricWare.Web3.RPC.RpcMessageFlags
