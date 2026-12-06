@@ -149,7 +149,7 @@ public sealed class EnvelopeLifetimeTests
         RecordingArrayPool<byte> recording = new();
         RpcBufferPool pool = NewPool(smallPool: recording, capacity: 4);
         EnvelopeState state = PopulateSingle(pool);
-        Assert.AreEqual(RpcMessageStatus.Success, state.Arena.TryAppend("escaped"u8, out _));
+        Assert.AreEqual(RpcMessageStatus.Success, state.Arena.Append("escaped"u8, out _));
         RpcEnvelope envelope = state.CreateEnvelope();
         RpcEnvelope copy = envelope;
 
@@ -169,7 +169,7 @@ public sealed class EnvelopeLifetimeTests
         RecordingArrayPool<byte> recording = new();
         RpcBufferPool pool = NewPool(smallPool: recording, poison: true);
         EnvelopeState state = PopulateSingle(pool);
-        Assert.AreEqual(RpcMessageStatus.Success, state.Arena.TryAppend("escaped"u8, out _));
+        Assert.AreEqual(RpcMessageStatus.Success, state.Arena.Append("escaped"u8, out _));
 
         state.CreateEnvelope().Dispose();
 
@@ -185,7 +185,7 @@ public sealed class EnvelopeLifetimeTests
         RecordingArrayPool<byte> recording = new();
         RpcBufferPool pool = NewPool(smallPool: recording, poison: false);
         EnvelopeState state = PopulateSingle(pool);
-        Assert.AreEqual(RpcMessageStatus.Success, state.Arena.TryReserve(100, out Span<byte> reserved));
+        Assert.AreEqual(RpcMessageStatus.Success, state.Arena.Reserve(100, out Span<byte> reserved));
         reserved.Fill(0x55);
         _ = state.Arena.Commit(10);
 

@@ -42,9 +42,58 @@ public sealed class RequestWalkDeepNestingBudgetTests
 
         Assert.AreEqual(RpcParseStatus.Success, r.Error.Status);
         Assert.AreEqual(RpcMessageStatus.Success, r.Status, "single keys at every depth: no duplicate");
+
+        // Replay the walk's object nesting on its own scratch: every depth past the baselines gets the one shared set,
+        // which has no baseline (DuplicateKeySetFrameTests), so the unbudgeted storage is the 8 baselines.
         RequestWalkScratch scratch = r.State.WalkScratch!;
-        Assert.IsLessThanOrEqualTo(FixedBaselineBytes, scratch.BaselineBytes, "unbudgeted key storage is bounded, however deep the nesting");
-        Assert.IsLessThanOrEqualTo(RequestWalkScratch.BaselineDepths + 1, scratch.SetCount, "8 baseline sets and one shared deep set");
+        HashSet<DuplicateKeySet> sets = new(ReferenceEqualityComparer.Instance);
+        for (int depth = 0; depth < Deep; depth++)
+        {
+            scratch.BeginObject(depth);
+            sets.Add(scratch.SetAt(depth));
+        }
+
+        for (int depth = Deep - 1; depth >= 0; depth--)
+        {
+            scratch.EndObject(depth);
+        }
+
+        scratch.Release();
+        Assert.HasCount(RequestWalkScratch.BaselineDepths + 1, sets, "8 baseline sets and one shared deep set");
+    }
+
+    [TestMethod]
+    public void NestingAt4096_AllocatesNoMoreThanNestingJustPastTheBaselines()
+    {
+        // Measured, not modelled: both walks prepare the same MaxDepth bookkeeping and fill the 8 baseline sets, so the
+        // only way the deep walk could allocate more is unbudgeted storage per deep object (11.8 MB at 4,000 baselines).
+        // Its deep keys are rented from the pool instead, and all of them come back.
+        byte[] shallow = WalkKit.Utf8(DeepParams(RequestWalkScratch.BaselineDepths + 2));
+        byte[] deep = WalkKit.Utf8(DeepParams(Deep));
+        ColdWalkAllocation(shallow);
+        ColdWalkAllocation(deep);
+
+        long shallowBytes = ColdWalkAllocation(shallow);
+        long deepBytes = ColdWalkAllocation(deep);
+
+        Assert.IsLessThan(1024L, Math.Abs(deepBytes - shallowBytes), $"deep {deepBytes} B, just past the baselines {shallowBytes} B");
+        Assert.IsGreaterThan(FixedBaselineBytes, deepBytes, "the 8 baselines are allocated on a cold state");
+        Assert.IsLessThan(FixedBaselineBytes + (4_096L * 48) + (32 * 1024), deepBytes, "baselines plus per-depth bookkeeping only");
+    }
+
+    // The bytes a walk allocates on a fresh pool and state, with a borrowed payload so nothing is rented for it.
+    private static long ColdWalkAllocation(byte[] payload)
+    {
+        RpcBufferPool pool = EnvelopeTestKit.NewPool(capacity: 1);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        EnvelopeState state = WalkKit.Attach(pool, payload, DeepStrict, borrowed: true);
+        RpcRequestWalk.Walk(state, DeepStrict, WalkKit.Registry);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.AreEqual(RpcMessageStatus.Success, state.GetMessageRef(0).Status);
+        Interlocked.Increment(ref state.Generation);
+        state.ReleaseAndReturn();
+        Assert.AreEqual(0, pool.OutstandingBytes, "every deep key went back to the pool");
+        return allocated;
     }
 
     [TestMethod]
@@ -168,6 +217,63 @@ public sealed class RequestWalkDeepNestingBudgetTests
         // Same pooled state (capacity 1): "a" at depth 30 must not see the failed walk's "a".
         using WalkResult next = WalkKit.Walk(At(30, """{"a":1,"b":2}"""), DeepStrict, pool);
         Assert.AreEqual(RpcMessageStatus.Success, next.Status);
+    }
+
+    /// <summary>
+    /// Params of <paramref name="levels"/> objects <c>{"k":[ ... ],"t":0}</c>, each holding the next inside an array, so
+    /// objects and arrays alternate far past the baseline depths; <paramref name="inner"/> sits in the innermost array and
+    /// <paramref name="innermostTail"/> follows that array in the deepest object.
+    /// </summary>
+    private static string Interleaved(int levels, string inner, string innermostTail = ",\"t\":0") =>
+        """{"jsonrpc":"2.0","id":1,"method":"m","params":""" + string.Concat(Enumerable.Repeat("""{"k":[""", levels)) + inner
+        + "]" + innermostTail + "}" + string.Concat(Enumerable.Repeat("""],"t":0}""", levels - 1)) + "}";
+
+    [TestMethod]
+    public void ArraysBetweenDeepObjects_KeepEachObjectsKeysApart()
+    {
+        // Objects at depths 1, 3, ..., 39 and arrays between them: the shared deep set holds one frame per open object,
+        // fewer than the deep depths. Runs the walk's frame checks in Debug builds too.
+        const int Levels = 20;
+        using (WalkResult distinct = WalkKit.Walk(Interleaved(Levels, """{"k":1,"t":2}"""), DeepStrict))
+        {
+            distinct.AssertSuccess();
+        }
+
+        using (WalkResult innermost = WalkKit.Walk(Interleaved(Levels, """{"a":1,"a":2}"""), DeepStrict))
+        {
+            innermost.AssertMessage(RpcMessageStatus.DuplicateKey, "\"a\"", 1);
+        }
+
+        // The deepest object's frame resumes after its child array closes, so its own repeated "k" is found.
+        using (WalkResult resumed = WalkKit.Walk(Interleaved(Levels, """{"t":1}""", innermostTail: ""","k":0"""), DeepStrict))
+        {
+            resumed.AssertMessage(RpcMessageStatus.DuplicateKey, "\"k\"", Levels);
+        }
+    }
+
+    [TestMethod]
+    public void AnArrayDepthBetweenDeepObjects_HoldsNoFrame()
+    {
+        RpcBufferPool pool = EnvelopeTestKit.NewPool();
+        var scratch = new RequestWalkScratch(pool);
+        scratch.Prepare(32);
+        for (int depth = 0; depth <= 8; depth++)
+        {
+            scratch.BeginObject(depth);
+        }
+
+        // Depth 9 is an array, so the object at depth 10 is only the second deep frame.
+        scratch.BeginObject(10);
+        Assert.AreEqual(DuplicateKeySetStatus.Success, scratch.SetAt(10).Add(WalkKit.Utf8("a"), out DuplicateKeyKind child));
+        Assert.AreEqual(DuplicateKeyKind.None, child);
+        scratch.EndObject(10);
+
+        Assert.AreEqual(DuplicateKeySetStatus.Success, scratch.SetAt(8).Add(WalkKit.Utf8("a"), out DuplicateKeyKind parent));
+        Assert.AreEqual(DuplicateKeyKind.None, parent, "depth 8 never saw depth 10's keys");
+        Assert.AreEqual(DuplicateKeySetStatus.Success, scratch.SetAt(8).Add(WalkKit.Utf8("a"), out DuplicateKeyKind again));
+        Assert.AreEqual(DuplicateKeyKind.Exact, again);
+        scratch.Release();
+        Assert.AreEqual(0, pool.OutstandingBytes);
     }
 
     [TestMethod]

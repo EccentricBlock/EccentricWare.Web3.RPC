@@ -96,7 +96,7 @@ public sealed class ParserAllocationTests
         }
 
         // shortcut: the minimum of N rounds can hide an intermittent allocation, assert every round once allocation
-        // measurement is isolated (R-E).
+        // measurement is isolated from other threads (§17.2).
         long least = long.MaxValue;
         for (int round = 0; round < 5 && least != 0; round++)
         {
@@ -155,7 +155,7 @@ public sealed class ParserAllocationTests
             foreach (Entry entry in entries)
             {
                 // shortcut: the minimum of N rounds can hide an intermittent allocation, assert every round once allocation
-                // measurement is isolated (R-E).
+                // measurement is isolated from other threads (§17.2).
                 long least = long.MaxValue;
                 for (int round = 0; round < 3 && least != 0; round++)
                 {

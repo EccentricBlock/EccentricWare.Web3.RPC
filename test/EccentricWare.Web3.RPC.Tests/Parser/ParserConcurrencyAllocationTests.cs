@@ -164,7 +164,7 @@ public sealed class ParserConcurrencyAllocationTests
             // The smallest of up to eight rounds, as in IngestAllocationTests: a steady-state allocation repeats in every
             // round, a one-off runtime allocation does not.
             // shortcut: the minimum of N rounds can hide an intermittent allocation, assert every round once allocation
-            // measurement is isolated (R-E).
+            // measurement is isolated from other threads (§17.2).
             for (int attempt = 0; attempt < 8 && least != 0; attempt++)
             {
                 measured.Add(RunRound(workload, latch));

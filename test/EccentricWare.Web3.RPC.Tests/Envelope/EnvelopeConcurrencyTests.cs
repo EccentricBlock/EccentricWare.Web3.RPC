@@ -35,7 +35,7 @@ public sealed class EnvelopeConcurrencyTests
             for (int i = 0; i < PerRound; i++)
             {
                 EnvelopeState state = Rent(pool, SinglePayload);
-                if (state.Arena.TryAppend("unescaped"u8, out _) != RpcMessageStatus.Success)
+                if (state.Arena.Append("unescaped"u8, out _) != RpcMessageStatus.Success)
                 {
                     throw new InvalidOperationException("Arena refused.");
                 }
@@ -178,7 +178,7 @@ public sealed class EnvelopeConcurrencyTests
         EnvelopeState state = Rent(pool, payload, context: new RpcParseContext(RpcProtocol.Evm, RpcTransportKind.Http, marker));
         Span<byte> arenaBytes = stackalloc byte[8];
         arenaBytes.Fill(MarkerByte(marker));
-        if (state.Arena.TryAppend(arenaBytes, out JsonRange arenaRange) != RpcMessageStatus.Success)
+        if (state.Arena.Append(arenaBytes, out JsonRange arenaRange) != RpcMessageStatus.Success)
         {
             throw new InvalidOperationException("Arena refused.");
         }

@@ -1,3 +1,4 @@
+// Core depends on Parsing by design: the flag sets are chosen by RpcDialect (Appendix F), which §4.2 places in Parsing.
 using EccentricWare.Web3.RPC.Parsing;
 
 namespace EccentricWare.Web3.RPC;

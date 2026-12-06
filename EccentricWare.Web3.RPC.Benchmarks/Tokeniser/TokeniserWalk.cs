@@ -116,7 +116,7 @@ public readonly record struct WalkResult(WalkStatus Status, int Offset, int Mess
 /// </summary>
 internal static class TokeniserWalk
 {
-    /// <summary>Request depth limit (the walk-message criteria: depth 32 passes, 33 gives DepthExceeded).</summary>
+    /// <summary>The request depth limit (§6.2): depth 32 passes, 33 gives DepthExceeded.</summary>
     public const int MaxDepth = 32;
 
     public const int MaxBatchItems = 100;

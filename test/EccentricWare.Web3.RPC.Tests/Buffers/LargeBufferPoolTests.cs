@@ -18,7 +18,6 @@ public sealed class LargeBufferPoolTests
             pool.Return(array, 0);
         }
 
-        Assert.AreEqual(4, pool.LargePool.RetainedCount(2 * MiB));
         Assert.AreEqual(0, pool.OutstandingBytes);
 
         byte[][] again = RentMany(pool, 5, 2 * MiB);
@@ -43,11 +42,12 @@ public sealed class LargeBufferPoolTests
         ReturnAll(pool, atCap);
         ReturnAll(pool, aboveCap);
 
-        Assert.AreEqual(1, pool.LargePool.RetainedCount(32 * MiB));
-        Assert.AreEqual(0, pool.LargePool.RetainedCount(64 * MiB));
         Assert.AreEqual(0, pool.OutstandingBytes);
+        byte[][] kept = RentMany(pool, 1, 32 * MiB);
         byte[][] again = RentMany(pool, 1, 64 * MiB);
+        Assert.AreSame(atCap[0], kept[0], "the 32 MiB array was kept");
         Assert.AreNotSame(aboveCap[0], again[0]);
+        ReturnAll(pool, kept);
         ReturnAll(pool, again);
     }
 
@@ -67,9 +67,11 @@ public sealed class LargeBufferPoolTests
         ReturnAll(pool, kept);
         ReturnAll(pool, above);
 
-        Assert.AreEqual(1, pool.LargePool.RetainedCount(2 * MiB));
-        Assert.AreEqual(1, pool.LargePool.RetainedCount(retained));
-        Assert.AreEqual(0, pool.LargePool.RetainedCount(dropped));
+        if (below.Length != 0)
+        {
+            Assert.AreSame(below[0], RentMany(pool, 1, 2 * MiB)[0], "below the cap is kept");
+        }
+
         Assert.AreSame(kept[0], RentMany(pool, 1, retained)[0]);
         Assert.AreNotSame(above[0], RentMany(pool, 1, dropped)[0]);
     }
@@ -78,12 +80,14 @@ public sealed class LargeBufferPoolTests
     public void Return_ClassesRetainIndependently()
     {
         RpcBufferPool pool = new(poisonReturnedBuffers: false);
-        ReturnAll(pool, RentMany(pool, 4, 2 * MiB));
-        ReturnAll(pool, RentMany(pool, 1, 4 * MiB));
+        byte[][] small = RentMany(pool, 4, 2 * MiB);
+        byte[][] large = RentMany(pool, 1, 4 * MiB);
+        ReturnAll(pool, small);
+        ReturnAll(pool, large);
 
-        Assert.AreEqual(4, pool.LargePool.RetainedCount(2 * MiB));
-        Assert.AreEqual(1, pool.LargePool.RetainedCount(4 * MiB));
-        Assert.AreEqual(0, pool.LargePool.RetainedCount(8 * MiB));
+        // Reuse comes back newest first, so compare as sets.
+        CollectionAssert.AreEquivalent(small, RentMany(pool, 4, 2 * MiB), "all four 2 MiB arrays were kept");
+        Assert.AreSame(large[0], RentMany(pool, 1, 4 * MiB)[0], "the 4 MiB class kept its own array");
     }
 
     [TestMethod]
@@ -93,7 +97,6 @@ public sealed class LargeBufferPoolTests
         byte[][] first = RentMany(pool, 1, 2 * MiB);
         ReturnAll(pool, first);
 
-        Assert.AreEqual(0, pool.LargePool.RetainedCount(2 * MiB));
         byte[][] second = RentMany(pool, 1, 2 * MiB);
         Assert.AreNotSame(first[0], second[0]);
         ReturnAll(pool, second);
@@ -108,7 +111,6 @@ public sealed class LargeBufferPoolTests
         {
             byte[][] first = RentMany(pool, 2, 2 * MiB);
             ReturnAll(pool, first);
-            Assert.AreEqual(1, pool.LargePool.RetainedCount(2 * MiB));
 
             byte[][] second = RentMany(pool, 2, 2 * MiB);
             Assert.AreSame(first[0], second[0]);
@@ -153,8 +155,9 @@ public sealed class LargeBufferPoolTests
         pool.Return(new byte[3 * MiB]);
         pool.Return(new byte[MiB]);
 
-        Assert.AreEqual(0, pool.RetainedCount(2 * MiB));
-        Assert.AreEqual(0, pool.RetainedCount(4 * MiB));
+        // A 3 MiB array kept in the 2 MiB class would come back from a 2 MiB rent.
+        Assert.HasCount(2 * MiB, pool.Rent(2 * MiB));
+        Assert.HasCount(4 * MiB, pool.Rent(4 * MiB));
     }
 
     private static byte[][] RentMany(RpcBufferPool pool, int count, int length)

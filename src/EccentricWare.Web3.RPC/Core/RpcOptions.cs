@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using EccentricWare.Web3.RPC.Buffers;
 using EccentricWare.Web3.RPC.Diagnostics;
 using EccentricWare.Web3.RPC.Ingest;
+// Core depends on Parsing by design: the options hold RpcParserOptions, which §4.2 places in Parsing.
 using EccentricWare.Web3.RPC.Parsing;
 
 namespace EccentricWare.Web3.RPC;
@@ -44,6 +45,24 @@ public sealed class RpcOptions
     /// response parser. 0.1.0 validates them, including the batch-size rule against <see cref="Request"/>.
     /// </summary>
     public RpcParserOptions Response { get; }
+
+    /// <summary>
+    /// The payload and arena limits of one direction, which is all ingest needs from the parser options; ingest takes
+    /// them here so it does not depend on Parsing.
+    /// </summary>
+    /// <param name="direction">Request or response.</param>
+    /// <returns>The direction's <c>MaxPayloadBytes</c> and <c>MaxArenaBytes</c>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="direction"/> is not defined.</exception>
+    internal (int MaxPayloadBytes, int MaxArenaBytes) PayloadLimits(RpcDirection direction)
+    {
+        RpcParserLimits limits = direction switch
+        {
+            RpcDirection.ClientToServer => Request.Limits,
+            RpcDirection.ServerToClient => Response.Limits,
+            _ => throw new ArgumentOutOfRangeException(nameof(direction), direction, "The direction must be ClientToServer or ServerToClient."),
+        };
+        return (limits.MaxPayloadBytes, limits.MaxArenaBytes);
+    }
 
     /// <summary>The body-stream settings (§5.6).</summary>
     public RpcIngestOptions Ingest { get; }

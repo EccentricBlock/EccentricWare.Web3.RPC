@@ -59,7 +59,7 @@ internal static class IngestTestKit
     public static byte[] PayloadOf(RpcEnvelope envelope) => envelope.Slice(new JsonRange(0, envelope.PayloadLength)).ToArray();
 }
 
-/// <summary>Stands in for the parser walk, which walk-batch-events wires in.</summary>
+/// <summary>Stands in for the parser walk, so ingest is tested on its own.</summary>
 internal sealed class StubParseStep : IRpcPayloadParseStep
 {
     private int _parseCount;
@@ -229,6 +229,9 @@ internal sealed class ScriptedStream : Stream, IValueTaskSource<int>, IThreadPoo
 
     public List<int> RequestedLengths { get; } = [];
 
+    /// <summary>The buffer the last read was given.</summary>
+    public Memory<byte> LastBuffer { get; private set; }
+
     /// <summary>Runs at the start of each read with the read's index, for example to move a fake clock.</summary>
     public Action<int>? BeforeRead { get; set; }
 
@@ -287,6 +290,7 @@ internal sealed class ScriptedStream : Stream, IValueTaskSource<int>, IThreadPoo
     {
         int index = Interlocked.Increment(ref _reads) - 1;
         LastToken = cancellationToken;
+        LastBuffer = buffer;
         if (RecordRequests)
         {
             RequestedLengths.Add(buffer.Length);

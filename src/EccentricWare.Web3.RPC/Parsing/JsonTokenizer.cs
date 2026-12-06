@@ -466,7 +466,7 @@ internal ref struct JsonTokenizer
                     int available = Math.Min(4, json.Length - hexStart);
                     for (int h = 0; h < available; h++)
                     {
-                        if (!char.IsAsciiHexDigit((char)json[hexStart + h]))
+                        if (JsonGrammar.HexValue(json[hexStart + h]) < 0)
                         {
                             return Fail(JsonTokenizerError.InvalidEscape, hexStart + h);
                         }
@@ -507,68 +507,15 @@ internal ref struct JsonTokenizer
         return EndValue(pos + literal.Length);
     }
 
-    // -?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)? followed by a delimiter, or the end of the input at the root.
+    // A number (JsonGrammar.ScanNumber) followed by a delimiter, or the end of the input at the root.
     private bool ReadNumber(int pos)
     {
         ReadOnlySpan<byte> json = _json;
-        int i = pos;
-        if (json[i] == '-')
+        int i = JsonGrammar.ScanNumber(json, pos, out _);
+        if (i < 0)
         {
-            i++;
-            if (i >= json.Length)
-            {
-                return Fail(JsonTokenizerError.UnexpectedEnd, json.Length);
-            }
-        }
-
-        if (json[i] == '0')
-        {
-            i++;
-        }
-        else if (IsDigit(json[i]))
-        {
-            i = SkipDigits(json, i + 1);
-        }
-        else
-        {
-            return Fail(JsonTokenizerError.InvalidNumber, i);
-        }
-
-        if (i < json.Length && json[i] == '.')
-        {
-            i++;
-            if (i >= json.Length)
-            {
-                return Fail(JsonTokenizerError.UnexpectedEnd, json.Length);
-            }
-
-            if (!IsDigit(json[i]))
-            {
-                return Fail(JsonTokenizerError.InvalidNumber, i);
-            }
-
-            i = SkipDigits(json, i + 1);
-        }
-
-        if (i < json.Length && (json[i] | 0x20) == 'e')
-        {
-            i++;
-            if (i < json.Length && (json[i] == '+' || json[i] == '-'))
-            {
-                i++;
-            }
-
-            if (i >= json.Length)
-            {
-                return Fail(JsonTokenizerError.UnexpectedEnd, json.Length);
-            }
-
-            if (!IsDigit(json[i]))
-            {
-                return Fail(JsonTokenizerError.InvalidNumber, i);
-            }
-
-            i = SkipDigits(json, i + 1);
+            i = ~i;
+            return Fail(i >= json.Length ? JsonTokenizerError.UnexpectedEnd : JsonTokenizerError.InvalidNumber, i);
         }
 
         if (i >= json.Length)
@@ -593,18 +540,6 @@ internal ref struct JsonTokenizer
         _valueStart = pos;
         _valueLength = i - pos;
         return EndValue(i);
-    }
-
-    private static bool IsDigit(byte b) => (uint)(b - '0') <= 9;
-
-    private static int SkipDigits(ReadOnlySpan<byte> json, int i)
-    {
-        while (i < json.Length && IsDigit(json[i]))
-        {
-            i++;
-        }
-
-        return i;
     }
 
     private bool Fail(JsonTokenizerError error, int localOffset)

@@ -169,7 +169,7 @@ public sealed class BatchFuzzTests
             Assert.IsTrue(m.MethodRange.Offset >= 0 && m.MethodRange.Length >= 0, "method range");
             ReadOnlySpan<byte> method = p.Envelope.Slice(m.MethodRange);
             ReadOnlySpan<byte> id = p.Envelope.GetIdToken(i);
-            Assert.IsTrue(RpcJsonOutput.IsValidIdToken(id), "an exposed id is valid for the writers");
+            Assert.IsTrue(JsonGrammar.IsValidIdToken(id), "an exposed id is valid for the writers");
             (RpcMessageStatus status, int offset) = p.Envelope.GetMessageError(i);
             Assert.AreEqual(status == RpcMessageStatus.Success, offset == -1);
             Assert.IsTrue(offset >= -1 && offset < payload.Length, "message error offset in range");

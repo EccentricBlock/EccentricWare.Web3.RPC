@@ -173,7 +173,9 @@ public sealed class RpcBufferPoolTests
         Assert.AreEqual(1, small.RentCount);
         Assert.HasCount(1, small.Returns);
         Assert.AreSame(smallest, small.Returns[0].Array);
-        Assert.AreEqual(1, pool.LargePool.RetainedCount(2 * MiB));
+        Assert.IsTrue(pool.TryRent(2 * MiB, out byte[]? reused));
+        Assert.AreSame(large, reused, "the large pool kept it");
+        pool.Return(reused, 0);
     }
 
     [TestMethod]
@@ -333,10 +335,12 @@ public sealed class RpcBufferPoolTests
         pool.Return(array, 1000);
 
         // Only this test uses this pool, so the retained array is safe to inspect.
-        Assert.AreEqual(1, pool.LargePool.RetainedCount(2 * MiB));
-        BufferAssert.All(array.AsSpan(0, 1000), (byte)0);
-        Assert.AreEqual(0xAA, array[^1]);
         Assert.AreEqual(0, pool.OutstandingBytes);
+        Assert.IsTrue(pool.TryRent(2 * MiB, out byte[]? retained));
+        Assert.AreSame(array, retained, "the large pool kept it");
+        BufferAssert.All(retained.AsSpan(0, 1000), (byte)0);
+        Assert.AreEqual(0xAA, retained[^1]);
+        pool.Return(retained, 0);
     }
 
     [TestMethod]

@@ -84,7 +84,7 @@ public sealed class RpcParser : IRpcPayloadParseStep
     {
         ThrowIfNoProtocol(in context);
         RpcParseContext allocated = WithExchangeId(context);
-        RpcParseStatus ingest = RpcPayloadReader.TryRead(utf8, _options, RpcDirection.ClientToServer, allocated, out EnvelopeState? state);
+        RpcParseStatus ingest = RpcPayloadReader.Read(utf8, _options, RpcDirection.ClientToServer, allocated, out EnvelopeState? state);
         return Complete(ingest, state, allocated, utf8.Length, out envelope, out error);
     }
 
@@ -99,7 +99,7 @@ public sealed class RpcParser : IRpcPayloadParseStep
     {
         ThrowIfNoProtocol(in context);
         RpcParseContext allocated = WithExchangeId(context);
-        RpcParseStatus ingest = RpcPayloadReader.TryRead(utf8, _options, RpcDirection.ClientToServer, allocated, out EnvelopeState? state);
+        RpcParseStatus ingest = RpcPayloadReader.Read(utf8, _options, RpcDirection.ClientToServer, allocated, out EnvelopeState? state);
         return Complete(ingest, state, allocated, utf8.Length, out envelope, out error);
     }
 
@@ -119,7 +119,7 @@ public sealed class RpcParser : IRpcPayloadParseStep
     {
         ThrowIfNoProtocol(in context);
         RpcParseContext allocated = WithExchangeId(context);
-        RpcParseStatus ingest = RpcPayloadReader.TryReadBorrowed(utf8, _options, RpcDirection.ClientToServer, allocated, out EnvelopeState? state);
+        RpcParseStatus ingest = RpcPayloadReader.ReadBorrowed(utf8, _options, RpcDirection.ClientToServer, allocated, out EnvelopeState? state);
         return Complete(ingest, state, allocated, utf8.Length, out envelope, out error);
     }
 

@@ -72,14 +72,5 @@ internal sealed class LargeBufferPool
         }
     }
 
-    /// <summary>The number of arrays the class of <paramref name="length"/> holds.</summary>
-    /// <param name="length">A size class.</param>
-    /// <returns>The retained count.</returns>
-    internal int RetainedCount(int length)
-    {
-        int index = ClassIndex(length);
-        return index < _classes.Length ? _classes[index].Count : 0;
-    }
-
     private static int ClassIndex(int length) => BitOperations.Log2((uint)length) - SmallestClassLog2;
 }

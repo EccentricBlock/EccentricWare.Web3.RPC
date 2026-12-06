@@ -74,7 +74,7 @@ public ref struct RpcBatchWriter
 
         // Faulted until the write succeeds, so an exception from a foreign output also faults the writer (§11.1).
         _closed = true;
-        RpcWriteStatus status = RpcJsonOutput.TryWriteError(_output, prefix, reserve: _isBatch ? 1 : 0, idToken, code, messageUtf8);
+        RpcWriteStatus status = RpcJsonOutput.WriteError(_output, prefix, reserve: _isBatch ? 1 : 0, idToken, code, messageUtf8);
         if (status != RpcWriteStatus.Success)
         {
             return status;
@@ -107,7 +107,7 @@ public ref struct RpcBatchWriter
         _closed = true;
         if (_isBatch && _count != 0)
         {
-            RpcWriteStatus status = RpcJsonOutput.TryWriteByte(_output, (byte)']');
+            RpcWriteStatus status = RpcJsonOutput.WriteByte(_output, (byte)']');
             if (status != RpcWriteStatus.Success)
             {
                 return status;

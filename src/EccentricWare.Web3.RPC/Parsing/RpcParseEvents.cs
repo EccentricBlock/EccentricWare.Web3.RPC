@@ -144,17 +144,7 @@ internal static class RpcParseEvents
 
         if (hub.IsEnabled(RpcEventId.PayloadParsed, out level))
         {
-            hub.Publish(new RpcEvent(RpcEventId.PayloadParsed, level, RpcEventCategory.Parse)
-            {
-                ExchangeId = state.ExchangeId,
-                ConnectionId = state.ConnectionId,
-                MessageIndex = -1,
-                Status = (int)error.Status,
-                StatusKind = RpcStatusKind.Parse,
-                Bytes = bytes,
-                Count = count,
-                Duration = duration,
-            });
+            PublishParsed(hub, level, state.ExchangeId, state.ConnectionId, error.Status, bytes, count, duration);
         }
     }
 
@@ -192,15 +182,7 @@ internal static class RpcParseEvents
 
         if (hub.IsEnabled(RpcEventId.PayloadParsed, out level))
         {
-            hub.Publish(new RpcEvent(RpcEventId.PayloadParsed, level, RpcEventCategory.Parse)
-            {
-                ExchangeId = context.ExchangeId,
-                ConnectionId = context.ConnectionId,
-                MessageIndex = -1,
-                Status = (int)status,
-                StatusKind = RpcStatusKind.Parse,
-                Bytes = bytes,
-            });
+            PublishParsed(hub, level, context.ExchangeId, context.ConnectionId, status, bytes, count: 0, duration: default);
         }
     }
 
@@ -228,6 +210,20 @@ internal static class RpcParseEvents
             StatusKind = RpcStatusKind.Parse,
             ErrorCode = RpcErrorMapping.GetCode(status),
             HttpStatus = RpcErrorMapping.GetHttpStatus(status),
+            Bytes = bytes,
+            Count = count,
+            Duration = duration,
+        });
+
+    private static void PublishParsed(
+        RpcEventHub hub, RpcEventLevel level, long exchangeId, long connectionId, RpcParseStatus status, long bytes, int count, TimeSpan duration) =>
+        hub.Publish(new RpcEvent(RpcEventId.PayloadParsed, level, RpcEventCategory.Parse)
+        {
+            ExchangeId = exchangeId,
+            ConnectionId = connectionId,
+            MessageIndex = -1,
+            Status = (int)status,
+            StatusKind = RpcStatusKind.Parse,
             Bytes = bytes,
             Count = count,
             Duration = duration,

@@ -91,7 +91,7 @@ public sealed class EnvelopeAllocationTests
     /// The smallest of three measurements. A steady-state allocation repeats on every attempt; a one-off runtime
     /// allocation on the test thread (seen about once in ten full-suite runs, a few KB) does not.
     /// shortcut: the minimum of N rounds can hide an intermittent allocation, assert every round once allocation
-    /// measurement is isolated (R-E).
+    /// measurement is isolated from other threads (§17.2).
     /// </summary>
     private static long Measure(Action action)
     {
@@ -149,8 +149,8 @@ public sealed class EnvelopeAllocationTests
                 _ = state.AddFact(RpcFact.FromUInt64((ulong)f));
             }
 
-            if (state.Arena.TryAppend("unescaped"u8, out JsonRange small) != RpcMessageStatus.Success
-                || state.Arena.TryAppend(Large, out _) != RpcMessageStatus.Success)
+            if (state.Arena.Append("unescaped"u8, out JsonRange small) != RpcMessageStatus.Success
+                || state.Arena.Append(Large, out _) != RpcMessageStatus.Success)
             {
                 throw new InvalidOperationException("Arena refused.");
             }

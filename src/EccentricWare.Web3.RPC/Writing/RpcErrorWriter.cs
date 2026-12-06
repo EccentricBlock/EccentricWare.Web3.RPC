@@ -57,7 +57,7 @@ public ref struct RpcErrorWriter
         }
 
         _used = true;
-        return RpcJsonOutput.TryWriteError(_output, prefix: 0, reserve: 0, idToken, code, messageUtf8);
+        return RpcJsonOutput.WriteError(_output, prefix: 0, reserve: 0, idToken, code, messageUtf8);
     }
 
     /// <summary>
@@ -156,7 +156,7 @@ public ref struct RpcErrorWriter
     {
         ArgumentNullException.ThrowIfNull(mapping);
         ArgumentNullException.ThrowIfNull(output);
-        RpcWriteStatus result = TryWriteRejectionCore(envelope, status, mapping, output, out rejected, out httpStatus);
+        RpcWriteStatus result = WriteRejectionCore(envelope, status, mapping, output, out rejected, out httpStatus);
         if (result != RpcWriteStatus.Success)
         {
             // Fail closed: whatever went wrong, the answer is "do not forward" (an InvalidJson payload whose error
@@ -168,7 +168,7 @@ public ref struct RpcErrorWriter
         return result;
     }
 
-    private static RpcWriteStatus TryWriteRejectionCore(
+    private static RpcWriteStatus WriteRejectionCore(
         RpcEnvelope envelope,
         RpcParseStatus status,
         RpcErrorMapping mapping,
@@ -182,7 +182,7 @@ public ref struct RpcErrorWriter
         {
             // §7.1: ingest failed, so there is no envelope and no id to echo.
             return RpcErrorMapping.TryGetCode(status, out _)
-                ? TryWritePayloadError(status, mapping, output, out rejected, out httpStatus)
+                ? WritePayloadError(status, mapping, output, out rejected, out httpStatus)
                 : RpcWriteStatus.InvalidArgument;
         }
 
@@ -200,8 +200,8 @@ public ref struct RpcErrorWriter
                 && envelope.IsBatch
                 && count != 0;
             return perItem
-                ? TryWriteMessages(envelope, status, mapping, output, count, RpcErrorMapping.GetHttpStatus(status), out rejected, out httpStatus)
-                : TryWritePayloadError(status, mapping, output, out rejected, out httpStatus);
+                ? WriteMessages(envelope, status, mapping, output, count, RpcErrorMapping.GetHttpStatus(status), out rejected, out httpStatus)
+                : WritePayloadError(status, mapping, output, out rejected, out httpStatus);
         }
 
         // A Success envelope is a whole rejection only when every message failed: a valid message may still go upstream
@@ -220,10 +220,10 @@ public ref struct RpcErrorWriter
             }
         }
 
-        return TryWriteMessages(envelope, status, mapping, output, count, 200, out rejected, out httpStatus);
+        return WriteMessages(envelope, status, mapping, output, count, 200, out rejected, out httpStatus);
     }
 
-    private static RpcWriteStatus TryWritePayloadError(
+    private static RpcWriteStatus WritePayloadError(
         RpcParseStatus status,
         RpcErrorMapping mapping,
         IBufferWriter<byte> output,
@@ -232,7 +232,7 @@ public ref struct RpcErrorWriter
     {
         rejected = false;
         httpStatus = 0;
-        RpcWriteStatus written = RpcJsonOutput.TryWriteError(output, prefix: 0, reserve: 0, idToken: default, RpcErrorMapping.GetCode(status), mapping.GetMessageUtf8(status));
+        RpcWriteStatus written = RpcJsonOutput.WriteError(output, prefix: 0, reserve: 0, idToken: default, RpcErrorMapping.GetCode(status), mapping.GetMessageUtf8(status));
         if (written == RpcWriteStatus.Success)
         {
             rejected = true;
@@ -243,7 +243,7 @@ public ref struct RpcErrorWriter
     }
 
     // One entry per message in request order, framed as the request was (§6.7, §11.5).
-    private static RpcWriteStatus TryWriteMessages(
+    private static RpcWriteStatus WriteMessages(
         RpcEnvelope envelope,
         RpcParseStatus status,
         RpcErrorMapping mapping,

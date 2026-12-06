@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using EccentricWare.Web3.RPC.Buffers;
 using EccentricWare.Web3.RPC.Fields;
+// Core depends on Writing by design: CopyTo returns RpcWriteStatus (Appendix F), which §4.2 places in Writing.
 using EccentricWare.Web3.RPC.Writing;
 
 namespace EccentricWare.Web3.RPC;

@@ -17,16 +17,15 @@ namespace EccentricWare.Web3.RPC.Buffers;
 /// capacity, so chunks never overlap and never move, and a span into one stays valid until the envelope is disposed.
 /// </para>
 /// <para>
-/// <see cref="Reserved"/> counts that virtual space, and it never exceeds <c>MaxArenaBytes</c>. The limit therefore
-/// bounds reserved chunk capacity, not committed bytes: the unused tail of each abandoned chunk counts against it, so
-/// usable bytes can be up to about a quarter lower than <c>MaxArenaBytes</c>. This is deliberate: it fails closed and
-/// bounds the memory actually held. The arena also keeps
-/// <c>BaseOffset + Reserved</c> below 2³⁰ (§5.2), so range arithmetic cannot overflow <see cref="int"/> even with
-/// unvalidated limits. A rent beyond either limit, or a budget refusal, gives
+/// The virtual space chunks reserve never exceeds <c>MaxArenaBytes</c>. The limit therefore bounds reserved chunk
+/// capacity, not committed bytes: the unused tail of each abandoned chunk counts against it, so usable bytes can be up
+/// to about a quarter lower than <c>MaxArenaBytes</c>. This is deliberate: it fails closed and bounds the memory actually
+/// held. The arena also keeps the base offset plus the reserved space below 2³⁰ (§5.2), so range arithmetic cannot
+/// overflow <see cref="int"/> even with unvalidated limits. A rent beyond either limit, or a budget refusal, gives
 /// <see cref="RpcMessageStatus.ArenaExhausted"/>. Nothing on the allocation path throws.
 /// </para>
 /// <para>
-/// Writing is two-phase: <see cref="TryReserve"/> hands out a span, and <see cref="Commit"/> keeps the bytes actually
+/// Writing is two-phase: <see cref="Reserve"/> hands out a span, and <see cref="Commit"/> keeps the bytes actually
 /// written, so an unescaper can reserve the raw length and keep the shorter result. One owner writes the arena.
 /// <see cref="TryResolve"/> tolerates a concurrent writer and never throws.
 /// </para>
@@ -67,15 +66,6 @@ internal sealed class RpcArena
     /// <summary>The first virtual address of the arena: the payload length.</summary>
     internal int BaseOffset => _baseOffset;
 
-    /// <summary>The virtual bytes reserved by chunks so far: the sum of their capacities.</summary>
-    internal int Reserved => _reserved;
-
-    /// <summary>The bytes <see cref="Reserved"/> may reach: <c>MaxArenaBytes</c>, less any excess over the 2³⁰ space.</summary>
-    internal int Limit => _limit;
-
-    /// <summary>The number of chunks.</summary>
-    internal int ChunkCount => _chunks.Count;
-
     /// <summary>Sets the base offset and the limit. Call it only while the arena holds no chunks.</summary>
     /// <param name="baseOffset">The payload length.</param>
     /// <param name="maxArenaBytes">The <c>MaxArenaBytes</c> limit (§6.2).</param>
@@ -93,11 +83,6 @@ internal sealed class RpcArena
         _limit = (int)Math.Clamp((long)AddressSpaceEnd - baseOffset, 0, maxArenaBytes);
     }
 
-    /// <summary>Describes chunk <paramref name="index"/>, for tests.</summary>
-    /// <param name="index">From 0 to <see cref="ChunkCount"/> - 1.</param>
-    /// <returns>A copy of the chunk entry.</returns>
-    internal Chunk GetChunk(int index) => _chunks[index];
-
     /// <summary>
     /// Reserves <paramref name="length"/> contiguous bytes and returns them for writing. Follow with
     /// <see cref="Commit"/>; a later reservation abandons this one.
@@ -108,7 +93,7 @@ internal sealed class RpcArena
     /// <see cref="RpcMessageStatus.Success"/>, or <see cref="RpcMessageStatus.ArenaExhausted"/> when the limit or the
     /// budget refuses a chunk, or <paramref name="length"/> is negative.
     /// </returns>
-    internal RpcMessageStatus TryReserve(int length, out Span<byte> destination)
+    internal RpcMessageStatus Reserve(int length, out Span<byte> destination)
     {
         destination = default;
         _pendingChunk = -1;
@@ -121,7 +106,7 @@ internal sealed class RpcArena
         if (length > DedicatedThreshold)
         {
             return TryAddChunk(length, out int dedicated)
-                ? Reserve(dedicated, length, out destination)
+                ? ReserveIn(dedicated, length, out destination)
                 : RpcMessageStatus.ArenaExhausted;
         }
 
@@ -130,12 +115,12 @@ internal sealed class RpcArena
             ref Chunk current = ref _chunks[_current];
             if (current.Capacity - current.Used >= length)
             {
-                return Reserve(_current, length, out destination);
+                return ReserveIn(_current, length, out destination);
             }
         }
 
         return TryAddRegularChunk(length)
-            ? Reserve(_current, length, out destination)
+            ? ReserveIn(_current, length, out destination)
             : RpcMessageStatus.ArenaExhausted;
     }
 
@@ -161,24 +146,6 @@ internal sealed class RpcArena
         _pendingChunk = -1;
         _pendingLength = 0;
         return range;
-    }
-
-    /// <summary>Copies <paramref name="bytes"/> into the arena.</summary>
-    /// <param name="bytes">The bytes to keep.</param>
-    /// <param name="range">The range of the copy; empty on failure or for empty input.</param>
-    /// <returns><see cref="RpcMessageStatus.Success"/> or <see cref="RpcMessageStatus.ArenaExhausted"/>.</returns>
-    internal RpcMessageStatus TryAppend(ReadOnlySpan<byte> bytes, out JsonRange range)
-    {
-        RpcMessageStatus status = TryReserve(bytes.Length, out Span<byte> destination);
-        if (status != RpcMessageStatus.Success)
-        {
-            range = default;
-            return status;
-        }
-
-        bytes.CopyTo(destination);
-        range = Commit(bytes.Length);
-        return RpcMessageStatus.Success;
     }
 
     /// <summary>
@@ -282,7 +249,7 @@ internal sealed class RpcArena
         }
     }
 
-    private RpcMessageStatus Reserve(int index, int length, out Span<byte> destination)
+    private RpcMessageStatus ReserveIn(int index, int length, out Span<byte> destination)
     {
         ref Chunk chunk = ref _chunks[index];
         destination = chunk.Array.AsSpan(chunk.Used, length);
@@ -324,7 +291,7 @@ internal sealed class RpcArena
     }
 
     /// <summary>One entry of the chunk table: <c>(virtualStart, array, used)</c> (§5.2), plus bookkeeping.</summary>
-    internal struct Chunk
+    private struct Chunk
     {
         /// <summary>The chunk's first virtual address.</summary>
         public int VirtualStart;

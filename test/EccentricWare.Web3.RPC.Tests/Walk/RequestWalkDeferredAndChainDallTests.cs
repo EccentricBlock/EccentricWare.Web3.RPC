@@ -162,7 +162,7 @@ public sealed class RequestWalkDeferredAndChainDallTests
     {
         using WalkResult r = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"eth_call\"}", WalkKit.Profile(profile));
         Assert.AreEqual(exposed, r.Id);
-        Assert.IsTrue(RpcJsonOutput.IsValidIdToken(r.Envelope.GetIdToken(0)));
+        Assert.IsTrue(JsonGrammar.IsValidIdToken(r.Envelope.GetIdToken(0)));
         if (id == "18446744073709551616")
         {
             Assert.AreEqual(RpcIdKind.Number, r.Message.IdKind);
@@ -189,7 +189,7 @@ public sealed class RequestWalkDeferredAndChainDallTests
             for (int i = 0; i < r.Envelope.Count; i++)
             {
                 ReadOnlySpan<byte> id = r.Envelope.GetIdToken(i);
-                Assert.IsTrue(RpcJsonOutput.IsValidIdToken(id), vector.Name);
+                Assert.IsTrue(JsonGrammar.IsValidIdToken(id), vector.Name);
                 if (!id.IsEmpty)
                 {
                     exposed++;

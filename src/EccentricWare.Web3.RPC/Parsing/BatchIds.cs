@@ -19,6 +19,32 @@ namespace EccentricWare.Web3.RPC.Parsing;
 internal static class BatchIds
 {
     /// <summary>
+    /// The id half of the batch checks (§6.5 duplicate-ids row, §20 DR2): marks duplicate ids, then reports
+    /// <see cref="RpcParseStatus.DuplicateId"/> unless the profile allows them.
+    /// </summary>
+    /// <param name="state">The state holding the batch's messages.</param>
+    /// <param name="scratch">Supplies the hash table.</param>
+    /// <param name="allowDuplicates">The profile's <see cref="RpcProfile.AllowDuplicateBatchIds"/>.</param>
+    /// <returns>
+    /// <see cref="RpcParseStatus.DuplicateId"/> with the first item whose id repeats an earlier one and its id offset;
+    /// <see cref="RpcParseStatus.Success"/>; or <see cref="RpcParseStatus.ResourceExhausted"/> when the pool refused
+    /// the check's buffer, after recording the refusal and clearing the messages, since the batch cannot be accepted.
+    /// </returns>
+    internal static RpcParseError Check(EnvelopeState state, RequestWalkScratch scratch, bool allowDuplicates)
+    {
+        if (MarkDuplicates(state, scratch, out int duplicate, out int duplicateOffset) != RpcParseStatus.Success)
+        {
+            state.RecordBudgetRefusal();
+            state.ClearMessages();
+            return new RpcParseError(RpcParseStatus.ResourceExhausted, 0, -1);
+        }
+
+        return duplicate >= 0 && !allowDuplicates
+            ? new RpcParseError(RpcParseStatus.DuplicateId, duplicateOffset, duplicate)
+            : new RpcParseError(RpcParseStatus.Success, 0, -1);
+    }
+
+    /// <summary>
     /// Sets <see cref="RpcMessageFlags.DuplicateIdInBatch"/> on every message whose id equals another message's id, in
     /// every profile, so writers can frame <c>DuplicateId</c> (§20 DR2). The caller decides the payload status.
     /// </summary>
@@ -176,60 +202,16 @@ internal static class BatchIds
         return size;
     }
 
-    // RFC 8259 number: -?(0|[1-9][0-9]*)(.[0-9]+)?([eE][+-]?[0-9]+)?. Returns 0 when the token is not one.
+    // Returns 0 when the token is not exactly one RFC 8259 number.
     private static int CanonicaliseNumber(ReadOnlySpan<byte> token, Span<byte> destination)
     {
-        int i = 0;
-        bool negative = i < token.Length && token[i] == (byte)'-';
-        if (negative)
-        {
-            i++;
-        }
-
-        int intStart = i;
-        i = SkipDigits(token, i);
-        ReadOnlySpan<byte> integer = token[intStart..i];
-        if (integer.IsEmpty)
+        if (JsonGrammar.ScanNumber(token, 0, out JsonNumber number) != token.Length)
         {
             return 0;
         }
 
-        ReadOnlySpan<byte> fraction = default;
-        if (i < token.Length && token[i] == (byte)'.')
-        {
-            int fracStart = ++i;
-            i = SkipDigits(token, i);
-            fraction = token[fracStart..i];
-            if (fraction.IsEmpty)
-            {
-                return 0;
-            }
-        }
-
-        bool exponentNegative = false;
-        ReadOnlySpan<byte> exponent = default;
-        if (i < token.Length && (token[i] | 0x20) == (byte)'e')
-        {
-            i++;
-            if (i < token.Length && token[i] is (byte)'+' or (byte)'-')
-            {
-                exponentNegative = token[i] == (byte)'-';
-                i++;
-            }
-
-            int expStart = i;
-            i = SkipDigits(token, i);
-            exponent = token[expStart..i];
-            if (exponent.IsEmpty)
-            {
-                return 0;
-            }
-        }
-
-        if (i != token.Length)
-        {
-            return 0;
-        }
+        ReadOnlySpan<byte> integer = number.Integer;
+        ReadOnlySpan<byte> fraction = number.Fraction;
 
         // The significant digits run over integer then fraction; the value is digits × 10^(exponent - fraction length).
         int total = integer.Length + fraction.Length;
@@ -254,7 +236,7 @@ internal static class BatchIds
         }
 
         int pos = 1;
-        if (negative)
+        if (number.Negative)
         {
             destination[pos++] = (byte)'-';
         }
@@ -266,21 +248,11 @@ internal static class BatchIds
 
         destination[pos++] = (byte)'e';
         long adjust = (long)(total - 1 - last) - fraction.Length;
-        return pos + WriteExponent(exponent, exponentNegative, adjust, destination[pos..]);
+        return pos + WriteExponent(number.Exponent, number.ExponentNegative, adjust, destination[pos..]);
     }
 
     private static byte DigitAt(ReadOnlySpan<byte> integer, ReadOnlySpan<byte> fraction, int k) =>
         k < integer.Length ? integer[k] : fraction[k - integer.Length];
-
-    private static int SkipDigits(ReadOnlySpan<byte> token, int i)
-    {
-        while (i < token.Length && (uint)(token[i] - '0') <= 9)
-        {
-            i++;
-        }
-
-        return i;
-    }
 
     // Writes (±digits) + adjust in decimal. |adjust| is below 2^32.
     private static int WriteExponent(ReadOnlySpan<byte> digits, bool negative, long adjust, Span<byte> destination)

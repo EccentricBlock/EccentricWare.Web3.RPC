@@ -6,8 +6,9 @@ using EccentricWare.Web3.RPC.Buffers;
 namespace EccentricWare.Web3.RPC.Writing;
 
 /// <summary>
-/// Shared byte-level helpers for the writers: output reservation with a failure channel, id-token validation, JSON
-/// string escaping and the error-object encoding. Nothing here throws on input or allocates.
+/// Shared byte-level helpers for the writers: output reservation with a failure channel, JSON string escaping and the
+/// error-object encoding. Id tokens are validated by <see cref="JsonGrammar.IsValidIdToken"/>. Nothing here throws on
+/// input or allocates.
 /// </summary>
 internal static class RpcJsonOutput
 {
@@ -21,8 +22,6 @@ internal static class RpcJsonOutput
     private static ReadOnlySpan<byte> ErrorMessage => ",\"message\":\""u8;
 
     private static ReadOnlySpan<byte> ErrorTail => "\"}}"u8;
-
-    private static ReadOnlySpan<byte> HexDigits => "0123456789abcdef"u8;
 
     /// <summary>
     /// Returns a span of at least <paramref name="length"/> bytes. A <see cref="PooledBufferWriter"/> goes through its
@@ -49,41 +48,13 @@ internal static class RpcJsonOutput
     }
 
     /// <summary>
-    /// Validates a raw id token (§7.3): empty (written as <c>null</c>), the literal <c>null</c>, an RFC 8259 number, or an
-    /// RFC 8259 string of valid UTF-8. No whitespace is allowed around the token.
-    /// </summary>
-    /// <remarks>
-    /// A <c>\uXXXX</c> escape of a lone surrogate passes: RFC 8259 §7 allows it, and the token is echoed byte for byte.
-    /// </remarks>
-    internal static bool IsValidIdToken(ReadOnlySpan<byte> token)
-    {
-        if (token.IsEmpty)
-        {
-            return true;
-        }
-
-        byte first = token[0];
-        if (first == (byte)'"')
-        {
-            return IsValidJsonString(token);
-        }
-
-        if (first == (byte)'-' || IsDigit(first))
-        {
-            return IsValidJsonNumber(token);
-        }
-
-        return token.SequenceEqual("null"u8);
-    }
-
-    /// <summary>
     /// Writes one error object, preceded by <paramref name="prefix"/> when it is not 0, with a single reservation. On any
     /// failure the output is unchanged. The reservation is <paramref name="reserve"/> bytes larger than the entry, so that
     /// many bytes stay free after it: the batch writer uses 1 so its closing <c>]</c> never grows a pooled buffer.
     /// </summary>
-    internal static RpcWriteStatus TryWriteError(IBufferWriter<byte> output, byte prefix, int reserve, ReadOnlySpan<byte> idToken, int code, ReadOnlySpan<byte> messageUtf8)
+    internal static RpcWriteStatus WriteError(IBufferWriter<byte> output, byte prefix, int reserve, ReadOnlySpan<byte> idToken, int code, ReadOnlySpan<byte> messageUtf8)
     {
-        if (!IsValidIdToken(idToken) || !Utf8.IsValid(messageUtf8))
+        if (!JsonGrammar.IsValidIdToken(idToken) || !Utf8.IsValid(messageUtf8))
         {
             return RpcWriteStatus.InvalidArgument;
         }
@@ -122,8 +93,7 @@ internal static class RpcJsonOutput
         return RpcWriteStatus.Success;
     }
 
-    /// <summary>Writes one byte.</summary>
-    internal static RpcWriteStatus TryWriteByte(IBufferWriter<byte> output, byte value)
+    internal static RpcWriteStatus WriteByte(IBufferWriter<byte> output, byte value)
     {
         if (!TryGetSpan(output, 1, out Span<byte> span))
         {
@@ -175,8 +145,8 @@ internal static class RpcJsonOutput
                 destination[position++] = (byte)'u';
                 destination[position++] = (byte)'0';
                 destination[position++] = (byte)'0';
-                destination[position++] = HexDigits[b >> 4];
-                destination[position++] = HexDigits[b & 0xF];
+                destination[position++] = JsonGrammar.HexDigits[b >> 4];
+                destination[position++] = JsonGrammar.HexDigits[b & 0xF];
             }
             else
             {
@@ -191,128 +161,5 @@ internal static class RpcJsonOutput
     {
         bytes.CopyTo(destination);
         return bytes.Length;
-    }
-
-    private static bool IsDigit(byte b) => (uint)(b - '0') <= 9;
-
-    private static bool IsHexDigit(byte b) => IsDigit(b) || (uint)((b | 0x20) - 'a') <= 5;
-
-    /// <summary>RFC 8259 §6: <c>-? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?</c>.</summary>
-    private static bool IsValidJsonNumber(ReadOnlySpan<byte> token)
-    {
-        int i = 0;
-        if (token[i] == (byte)'-')
-        {
-            i++;
-        }
-
-        if (i == token.Length)
-        {
-            return false;
-        }
-
-        if (token[i] == (byte)'0')
-        {
-            i++;
-        }
-        else if (IsDigit(token[i]))
-        {
-            i = SkipDigits(token, i + 1);
-        }
-        else
-        {
-            return false;
-        }
-
-        if (i < token.Length && token[i] == (byte)'.')
-        {
-            int start = i + 1;
-            i = SkipDigits(token, start);
-            if (i == start)
-            {
-                return false;
-            }
-        }
-
-        if (i < token.Length && (token[i] | 0x20) == (byte)'e')
-        {
-            i++;
-            if (i < token.Length && (token[i] == (byte)'+' || token[i] == (byte)'-'))
-            {
-                i++;
-            }
-
-            int start = i;
-            i = SkipDigits(token, start);
-            if (i == start)
-            {
-                return false;
-            }
-        }
-
-        return i == token.Length;
-    }
-
-    private static int SkipDigits(ReadOnlySpan<byte> token, int i)
-    {
-        while (i < token.Length && IsDigit(token[i]))
-        {
-            i++;
-        }
-
-        return i;
-    }
-
-    /// <summary>RFC 8259 §7: quotes, no unescaped <c>"</c> or control character, valid escapes, valid UTF-8.</summary>
-    private static bool IsValidJsonString(ReadOnlySpan<byte> token)
-    {
-        if (token.Length < 2 || token[^1] != (byte)'"')
-        {
-            return false;
-        }
-
-        ReadOnlySpan<byte> body = token[1..^1];
-        if (!Utf8.IsValid(body))
-        {
-            return false;
-        }
-
-        for (int i = 0; i < body.Length; i++)
-        {
-            byte b = body[i];
-            if (b < 0x20 || b == (byte)'"')
-            {
-                return false;
-            }
-
-            if (b != (byte)'\\')
-            {
-                continue;
-            }
-
-            if (++i == body.Length)
-            {
-                return false;
-            }
-
-            switch (body[i])
-            {
-                case (byte)'"' or (byte)'\\' or (byte)'/' or (byte)'b' or (byte)'f' or (byte)'n' or (byte)'r' or (byte)'t':
-                    break;
-                case (byte)'u':
-                    if (i + 4 >= body.Length
-                        || !IsHexDigit(body[i + 1]) || !IsHexDigit(body[i + 2]) || !IsHexDigit(body[i + 3]) || !IsHexDigit(body[i + 4]))
-                    {
-                        return false;
-                    }
-
-                    i += 4;
-                    break;
-                default:
-                    return false;
-            }
-        }
-
-        return true;
     }
 }

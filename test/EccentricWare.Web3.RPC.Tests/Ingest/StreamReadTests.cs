@@ -313,12 +313,15 @@ public sealed class StreamReadTests
     public async Task Hygiene_ProbeByte_IsClearedAfterUse()
     {
         RpcBufferPool pool = NewPool(capacity: 1);
+        ScriptedStream stream = new(Body(Limit + 1));
 
-        RpcParseResult result = await Complete(Read(new ScriptedStream(Body(Limit + 1)), null, NewOptions(pool, Limit), new StubParseStep()));
+        RpcParseResult result = await Complete(Read(stream, null, NewOptions(pool, Limit), new StubParseStep()));
 
+        // The last read is the one-byte probe, which belongs to the pooled state (§5.6).
         Assert.AreEqual(RpcParseStatus.PayloadTooLarge, result.Status);
-        Assert.IsTrue(pool.EnvelopeStates.TryRent(out EnvelopeState? state), "the failed read returned its state to the pool");
-        Assert.AreEqual(0, state.StreamRead!.ProbeByte[0], "the byte past the limit does not linger in the pooled state");
+        Assert.AreEqual(1, stream.LastBuffer.Length, "the last read was the probe");
+        Assert.AreEqual(0, stream.LastBuffer.Span[0], "the byte past the limit does not linger in the pooled state");
+        Assert.IsTrue(pool.EnvelopeStates.TryRent(out _), "the failed read returned its state to the pool");
     }
 
     [TestMethod]

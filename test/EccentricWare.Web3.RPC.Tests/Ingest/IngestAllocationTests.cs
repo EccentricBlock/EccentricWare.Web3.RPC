@@ -128,7 +128,7 @@ public sealed class IngestAllocationTests
             // runtime allocation (tiered JIT, a queue segment growing, noise under CPU contention) does not. A rare race
             // that allocates in some rounds only is outside the §5.7 steady-state claim and would not fail this test.
             // shortcut: the minimum of N rounds can hide an intermittent allocation, assert every round once allocation
-            // measurement is isolated (R-E).
+            // measurement is isolated from other threads (§17.2).
             for (int attempt = 0; attempt < 8 && least != 0; attempt++)
             {
                 measured.Add(RunRound(workload, latch));

@@ -16,12 +16,12 @@ public sealed class DuplicateKeySetTests
     }
 
     // Runs the same scenario in the linear path and, after LinearLimit filler keys, in the hashed path.
-    private static IEnumerable<DuplicateKeySet> BothPaths(DuplicateKeyHasher? hasher = null)
+    private static IEnumerable<DuplicateKeySet> BothPaths()
     {
-        DuplicateKeySet linear = hasher is null ? new(RpcBufferPool.Shared) : new(RpcBufferPool.Shared, hasher);
+        DuplicateKeySet linear = new(RpcBufferPool.Shared);
         yield return linear;
 
-        DuplicateKeySet hashed = hasher is null ? new(RpcBufferPool.Shared) : new(RpcBufferPool.Shared, hasher);
+        DuplicateKeySet hashed = new(RpcBufferPool.Shared);
         foreach (string key in Filler)
         {
             Assert.AreEqual(DuplicateKeyKind.None, Add(hashed, key));
@@ -121,7 +121,8 @@ public sealed class DuplicateKeySetTests
         Assert.AreEqual(DuplicateKeyKind.Exact, Add(set, "F3"));
     }
 
-    // Independent oracle: the BCL unescapes, a char-level fold written from §2 folds, and a list holds the keys.
+    // Independent oracle: the BCL unescapes, a char-level fold written from §2 folds, and a list holds the keys. The
+    // second run draws whole keys from the colliding pairs and their uppercase copies, so hash chains hold collisions.
     [TestMethod]
     public void RandomOperations_MatchANaiveReferenceModel()
     {
@@ -137,11 +138,11 @@ public sealed class DuplicateKeySetTests
             pieces[i] = pieces[i].Replace("@@", "\\", StringComparison.Ordinal);
         }
 
-        DuplicateKeyHasher?[] hashers = [null, static _ => 0];
-        foreach (DuplicateKeyHasher? hasher in hashers)
+        string[] colliding = [.. HashCollisions.Pairs.SelectMany(p => new[] { p.A, p.B, p.A.ToUpperInvariant(), p.B.ToUpperInvariant() })];
+        foreach (bool collide in (bool[])[false, true])
         {
             Random random = new(20261126);
-            DuplicateKeySet set = hasher is null ? new(RpcBufferPool.Shared) : new(RpcBufferPool.Shared, hasher);
+            DuplicateKeySet set = new(RpcBufferPool.Shared);
             List<(string Exact, string Folded)> model = [];
             for (int op = 0; op < 20_000; op++)
             {
@@ -152,7 +153,9 @@ public sealed class DuplicateKeySetTests
                     continue;
                 }
 
-                string raw = string.Concat(Enumerable.Range(0, random.Next(1, 4)).Select(_ => pieces[random.Next(pieces.Length)]));
+                string raw = collide && random.Next(4) != 0
+                    ? colliding[random.Next(colliding.Length)]
+                    : string.Concat(Enumerable.Range(0, random.Next(1, 4)).Select(_ => pieces[random.Next(pieces.Length)]));
                 DuplicateKeySetStatus status = set.Add(Utf8(raw), out DuplicateKeyKind kind);
                 string? exact = ReferenceUnescape(raw);
                 if (exact is null)
@@ -233,50 +236,44 @@ public sealed class DuplicateKeySetTests
     }
 
     [TestMethod]
-    public void ForcedCollisions_AreConfirmedByBytes()
+    public void HashCollisions_AreConfirmedByBytes()
     {
-        DuplicateKeyHasher[] hashers = [static _ => 0, static _ => -1, static f => f.Length];
-        foreach (DuplicateKeyHasher hasher in hashers)
+        (string A, string B)[] pairs = HashCollisions.Pairs;
+        foreach (DuplicateKeySet set in BothPaths())
         {
-            foreach (DuplicateKeySet set in BothPaths(hasher))
+            int before = set.Count;
+            foreach ((string a, string b) in pairs)
             {
-                for (int i = 0; i < 200; i++)
-                {
-                    Assert.AreEqual(DuplicateKeyKind.None, Add(set, $"c{i}"), "a shared hash is not a duplicate");
-                }
-
-                AssertSequence(set,
-                    ("c7", DuplicateKeyKind.Exact),
-                    ("C7", DuplicateKeyKind.FoldOnly),
-                    ("ab", DuplicateKeyKind.None),
-                    ("ba", DuplicateKeyKind.None),
-                    ("AB", DuplicateKeyKind.FoldOnly),
-                    ("ab", DuplicateKeyKind.Exact));
-                Assert.IsTrue(set.IsHashed);
+                Assert.AreEqual(DuplicateKeyKind.None, Add(set, a));
+                Assert.AreEqual(DuplicateKeyKind.None, Add(set, b), $"{a} and {b} share a hash but are not duplicates");
             }
+
+            // The index has grown and rehashed past 16 buckets with every colliding pair in it.
+            foreach ((string a, string b) in pairs)
+            {
+                AssertSequence(set,
+                    (a, DuplicateKeyKind.Exact),
+                    (b.ToUpperInvariant(), DuplicateKeyKind.FoldOnly),
+                    (b, DuplicateKeyKind.Exact));
+            }
+
+            Assert.AreEqual(before + (3 * pairs.Length), set.Count);
+            Assert.IsTrue(set.IsHashed);
         }
     }
 
     [TestMethod]
-    public void Hasher_ReceivesTheFoldedForm()
+    public void HashedLookups_HashTheFoldedForm()
     {
-        List<string> seen = [];
-        DuplicateKeySet set = new(RpcBufferPool.Shared, f =>
+        // Hashing the unescaped form instead would put these keys in different buckets and miss the fold duplicates.
+        foreach (DuplicateKeySet set in BothPaths())
         {
-            seen.Add(Hex(f));
-            return 0;
-        });
-        foreach (string key in Filler)
-        {
-            Add(set, key);
+            AssertSequence(set,
+                ("ſAKZ", DuplicateKeyKind.None),
+                ("\\u017Fa\\u212Az", DuplicateKeyKind.FoldOnly),
+                ("sakz", DuplicateKeyKind.FoldOnly),
+                ("\\u017FAKZ", DuplicateKeyKind.Exact));
         }
-
-        seen.Clear();
-        Add(set, "ſAKZ");
-        Add(set, "\\u017Fa\\u212Az");
-
-        // Switching to the index also hashes the eight filler keys, so check the last two calls.
-        CollectionAssert.AreEqual(new[] { Hex("sakz"u8), Hex("sakz"u8) }, seen[^2..]);
     }
 
     [TestMethod]
@@ -333,9 +330,9 @@ public sealed class DuplicateKeySetTests
     }
 
     [TestMethod]
-    public void NullHasher_IsACallerError()
+    public void NullPool_IsACallerError()
     {
         Assert.ThrowsExactly<ArgumentNullException>(() => new DuplicateKeySet(null!));
-        Assert.ThrowsExactly<ArgumentNullException>(() => new DuplicateKeySet(RpcBufferPool.Shared, null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => DuplicateKeySet.CreateWithoutBaseline(null!));
     }
 }

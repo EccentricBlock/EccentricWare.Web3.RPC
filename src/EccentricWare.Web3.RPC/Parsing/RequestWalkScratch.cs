@@ -19,7 +19,7 @@ namespace EccentricWare.Web3.RPC.Parsing;
 /// that is not charged to the budget. Every deeper object shares one set without a baseline, as a stack of frames
 /// (<see cref="DuplicateKeySet.PushFrame"/> at <c>{</c>, <see cref="DuplicateKeySet.PopFrame"/> at <c>}</c>), so all
 /// of its storage is rented from the state's <see cref="RpcBufferPool"/> and a refusal becomes <c>ArenaExhausted</c>.
-/// The unbudgeted key storage a state keeps is therefore at most <see cref="MaxBaselineBytes"/>, however deep the
+/// The unbudgeted key storage a state keeps is therefore at most <see cref="BaselineDepths"/> baselines, however deep the
 /// payload nests. What still grows with the configured <c>MaxDepth</c> is bookkeeping sized once by
 /// <see cref="Prepare"/>: a member counter, an overflow marker and a frame mark per depth (about 21 bytes each), and
 /// the depth stacks (one bit per depth).
@@ -35,12 +35,9 @@ internal sealed class RequestWalkScratch
     /// <summary>
     /// The object depths, from 0, that get their own duplicate set with an unbudgeted baseline. 8 covers the envelope and
     /// the params nesting of ordinary EVM calls, so a typical request rents nothing for its keys, and it bounds the
-    /// unbudgeted storage to <see cref="MaxBaselineBytes"/>.
+    /// unbudgeted storage to that many baselines.
     /// </summary>
     internal const int BaselineDepths = 8;
-
-    /// <summary>The most unbudgeted duplicate-key storage a scratch holds: <see cref="BaselineDepths"/> baselines.</summary>
-    internal const int MaxBaselineBytes = BaselineDepths * DuplicateKeySet.BaselineBytes;
 
     private readonly RpcBufferPool _pool;
     private readonly DuplicateKeySet?[] _sets = new DuplicateKeySet?[BaselineDepths];
@@ -162,7 +159,12 @@ internal sealed class RequestWalkScratch
         if (depth >= BaselineDepths)
         {
             DuplicateKeySet deep = DeepSet;
-            Debug.Assert(deep.FrameDepth == depth - BaselineDepths + 1, "Keys go to the innermost open object, whose frame is on top.");
+            // One frame per open object from BaselineDepths down; arrays push none. This object is open, and each depth
+            // from BaselineDepths to here holds at most one open container, so the count is bounded both ways. The scratch
+            // does not know which depths are arrays, so it cannot catch a frame pushed or popped at the wrong object.
+            Debug.Assert(
+                deep.FrameDepth >= 1 && deep.FrameDepth <= depth - BaselineDepths + 1,
+                "Keys go to the innermost open object, whose frame is on top.");
             return deep;
         }
 
@@ -170,28 +172,7 @@ internal sealed class RequestWalkScratch
         return _sets[depth] ??= new DuplicateKeySet(_pool);
     }
 
-    /// <summary>The unbudgeted baseline bytes of every duplicate set this scratch holds, for the §5.5 bound tests.</summary>
-    internal long BaselineBytes
-    {
-        get
-        {
-            long total = _deepSet?.BaselineLength ?? 0;
-            foreach (DuplicateKeySet? set in _sets)
-            {
-                total += set?.BaselineLength ?? 0;
-            }
-
-            return total;
-        }
-    }
-
-    /// <summary>The number of duplicate sets this scratch holds, for the §5.5 bound tests.</summary>
-    internal int SetCount => _sets.Count(static set => set is not null) + (_deepSet is null ? 0 : 1);
-
     private DuplicateKeySet DeepSet => _deepSet ??= DuplicateKeySet.CreateWithoutBaseline(_pool);
-
-    /// <summary>The id table and hash storage as they stand, for hygiene tests (§5.5).</summary>
-    internal (int[] Table, int[] Hashes) IdStorage => (_idTable, _idHashes);
 
     /// <summary>The batch id hash table (<see cref="BatchIds"/>), cleared. Allocates only when it grows.</summary>
     /// <param name="size">The table size, a power of two.</param>

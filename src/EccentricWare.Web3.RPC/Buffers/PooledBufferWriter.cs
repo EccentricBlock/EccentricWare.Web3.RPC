@@ -86,9 +86,6 @@ public sealed class PooledBufferWriter : IBufferWriter<byte>, IDisposable
         }
     }
 
-    /// <summary>The length of the rented buffer, for tests.</summary>
-    internal int Capacity => _buffer.Length;
-
     /// <summary>Marks <paramref name="count"/> bytes of the last span or memory as written.</summary>
     /// <param name="count">The bytes written. Must not exceed the free space.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is negative or larger than the free space.</exception>

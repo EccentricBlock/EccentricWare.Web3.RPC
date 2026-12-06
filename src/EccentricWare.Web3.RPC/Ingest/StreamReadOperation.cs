@@ -33,10 +33,10 @@ namespace EccentricWare.Web3.RPC.Ingest;
 /// </para>
 /// <para>
 /// <b>Time limits.</b> One timer per operation, created once per <see cref="TimeProvider"/>, fires when the read would breach
-/// a limit if no more bytes arrived: <c>MaxReadDuration</c>, or, after the grace period, the minimum data rate. The rate
-/// is checked two ways. The average since the start must stay at or above the minimum, and so must the rate over a
-/// sliding window of <see cref="RateWindowTicks"/> (2 s), measured in <see cref="RateBucketTicks"/> (250 ms) steps: each
-/// window that closes after the grace period must hold at least <c>minimum × 2 s</c> bytes. The window catches a body
+/// a limit if no more bytes arrived: <c>MaxReadDuration</c>, or, after the grace period, the minimum data rate
+/// (<see cref="ReadTimeLimits"/>). The rate is checked two ways. The average since the start must stay at or above the
+/// minimum, and so must the rate over a sliding 2 s window measured in 250 ms steps: each window that closes after the
+/// grace period must hold at least <c>minimum × 2 s</c> bytes. The window catches a body
 /// that sends a burst and then stalls, which the average alone would let hold its buffer until <c>MaxReadDuration</c>.
 /// The timer's callback re-checks under <see cref="_gate"/>, so a stale firing re-arms instead of cancelling. The read
 /// loop checks the same limits after every read that returns data, which covers streams that never yield.
@@ -70,15 +70,6 @@ namespace EccentricWare.Web3.RPC.Ingest;
 [SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "Pooled with its EnvelopeState for the process lifetime; a dropped operation's timer is idle and its token source has nothing to release.")]
 internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
 {
-    /// <summary>The step of the sliding rate window: 250 ms.</summary>
-    internal const long RateBucketTicks = 250 * TimeSpan.TicksPerMillisecond;
-
-    /// <summary>The steps in the sliding rate window.</summary>
-    internal const int RateBuckets = 8;
-
-    /// <summary>The sliding rate window: 2 s.</summary>
-    internal const long RateWindowTicks = RateBucketTicks * RateBuckets;
-
     private static readonly TimerCallback OnTimerCallback = static state => ((StreamReadOperation)state!).OnTimer();
     private static readonly Action<object?> OnCallerCancelledCallback = static state => ((StreamReadOperation)state!).OnCallerCancelled();
 
@@ -115,16 +106,12 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
     private bool _probing;
     private long _startTimestamp;
     private long _bytesRead;
-    private long _maxReadTicks;
-    private long _graceTicks;
-    private int _minRate;
     private RpcParseStatus _outcome;
     private Exception? _exception;
     private bool _recycleOnResult;
 
-    // Bytes received per 250 ms step, for the sliding rate window; slot (step % RateBuckets). Guarded by _gate.
-    private readonly long[] _rateBuckets = new long[RateBuckets];
-    private long _rateHead;
+    // The limits are set before the read starts; the sliding window is guarded by _gate.
+    private readonly ReadTimeLimits _limits = new();
 
     // Guarded by _gate.
     private bool _active;
@@ -150,9 +137,6 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
         _state = state;
         _onReadCompleted = OnReadCompleted;
     }
-
-    /// <summary>The probe byte, for hygiene tests.</summary>
-    internal ReadOnlySpan<byte> ProbeByte => _probe;
 
     /// <summary>
     /// Reads <paramref name="body"/> into the owning state. The state must be freshly rented, with no payload.
@@ -195,9 +179,7 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
         _exception = null;
         _recycleOnResult = false;
         _releaseOnResult = false;
-        _maxReadTicks = ingest.MaxReadDuration.Ticks;
-        _graceTicks = ingest.DataRateGracePeriod.Ticks;
-        _minRate = ingest.MinDataRateBytesPerSecond;
+        _limits.Configure(ingest);
         Volatile.Write(ref _bytesRead, 0);
         int initial = Math.Min(Math.Min(declaredLength ?? ingest.InitialBufferBytes, ingest.TrustDeclaredLengthUpTo), _limit);
 
@@ -438,7 +420,7 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
             // The data-rate limit no longer applies once the body is complete; MaxReadDuration still does.
             _outcome = _written == 0 ? RpcParseStatus.PayloadEmpty
                 : _hasDeclaredLength && _written < _limit ? RpcParseStatus.PayloadTruncated
-                : DeadlineFired() || _time!.GetElapsedTime(_startTimestamp).Ticks >= _maxReadTicks ? RpcParseStatus.PayloadTimeout
+                : DeadlineFired() || _limits.DurationExceeded(_time!.GetElapsedTime(_startTimestamp).Ticks) ? RpcParseStatus.PayloadTimeout
                 : RpcParseStatus.Success;
             return true;
         }
@@ -463,11 +445,11 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
         lock (_gate)
         {
             // Windows that closed before these bytes arrived are judged without them.
-            breached = _deadlineFired || elapsed >= WindowBreachTicks();
-            RecordRate(elapsed, count);
+            breached = _deadlineFired || elapsed >= _limits.WindowBreachTicks();
+            _limits.RecordRate(elapsed, count);
         }
 
-        if (breached || elapsed >= BreachTicks(total))
+        if (breached || elapsed >= _limits.BreachTicks(total))
         {
             _outcome = RpcParseStatus.PayloadTimeout;
             return true;
@@ -775,8 +757,7 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
             _callerFired = false;
             _readPending = false;
             _quarantined = false;
-            Array.Clear(_rateBuckets);
-            _rateHead = 0;
+            _limits.ResetWindow();
         }
 
         _cts ??= new CancellationTokenSource();
@@ -794,7 +775,7 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
         long firstBreach;
         lock (_gate)
         {
-            firstBreach = Math.Min(BreachTicks(0), WindowBreachTicks());
+            firstBreach = Math.Min(_limits.BreachTicks(0), _limits.WindowBreachTicks());
         }
 
         _timer!.Change(DueTime(firstBreach), Timeout.InfiniteTimeSpan);
@@ -888,7 +869,7 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
             armedRead = _readSequence;
 
             long elapsed = _time!.GetElapsedTime(_startTimestamp).Ticks;
-            long breach = Math.Min(BreachTicks(Volatile.Read(ref _bytesRead)), WindowBreachTicks());
+            long breach = Math.Min(_limits.BreachTicks(Volatile.Read(ref _bytesRead)), _limits.WindowBreachTicks());
             if (elapsed >= breach)
             {
                 _deadlineFired = true;
@@ -964,74 +945,6 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
         {
             return _deadlineFired;
         }
-    }
-
-    /// <summary>
-    /// The elapsed time, in ticks, at which the read breaches a limit if no more bytes arrive: <c>MaxReadDuration</c>,
-    /// or, after the grace period, the moment the average rate <c>bytes / elapsed</c> falls below the minimum.
-    /// </summary>
-    /// <param name="bytes">The bytes read so far.</param>
-    /// <returns>The breach time from the start of the read.</returns>
-    private long BreachTicks(long bytes)
-    {
-        long breach = _maxReadTicks;
-        if (_minRate > 0)
-        {
-            Int128 rateBreach = ((Int128)bytes * TimeSpan.TicksPerSecond / _minRate) + 1;
-            if (rateBreach < breach)
-            {
-                breach = Math.Max(_graceTicks, (long)rateBreach);
-                breach = Math.Min(breach, _maxReadTicks);
-            }
-        }
-
-        return breach;
-    }
-
-    /// <summary>
-    /// Under <see cref="_gate"/>: the elapsed time, in ticks, at which the sliding rate window breaches if no more bytes
-    /// arrive. Window <c>j</c> covers the steps <c>j - 8</c> to <c>j - 1</c> and closes at <c>j × 250 ms</c>; it is
-    /// checked when it closes at or after the grace period (and after the first full window), and breaches when it holds
-    /// fewer than <c>minimum × 2 s</c> bytes. Windows up to the latest step with data were checked as they closed.
-    /// </summary>
-    /// <returns>The breach time from the start of the read, or <see cref="long.MaxValue"/> when the rate is not checked.</returns>
-    private long WindowBreachTicks()
-    {
-        if (_minRate <= 0)
-        {
-            return long.MaxValue;
-        }
-
-        long required = (long)_minRate * RateWindowTicks / TimeSpan.TicksPerSecond;
-        long firstWindow = Math.Max(RateBuckets, (_graceTicks + RateBucketTicks - 1) / RateBucketTicks);
-        for (long window = Math.Max(_rateHead + 1, firstWindow); ; window++)
-        {
-            // Steps after _rateHead hold nothing yet, so the window's bytes are those from its first step to _rateHead.
-            long bytes = 0;
-            for (long step = window - RateBuckets; step <= _rateHead; step++)
-            {
-                bytes += _rateBuckets[step % RateBuckets];
-            }
-
-            if (bytes < required)
-            {
-                return window * RateBucketTicks;
-            }
-        }
-    }
-
-    /// <summary>Under <see cref="_gate"/>: adds <paramref name="count"/> bytes to the step that holds <paramref name="elapsed"/>.</summary>
-    private void RecordRate(long elapsed, int count)
-    {
-        long step = Math.Max(elapsed / RateBucketTicks, _rateHead);
-        long cleared = Math.Min(step - _rateHead, RateBuckets);
-        for (long i = 1; i <= cleared; i++)
-        {
-            _rateBuckets[(_rateHead + i) % RateBuckets] = 0;
-        }
-
-        _rateHead = step;
-        _rateBuckets[step % RateBuckets] += count;
     }
 
     // At least 1 ms, so a timer that fires a little early cannot spin.

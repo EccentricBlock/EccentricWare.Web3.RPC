@@ -4,7 +4,7 @@ namespace EccentricWare.Web3.RPC.Ingest;
 
 /// <summary>
 /// The step that <see cref="RpcPayloadReader.ReadAsync"/> runs once a stream body is in memory: the parser's walk, and
-/// the parser's reaction to an ingest failure. <c>RpcParser</c> implements it (walk-batch-events); tests use a stub.
+/// the parser's reaction to an ingest failure. <c>RpcParser</c> implements it (§6.1); tests use a stub.
 /// </summary>
 /// <remarks>
 /// Both members run on the thread that completed the last read, before the result is published, and must not throw on

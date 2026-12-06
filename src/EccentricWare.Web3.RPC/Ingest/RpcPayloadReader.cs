@@ -1,6 +1,5 @@
 using System.Buffers;
 using EccentricWare.Web3.RPC.Buffers;
-using EccentricWare.Web3.RPC.Parsing;
 
 namespace EccentricWare.Web3.RPC.Ingest;
 
@@ -45,9 +44,9 @@ internal static class RpcPayloadReader
     /// <param name="context">The parse context, recorded on the state.</param>
     /// <param name="state">The state with the payload attached on <see cref="RpcParseStatus.Success"/>; otherwise <see langword="null"/>.</param>
     /// <returns><see cref="RpcParseStatus.Success"/>, or the ingest status.</returns>
-    internal static RpcParseStatus TryRead(ReadOnlySpan<byte> utf8, RpcOptions options, RpcDirection direction, in RpcParseContext context, out EnvelopeState? state)
+    internal static RpcParseStatus Read(ReadOnlySpan<byte> utf8, RpcOptions options, RpcDirection direction, in RpcParseContext context, out EnvelopeState? state)
     {
-        RpcParserLimits limits = SelectLimits(options, direction);
+        (int MaxPayloadBytes, int MaxArenaBytes) limits = SelectLimits(options, direction);
         state = null;
         RpcParseStatus status = CheckLength(utf8.Length, limits.MaxPayloadBytes);
         if (status != RpcParseStatus.Success)
@@ -72,9 +71,9 @@ internal static class RpcPayloadReader
     /// <param name="context">The parse context, recorded on the state.</param>
     /// <param name="state">The state with the payload attached on <see cref="RpcParseStatus.Success"/>; otherwise <see langword="null"/>.</param>
     /// <returns><see cref="RpcParseStatus.Success"/>, or the ingest status.</returns>
-    internal static RpcParseStatus TryRead(in ReadOnlySequence<byte> utf8, RpcOptions options, RpcDirection direction, in RpcParseContext context, out EnvelopeState? state)
+    internal static RpcParseStatus Read(in ReadOnlySequence<byte> utf8, RpcOptions options, RpcDirection direction, in RpcParseContext context, out EnvelopeState? state)
     {
-        RpcParserLimits limits = SelectLimits(options, direction);
+        (int MaxPayloadBytes, int MaxArenaBytes) limits = SelectLimits(options, direction);
         state = null;
         long length = utf8.Length;
         RpcParseStatus status = CheckLength(length, limits.MaxPayloadBytes);
@@ -105,9 +104,9 @@ internal static class RpcPayloadReader
     /// <param name="context">The parse context, recorded on the state.</param>
     /// <param name="state">The state with the payload attached on <see cref="RpcParseStatus.Success"/>; otherwise <see langword="null"/>.</param>
     /// <returns><see cref="RpcParseStatus.Success"/>, or the ingest status.</returns>
-    internal static RpcParseStatus TryReadBorrowed(ReadOnlyMemory<byte> utf8, RpcOptions options, RpcDirection direction, in RpcParseContext context, out EnvelopeState? state)
+    internal static RpcParseStatus ReadBorrowed(ReadOnlyMemory<byte> utf8, RpcOptions options, RpcDirection direction, in RpcParseContext context, out EnvelopeState? state)
     {
-        RpcParserLimits limits = SelectLimits(options, direction);
+        (int MaxPayloadBytes, int MaxArenaBytes) limits = SelectLimits(options, direction);
         state = null;
         RpcParseStatus status = CheckLength(utf8.Length, limits.MaxPayloadBytes);
         if (status != RpcParseStatus.Success)
@@ -155,7 +154,7 @@ internal static class RpcPayloadReader
             throw new ArgumentOutOfRangeException(nameof(declaredLength), declaredLength, "A declared length cannot be negative.");
         }
 
-        RpcParserLimits limits = SelectLimits(options, direction);
+        (int MaxPayloadBytes, int MaxArenaBytes) limits = SelectLimits(options, direction);
         if (cancellationToken.IsCancellationRequested)
         {
             return ValueTask.FromCanceled<RpcParseResult>(cancellationToken);
@@ -183,18 +182,13 @@ internal static class RpcPayloadReader
         : length > maxPayloadBytes ? RpcParseStatus.PayloadTooLarge
         : RpcParseStatus.Success;
 
-    private static RpcParserLimits SelectLimits(RpcOptions options, RpcDirection direction)
+    private static (int MaxPayloadBytes, int MaxArenaBytes) SelectLimits(RpcOptions options, RpcDirection direction)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return direction switch
-        {
-            RpcDirection.ClientToServer => options.Request.Limits,
-            RpcDirection.ServerToClient => options.Response.Limits,
-            _ => throw new ArgumentOutOfRangeException(nameof(direction), direction, "The direction must be ClientToServer or ServerToClient."),
-        };
+        return options.PayloadLimits(direction);
     }
 
-    private static EnvelopeState AttachRented(byte[] array, int length, RpcOptions options, RpcDirection direction, in RpcParseContext context, RpcParserLimits limits)
+    private static EnvelopeState AttachRented(byte[] array, int length, RpcOptions options, RpcDirection direction, in RpcParseContext context, (int MaxPayloadBytes, int MaxArenaBytes) limits)
     {
         EnvelopeState state = EnvelopeState.Rent(options.Pool, direction, context, limits.MaxArenaBytes);
         state.AttachRentedPayload(array, length);

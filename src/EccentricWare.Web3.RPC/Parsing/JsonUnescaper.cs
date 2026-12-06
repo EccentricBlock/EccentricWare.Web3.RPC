@@ -220,22 +220,13 @@ internal static class JsonUnescaper
 
         for (int i = start; i < start + 4; i++)
         {
-            uint b = source[i];
-            uint digit;
-            if (b - '0' <= 9)
-            {
-                digit = b - '0';
-            }
-            else if ((b | 0x20) - 'a' <= 5)
-            {
-                digit = (b | 0x20) - 'a' + 10;
-            }
-            else
+            int digit = JsonGrammar.HexValue(source[i]);
+            if (digit < 0)
             {
                 return false;
             }
 
-            value = (value << 4) | digit;
+            value = (value << 4) | (uint)digit;
         }
 
         return true;

@@ -1,3 +1,4 @@
+using System.Numerics;
 using EccentricWare.Web3.RPC.Buffers;
 using EccentricWare.Web3.RPC.Tests.Buffers;
 using static EccentricWare.Web3.RPC.Tests.Envelope.EnvelopeTestKit;
@@ -13,16 +14,11 @@ public sealed class RpcArenaTests
     [TestMethod]
     public void RegularChunks_StartAt4KiBAndDoubleTo256KiB()
     {
-        RpcArena arena = NewArena(NewPool(), baseOffset: 100, maxArenaBytes: 8 << 20);
         List<int> capacities = [];
+        RpcArena arena = NewArena(ChunkRecordingPool(capacities), baseOffset: 100, maxArenaBytes: 8 << 20);
         for (int i = 0; i < 2000; i++)
         {
-            Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend(new byte[KiB], out _));
-        }
-
-        for (int i = 0; i < arena.ChunkCount; i++)
-        {
-            capacities.Add(arena.GetChunk(i).Capacity);
+            Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[KiB], out _));
         }
 
         int[] expectedPrefix = [4 * KiB, 8 * KiB, 16 * KiB, 32 * KiB, 64 * KiB, 128 * KiB, 256 * KiB, 256 * KiB];
@@ -34,40 +30,40 @@ public sealed class RpcArenaTests
     [TestMethod]
     public void Chunks_TileTheVirtualSpaceFromTheBaseOffset()
     {
-        RpcArena arena = NewArena(NewPool(), baseOffset: 777, maxArenaBytes: 8 << 20);
+        // Each 3,000-byte item that opens a chunk starts at that chunk's first virtual address.
+        List<int> capacities = [];
+        RpcArena arena = NewArena(ChunkRecordingPool(capacities), baseOffset: 777, maxArenaBytes: 8 << 20);
+        int expectedStart = 777;
         for (int i = 0; i < 100; i++)
         {
-            Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend(new byte[3000], out _));
+            int chunks = capacities.Count;
+            Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[3000], out JsonRange range));
+            if (capacities.Count > chunks)
+            {
+                Assert.AreEqual(expectedStart, range.Offset, $"chunk {chunks}");
+                expectedStart += capacities[^1];
+            }
         }
 
-        int expectedStart = 777;
-        for (int i = 0; i < arena.ChunkCount; i++)
-        {
-            RpcArena.Chunk chunk = arena.GetChunk(i);
-            Assert.AreEqual(expectedStart, chunk.VirtualStart, $"chunk {i}");
-            expectedStart += chunk.Capacity;
-        }
-
-        Assert.AreEqual(expectedStart - 777, arena.Reserved);
+        Assert.IsGreaterThan(5, capacities.Count);
         arena.Release();
     }
 
     [TestMethod]
     public void ItemOf64KiB_UsesARegularChunk()
     {
-        RpcArena arena = NewArena(NewPool(), baseOffset: 0, maxArenaBytes: 8 << 20);
+        List<int> capacities = [];
+        RpcArena arena = NewArena(ChunkRecordingPool(capacities), baseOffset: 0, maxArenaBytes: 8 << 20);
 
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend(new byte[RpcArena.DedicatedThreshold], out JsonRange first));
-        Assert.AreEqual(1, arena.ChunkCount);
-        Assert.AreEqual(64 * KiB, arena.GetChunk(0).Capacity, "a first item larger than 4 KiB starts the doubling at its own power of two");
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[RpcArena.DedicatedThreshold], out JsonRange first));
+        CollectionAssert.AreEqual(new[] { 64 * KiB }, capacities, "a first item larger than 4 KiB starts the doubling at its own power of two");
         Assert.AreEqual(new JsonRange(0, 64 * KiB), first);
 
         // Exactly 64 KiB is not "over 64 KiB", so the second one also lands in a regular chunk, which then keeps filling.
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend(new byte[RpcArena.DedicatedThreshold], out JsonRange second));
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend("x"u8, out JsonRange third));
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[RpcArena.DedicatedThreshold], out JsonRange second));
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append("x"u8, out JsonRange third));
 
-        Assert.AreEqual(2, arena.ChunkCount);
-        Assert.AreEqual(128 * KiB, arena.GetChunk(1).Capacity);
+        CollectionAssert.AreEqual(new[] { 64 * KiB, 128 * KiB }, capacities);
         Assert.AreEqual(64 * KiB, second.Offset);
         Assert.AreEqual(128 * KiB, third.Offset);
         arena.Release();
@@ -76,18 +72,16 @@ public sealed class RpcArenaTests
     [TestMethod]
     public void ItemOver64KiB_GetsADedicatedChunkOfExactlyItsLength_AndSmallItemsContinueTheRegularChunk()
     {
-        RpcArena arena = NewArena(NewPool(), baseOffset: 10, maxArenaBytes: 8 << 20);
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend("first"u8, out JsonRange first));
+        List<int> capacities = [];
+        RpcArena arena = NewArena(ChunkRecordingPool(capacities), baseOffset: 10, maxArenaBytes: 8 << 20);
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append("first"u8, out JsonRange first));
         byte[] large = new byte[RpcArena.DedicatedThreshold + 1];
         large.AsSpan().Fill(0x42);
 
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend(large, out JsonRange dedicated));
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend("second"u8, out JsonRange second));
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append(large, out JsonRange dedicated));
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append("second"u8, out JsonRange second));
 
-        Assert.AreEqual(2, arena.ChunkCount);
-        RpcArena.Chunk dedicatedChunk = arena.GetChunk(1);
-        Assert.AreEqual(large.Length, dedicatedChunk.Capacity);
-        Assert.AreEqual(large.Length, dedicatedChunk.Used);
+        CollectionAssert.AreEqual(new[] { RpcArena.FirstChunkBytes, large.Length }, capacities);
         Assert.AreEqual(10 + RpcArena.FirstChunkBytes, dedicated.Offset, "the dedicated chunk follows the regular chunk's reserved space");
         Assert.AreEqual(first.End, second.Offset, "the regular chunk keeps filling after the dedicated one");
         Assert.IsTrue(Resolve(arena, dedicated).SequenceEqual(large));
@@ -98,7 +92,8 @@ public sealed class RpcArenaTests
     [TestMethod]
     public void BinarySearch_ResolvesEveryItemAcrossManyChunks()
     {
-        RpcArena arena = NewArena(NewPool(), baseOffset: 5, maxArenaBytes: 64 << 20);
+        List<int> capacities = [];
+        RpcArena arena = NewArena(ChunkRecordingPool(capacities), baseOffset: 5, maxArenaBytes: 64 << 20);
         Random random = new(1234);
         List<(JsonRange Range, byte Mark, int Length)> items = [];
         for (int i = 0; i < 400; i++)
@@ -107,11 +102,11 @@ public sealed class RpcArenaTests
             byte mark = (byte)(i % 250 + 1);
             byte[] bytes = new byte[length];
             bytes.AsSpan().Fill(mark);
-            Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend(bytes, out JsonRange range));
+            Assert.AreEqual(RpcMessageStatus.Success, arena.Append(bytes, out JsonRange range));
             items.Add((range, mark, length));
         }
 
-        Assert.IsGreaterThan(20, arena.ChunkCount);
+        Assert.IsGreaterThan(20, capacities.Count);
         foreach ((JsonRange range, byte mark, int length) in items)
         {
             ReadOnlySpan<byte> bytes = Resolve(arena, range);
@@ -125,10 +120,11 @@ public sealed class RpcArenaTests
     [TestMethod]
     public void TryResolve_RejectsRangesOutsideOneChunksCommittedBytes()
     {
-        RpcArena arena = NewArena(NewPool(), baseOffset: 50, maxArenaBytes: 8 << 20);
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend(new byte[RpcArena.FirstChunkBytes], out JsonRange fill));
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend("next"u8, out JsonRange next));
-        Assert.AreEqual(2, arena.ChunkCount);
+        List<int> capacities = [];
+        RpcArena arena = NewArena(ChunkRecordingPool(capacities), baseOffset: 50, maxArenaBytes: 8 << 20);
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[RpcArena.FirstChunkBytes], out JsonRange fill));
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append("next"u8, out JsonRange next));
+        Assert.HasCount(2, capacities);
 
         Assert.IsFalse(arena.TryResolve(fill.End - 2, 4, out _), "crosses from chunk 0 into chunk 1");
         Assert.IsFalse(arena.TryResolve(next.Offset, 5, out _), "past chunk 1's committed bytes");
@@ -156,18 +152,19 @@ public sealed class RpcArenaTests
     public void ExceedingMaxArenaBytes_GivesArenaExhausted_AtTheExactBoundary()
     {
         // 16 KiB: chunks of 4 and 8 KiB, then the next chunk is clamped from 16 KiB to the 4 KiB left.
-        RpcBufferPool pool = NewPool();
+        List<int> capacities = [];
+        RpcBufferPool pool = ChunkRecordingPool(capacities);
         RpcArena arena = NewArena(pool, baseOffset: 0, maxArenaBytes: 16 * KiB);
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend(new byte[4 * KiB], out _));
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend(new byte[8 * KiB], out _));
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[4 * KiB], out _));
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[8 * KiB], out _));
         long outstanding = pool.OutstandingBytes;
 
-        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.TryAppend(new byte[4 * KiB + 1], out JsonRange refused));
+        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.Append(new byte[4 * KiB + 1], out JsonRange refused));
         Assert.AreEqual(default, refused);
         Assert.AreEqual(outstanding, pool.OutstandingBytes, "a refusal rents nothing");
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend(new byte[4 * KiB], out _));
-        Assert.AreEqual(16 * KiB, arena.Reserved);
-        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.TryAppend("x"u8, out _));
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[4 * KiB], out _));
+        CollectionAssert.AreEqual(new[] { 4 * KiB, 8 * KiB, 4 * KiB }, capacities, "the third chunk is clamped to the 4 KiB left");
+        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.Append("x"u8, out _));
         arena.Release();
         Assert.AreEqual(0, pool.OutstandingBytes);
     }
@@ -177,14 +174,15 @@ public sealed class RpcArenaTests
     {
         // Pinned decision: MaxArenaBytes bounds reserved chunk capacity. The first 40 KiB item reserves a 64 KiB chunk;
         // the second needs a new chunk, and only 36 KiB of the 100 KiB limit is left, so 80 KiB of data is refused.
-        RpcArena arena = NewArena(NewPool(), baseOffset: 0, maxArenaBytes: 100 * KiB);
+        List<int> capacities = [];
+        RpcArena arena = NewArena(ChunkRecordingPool(capacities), baseOffset: 0, maxArenaBytes: 100 * KiB);
 
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend(new byte[40 * KiB], out _));
-        Assert.AreEqual(64 * KiB, arena.Reserved);
-        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.TryAppend(new byte[40 * KiB], out _));
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend(new byte[24 * KiB], out _), "the first chunk's tail still fills");
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend(new byte[36 * KiB], out _), "a chunk clamped to the room left");
-        Assert.AreEqual(100 * KiB, arena.Reserved);
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[40 * KiB], out _));
+        CollectionAssert.AreEqual(new[] { 64 * KiB }, capacities);
+        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.Append(new byte[40 * KiB], out _));
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[24 * KiB], out _), "the first chunk's tail still fills");
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[36 * KiB], out _), "a chunk clamped to the room left");
+        CollectionAssert.AreEqual(new[] { 64 * KiB, 36 * KiB }, capacities);
         arena.Release();
     }
 
@@ -193,11 +191,12 @@ public sealed class RpcArenaTests
     {
         int limit = RpcArena.DedicatedThreshold + 100;
         RpcArena atLimit = NewArena(NewPool(), baseOffset: 0, maxArenaBytes: limit);
-        RpcArena overLimit = NewArena(NewPool(), baseOffset: 0, maxArenaBytes: limit);
+        RpcBufferPool overPool = NewPool();
+        RpcArena overLimit = NewArena(overPool, baseOffset: 0, maxArenaBytes: limit);
 
-        Assert.AreEqual(RpcMessageStatus.Success, atLimit.TryAppend(new byte[limit], out _));
-        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, overLimit.TryAppend(new byte[limit + 1], out _));
-        Assert.AreEqual(0, overLimit.ChunkCount);
+        Assert.AreEqual(RpcMessageStatus.Success, atLimit.Append(new byte[limit], out _));
+        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, overLimit.Append(new byte[limit + 1], out _));
+        Assert.AreEqual(0, overPool.OutstandingBytes, "no chunk was rented");
         atLimit.Release();
     }
 
@@ -206,8 +205,8 @@ public sealed class RpcArenaTests
     {
         RpcArena arena = NewArena(NewPool(), baseOffset: 0, maxArenaBytes: 0);
 
-        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.TryAppend("x"u8, out _));
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend([], out JsonRange empty));
+        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.Append("x"u8, out _));
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append([], out JsonRange empty));
         Assert.IsTrue(empty.IsEmpty);
     }
 
@@ -216,11 +215,10 @@ public sealed class RpcArenaTests
     {
         RpcBufferPool pool = NewPool(budget: 6 * KiB);
         RpcArena arena = NewArena(pool, baseOffset: 0, maxArenaBytes: 8 << 20);
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend(new byte[4 * KiB], out _));
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[4 * KiB], out _));
 
-        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.TryAppend("x"u8, out _), "the 8 KiB chunk exceeds the budget");
-        Assert.AreEqual(4 * KiB, pool.OutstandingBytes);
-        Assert.AreEqual(1, arena.ChunkCount);
+        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.Append("x"u8, out _), "the 8 KiB chunk exceeds the budget");
+        Assert.AreEqual(4 * KiB, pool.OutstandingBytes, "only the first chunk");
         arena.Release();
         Assert.AreEqual(0, pool.OutstandingBytes);
     }
@@ -232,14 +230,14 @@ public sealed class RpcArenaTests
         int baseOffset = RpcArena.AddressSpaceEnd - 100;
         RpcArena arena = NewArena(NewPool(), baseOffset, maxArenaBytes: 8 << 20);
 
-        Assert.AreEqual(100, arena.Limit);
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend(new byte[100], out JsonRange range));
+        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.Append(new byte[101], out _), "the limit is the 100 bytes left");
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[100], out JsonRange range));
         Assert.AreEqual(RpcArena.AddressSpaceEnd, range.End);
-        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.TryAppend("x"u8, out _));
+        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.Append("x"u8, out _));
         arena.Release();
 
         RpcArena beyond = NewArena(NewPool(), RpcArena.AddressSpaceEnd + 5, maxArenaBytes: 8 << 20);
-        Assert.AreEqual(0, beyond.Limit);
+        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, beyond.Append("x"u8, out _), "no space is left");
     }
 
     [TestMethod]
@@ -247,11 +245,11 @@ public sealed class RpcArenaTests
     {
         RpcArena arena = NewArena(NewPool(), baseOffset: 0, maxArenaBytes: 8 << 20);
 
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryReserve(10, out Span<byte> destination));
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Reserve(10, out Span<byte> destination));
         Assert.AreEqual(10, destination.Length);
         "abc"u8.CopyTo(destination);
         JsonRange first = arena.Commit(3);
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend("def"u8, out JsonRange second));
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append("def"u8, out JsonRange second));
 
         Assert.AreEqual(new JsonRange(0, 3), first);
         Assert.AreEqual(new JsonRange(3, 3), second, "the next item starts at the committed end");
@@ -263,7 +261,7 @@ public sealed class RpcArenaTests
     public void Commit_BeyondTheReservation_Throws()
     {
         RpcArena arena = NewArena(NewPool(), baseOffset: 0, maxArenaBytes: 8 << 20);
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryReserve(4, out _));
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Reserve(4, out _));
 
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => arena.Commit(5));
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => arena.Commit(-1));
@@ -278,40 +276,40 @@ public sealed class RpcArenaTests
     {
         RpcArena arena = NewArena(NewPool(), baseOffset: 0, maxArenaBytes: 8 << 20);
 
-        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.TryReserve(-1, out Span<byte> destination));
+        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.Reserve(-1, out Span<byte> destination));
         Assert.IsTrue(destination.IsEmpty);
-        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.TryReserve(int.MinValue, out _));
+        Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.Reserve(int.MinValue, out _));
     }
 
     [TestMethod]
     public void Release_ReturnsEveryChunkAndTheArenaIsReusable()
     {
-        RecordingArrayPool<byte> recording = new();
+        List<int> capacities = [];
+        RecordingArrayPool<byte> recording = new(RecordLength(capacities));
         RpcBufferPool pool = NewPool(smallPool: recording, poison: true);
         RpcArena arena = NewArena(pool, baseOffset: 0, maxArenaBytes: 8 << 20);
         for (int i = 0; i < 20; i++)
         {
-            Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend(new byte[5000], out _));
+            Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[5000], out _));
         }
 
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend(new byte[RpcArena.DedicatedThreshold + 1], out _));
-        int chunks = arena.ChunkCount;
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[RpcArena.DedicatedThreshold + 1], out _));
+        int chunks = capacities.Count;
 
         arena.Release();
 
         Assert.AreEqual(0, pool.OutstandingBytes);
-        Assert.AreEqual(0, arena.ChunkCount);
-        Assert.AreEqual(0, arena.Reserved);
         Assert.HasCount(chunks, recording.Returns);
         foreach ((byte[] _, byte[] snapshot) in recording.Returns)
         {
             BufferAssert.All(snapshot, RpcBufferPool.PoisonByte);
         }
 
+        // Configure throws while chunks remain, so the table is empty.
         arena.Configure(0, 8 << 20);
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend("again"u8, out JsonRange again));
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append("again"u8, out JsonRange again));
         Assert.AreEqual(new JsonRange(0, 5), again);
-        Assert.AreEqual(RpcArena.FirstChunkBytes, arena.GetChunk(0).Capacity, "growth restarts at 4 KiB");
+        Assert.AreEqual(RpcArena.FirstChunkBytes, capacities[^1], "growth restarts at 4 KiB");
         arena.Release();
     }
 
@@ -319,7 +317,7 @@ public sealed class RpcArenaTests
     public void Configure_WithChunks_Throws()
     {
         RpcArena arena = NewArena(NewPool(), baseOffset: 0, maxArenaBytes: 8 << 20);
-        Assert.AreEqual(RpcMessageStatus.Success, arena.TryAppend("x"u8, out _));
+        Assert.AreEqual(RpcMessageStatus.Success, arena.Append("x"u8, out _));
 
         Assert.ThrowsExactly<InvalidOperationException>(() => arena.Configure(10, 8 << 20));
         arena.Release();
@@ -330,7 +328,7 @@ public sealed class RpcArenaTests
     {
         RpcBufferPool pool = NewPool();
         EnvelopeState state = EnvelopeState.Rent(pool, RpcDirection.ClientToServer, Context, DefaultMaxArenaBytes);
-        Assert.AreEqual(RpcMessageStatus.Success, state.Arena.TryAppend("x"u8, out _));
+        Assert.AreEqual(RpcMessageStatus.Success, state.Arena.Append("x"u8, out _));
 
         Assert.ThrowsExactly<InvalidOperationException>(() => state.AttachBorrowedPayload(new byte[4], 0, 4));
         state.CreateEnvelope().Dispose();
@@ -352,6 +350,16 @@ public sealed class RpcArenaTests
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => EnvelopeState.Rent(pool, RpcDirection.ClientToServer, Context, -1));
         state.CreateEnvelope().Dispose();
     }
+
+    // A pool whose small pool records each requested length: the arena requests exactly each chunk's capacity.
+    private static RpcBufferPool ChunkRecordingPool(List<int> capacities) =>
+        NewPool(smallPool: new RecordingArrayPool<byte>(RecordLength(capacities)));
+
+    private static Func<int, int> RecordLength(List<int> capacities) => length =>
+    {
+        capacities.Add(length);
+        return (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(length, 16));
+    };
 
     private static RpcArena NewArena(RpcBufferPool pool, int baseOffset, int maxArenaBytes)
     {

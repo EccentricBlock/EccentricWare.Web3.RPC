@@ -20,7 +20,7 @@ public sealed class PayloadReaderMemoryTests
         RpcBufferPool pool = NewPool(small);
         byte[] body = Body(300);
 
-        RpcParseStatus status = RpcPayloadReader.TryRead(body, NewOptions(pool), RpcDirection.ClientToServer, Context, out EnvelopeState? state);
+        RpcParseStatus status = RpcPayloadReader.Read(body, NewOptions(pool), RpcDirection.ClientToServer, Context, out EnvelopeState? state);
 
         Assert.AreEqual(RpcParseStatus.Success, status);
         RpcEnvelope envelope = state!.CreateEnvelope();
@@ -47,7 +47,7 @@ public sealed class PayloadReaderMemoryTests
         IngestRecordingPool small = new();
         RpcBufferPool pool = NewPool(small);
 
-        RpcParseStatus status = RpcPayloadReader.TryRead(Body(length), NewOptions(pool, Limit), RpcDirection.ClientToServer, Context, out EnvelopeState? state);
+        RpcParseStatus status = RpcPayloadReader.Read(Body(length), NewOptions(pool, Limit), RpcDirection.ClientToServer, Context, out EnvelopeState? state);
 
         Assert.AreEqual(expected, status);
         if (expected == RpcParseStatus.Success)
@@ -71,7 +71,7 @@ public sealed class PayloadReaderMemoryTests
     {
         RpcBufferPool pool = NewPool(budget: 256);
 
-        RpcParseStatus status = RpcPayloadReader.TryRead(Body(300), NewOptions(pool), RpcDirection.ClientToServer, Context, out EnvelopeState? state);
+        RpcParseStatus status = RpcPayloadReader.Read(Body(300), NewOptions(pool), RpcDirection.ClientToServer, Context, out EnvelopeState? state);
 
         Assert.AreEqual(RpcParseStatus.ResourceExhausted, status);
         Assert.IsNull(state);
@@ -85,14 +85,14 @@ public sealed class PayloadReaderMemoryTests
         RpcOptions options = NewOptions(NewPool(), maxPayloadBytes: 100, responseMaxPayloadBytes: 200);
         byte[] body = Body(150);
 
-        Assert.AreEqual(RpcParseStatus.PayloadTooLarge, RpcPayloadReader.TryRead(body, options, RpcDirection.ClientToServer, Context, out _));
-        Assert.AreEqual(RpcParseStatus.Success, RpcPayloadReader.TryRead(body, options, RpcDirection.ServerToClient, Context, out EnvelopeState? state));
+        Assert.AreEqual(RpcParseStatus.PayloadTooLarge, RpcPayloadReader.Read(body, options, RpcDirection.ClientToServer, Context, out _));
+        Assert.AreEqual(RpcParseStatus.Success, RpcPayloadReader.Read(body, options, RpcDirection.ServerToClient, Context, out EnvelopeState? state));
         RpcEnvelope envelope = state!.CreateEnvelope();
         Assert.AreEqual(RpcDirection.ServerToClient, envelope.Direction);
         envelope.Dispose();
 
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => RpcPayloadReader.TryRead(body, options, default, Context, out _));
-        Assert.ThrowsExactly<ArgumentNullException>(() => RpcPayloadReader.TryRead(body, null!, RpcDirection.ClientToServer, Context, out _));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => RpcPayloadReader.Read(body, options, default, Context, out _));
+        Assert.ThrowsExactly<ArgumentNullException>(() => RpcPayloadReader.Read(body, null!, RpcDirection.ClientToServer, Context, out _));
     }
 
     [TestMethod]
@@ -103,7 +103,7 @@ public sealed class PayloadReaderMemoryTests
         byte[] backing = Body(400);
         ReadOnlyMemory<byte> memory = backing.AsMemory(7, 300);
 
-        RpcParseStatus status = RpcPayloadReader.TryReadBorrowed(memory, NewOptions(pool), RpcDirection.ClientToServer, Context, out EnvelopeState? state);
+        RpcParseStatus status = RpcPayloadReader.ReadBorrowed(memory, NewOptions(pool), RpcDirection.ClientToServer, Context, out EnvelopeState? state);
 
         Assert.AreEqual(RpcParseStatus.Success, status);
         RpcEnvelope envelope = state!.CreateEnvelope();
@@ -123,7 +123,7 @@ public sealed class PayloadReaderMemoryTests
         using NativeMemoryManager manager = new(Body(300));
         RpcBufferPool pool = NewPool(budget: 1);
 
-        RpcParseStatus status = RpcPayloadReader.TryReadBorrowed(manager.Memory, NewOptions(pool), RpcDirection.ClientToServer, Context, out EnvelopeState? state);
+        RpcParseStatus status = RpcPayloadReader.ReadBorrowed(manager.Memory, NewOptions(pool), RpcDirection.ClientToServer, Context, out EnvelopeState? state);
 
         Assert.AreEqual(RpcParseStatus.Success, status);
         Assert.IsFalse(MemoryMarshal.TryGetArray<byte>(manager.Memory, out _), "the test source has no array");
@@ -141,7 +141,7 @@ public sealed class PayloadReaderMemoryTests
     public void Borrowed_MemoryWithNoArray_UnreadableAfterItsOwnerDisposesIt_FailsClosedWithoutThrowing()
     {
         NativeMemoryManager manager = new(Body(64));
-        Assert.AreEqual(RpcParseStatus.Success, RpcPayloadReader.TryReadBorrowed(manager.Memory, NewOptions(NewPool()), RpcDirection.ClientToServer, Context, out EnvelopeState? state));
+        Assert.AreEqual(RpcParseStatus.Success, RpcPayloadReader.ReadBorrowed(manager.Memory, NewOptions(NewPool()), RpcDirection.ClientToServer, Context, out EnvelopeState? state));
 
         // A contract breach by the owner; TryResolve must still never throw (seqlock readers rely on it).
         ((IDisposable)manager).Dispose();
@@ -159,7 +159,7 @@ public sealed class PayloadReaderMemoryTests
     [DataRow(0, RpcParseStatus.PayloadEmpty)]
     public void Borrowed_Boundaries(int length, RpcParseStatus expected)
     {
-        RpcParseStatus status = RpcPayloadReader.TryReadBorrowed(Body(length), NewOptions(NewPool(), Limit), RpcDirection.ClientToServer, Context, out EnvelopeState? state);
+        RpcParseStatus status = RpcPayloadReader.ReadBorrowed(Body(length), NewOptions(NewPool(), Limit), RpcDirection.ClientToServer, Context, out EnvelopeState? state);
 
         Assert.AreEqual(expected, status);
         Assert.AreEqual(expected == RpcParseStatus.Success, state is not null);
@@ -178,7 +178,7 @@ public sealed class PayloadReaderMemoryTests
         RpcBufferPool pool = NewPool(small);
         byte[] body = Body(500);
 
-        RpcParseStatus status = RpcPayloadReader.TryRead(new ReadOnlySequence<byte>(body), NewOptions(pool), RpcDirection.ClientToServer, Context, out EnvelopeState? state);
+        RpcParseStatus status = RpcPayloadReader.Read(new ReadOnlySequence<byte>(body), NewOptions(pool), RpcDirection.ClientToServer, Context, out EnvelopeState? state);
 
         Assert.AreEqual(RpcParseStatus.Success, status);
         RpcEnvelope envelope = state!.CreateEnvelope();
@@ -197,7 +197,7 @@ public sealed class PayloadReaderMemoryTests
         ReadOnlySequence<byte> sequence = Segments(body, 1, 999, 0, 2000, Limit - 3000);
         Assert.IsFalse(sequence.IsSingleSegment);
 
-        RpcParseStatus status = RpcPayloadReader.TryRead(sequence, NewOptions(pool, Limit), RpcDirection.ClientToServer, Context, out EnvelopeState? state);
+        RpcParseStatus status = RpcPayloadReader.Read(sequence, NewOptions(pool, Limit), RpcDirection.ClientToServer, Context, out EnvelopeState? state);
 
         Assert.AreEqual(RpcParseStatus.Success, status, "exactly the limit is accepted");
         RpcEnvelope envelope = state!.CreateEnvelope();
@@ -215,15 +215,15 @@ public sealed class PayloadReaderMemoryTests
         RpcOptions options = NewOptions(NewPool(small), Limit);
         byte[] body = Body(Limit + 1);
 
-        Assert.AreEqual(RpcParseStatus.PayloadTooLarge, RpcPayloadReader.TryRead(Segments(body, 10, Limit - 9), options, RpcDirection.ClientToServer, Context, out EnvelopeState? tooLarge));
-        Assert.AreEqual(RpcParseStatus.PayloadEmpty, RpcPayloadReader.TryRead(ReadOnlySequence<byte>.Empty, options, RpcDirection.ClientToServer, Context, out EnvelopeState? empty));
-        Assert.AreEqual(RpcParseStatus.PayloadEmpty, RpcPayloadReader.TryRead(Segments([], 0, 0), options, RpcDirection.ClientToServer, Context, out _));
+        Assert.AreEqual(RpcParseStatus.PayloadTooLarge, RpcPayloadReader.Read(Segments(body, 10, Limit - 9), options, RpcDirection.ClientToServer, Context, out EnvelopeState? tooLarge));
+        Assert.AreEqual(RpcParseStatus.PayloadEmpty, RpcPayloadReader.Read(ReadOnlySequence<byte>.Empty, options, RpcDirection.ClientToServer, Context, out EnvelopeState? empty));
+        Assert.AreEqual(RpcParseStatus.PayloadEmpty, RpcPayloadReader.Read(Segments([], 0, 0), options, RpcDirection.ClientToServer, Context, out _));
         Assert.IsNull(tooLarge);
         Assert.IsNull(empty);
         Assert.IsEmpty(small.Requested);
 
         RpcBufferPool tight = NewPool(budget: 100);
-        Assert.AreEqual(RpcParseStatus.ResourceExhausted, RpcPayloadReader.TryRead(Segments(Body(300), 100, 200), NewOptions(tight), RpcDirection.ClientToServer, Context, out EnvelopeState? refused));
+        Assert.AreEqual(RpcParseStatus.ResourceExhausted, RpcPayloadReader.Read(Segments(Body(300), 100, 200), NewOptions(tight), RpcDirection.ClientToServer, Context, out EnvelopeState? refused));
         Assert.IsNull(refused);
         Assert.AreEqual(0, tight.OutstandingBytes);
     }
@@ -249,9 +249,9 @@ public sealed class PayloadReaderMemoryTests
     {
         for (int i = 0; i < iterations; i++)
         {
-            if (RpcPayloadReader.TryRead(body, options, RpcDirection.ClientToServer, Context, out EnvelopeState? a) != RpcParseStatus.Success
-                || RpcPayloadReader.TryReadBorrowed(body, options, RpcDirection.ClientToServer, Context, out EnvelopeState? b) != RpcParseStatus.Success
-                || RpcPayloadReader.TryRead(sequence, options, RpcDirection.ClientToServer, Context, out EnvelopeState? c) != RpcParseStatus.Success)
+            if (RpcPayloadReader.Read(body, options, RpcDirection.ClientToServer, Context, out EnvelopeState? a) != RpcParseStatus.Success
+                || RpcPayloadReader.ReadBorrowed(body, options, RpcDirection.ClientToServer, Context, out EnvelopeState? b) != RpcParseStatus.Success
+                || RpcPayloadReader.Read(sequence, options, RpcDirection.ClientToServer, Context, out EnvelopeState? c) != RpcParseStatus.Success)
             {
                 throw new InvalidOperationException("Unexpected status.");
             }

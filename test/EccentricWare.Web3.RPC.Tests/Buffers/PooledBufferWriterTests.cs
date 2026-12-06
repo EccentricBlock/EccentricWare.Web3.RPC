@@ -23,7 +23,6 @@ public sealed class PooledBufferWriterTests
 
         Assert.AreEqual(0, writer.WrittenCount);
         Assert.IsTrue(writer.WrittenSpan.IsEmpty);
-        Assert.AreEqual(0, writer.Capacity);
         Assert.AreEqual(0, pool.OutstandingBytes);
     }
 
@@ -33,14 +32,21 @@ public sealed class PooledBufferWriterTests
     [DataRow(300, 300)]
     public void GetSpan_ReturnsAtLeastHint(int sizeHint, int minimum)
     {
-        RpcBufferPool pool = new(poisonReturnedBuffers: false);
+        List<int> rented = [];
+        RecordingArrayPool<byte> small = new(length =>
+        {
+            rented.Add((int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(length, 16)));
+            return rented[^1];
+        });
+        RpcBufferPool pool = new(poisonReturnedBuffers: false, smallPool: small);
         using PooledBufferWriter writer = new(pool);
 
         Span<byte> span = writer.GetSpan(sizeHint);
 
         Assert.IsGreaterThanOrEqualTo(minimum, span.Length);
-        Assert.IsGreaterThanOrEqualTo(256, writer.Capacity);
-        Assert.AreEqual(writer.Capacity, pool.OutstandingBytes);
+        Assert.HasCount(1, rented, "exactly one buffer");
+        Assert.IsGreaterThanOrEqualTo(256, rented[0], "the first buffer is at least 256 bytes");
+        Assert.AreEqual(rented[0], pool.OutstandingBytes, "the budget charges that buffer alone");
     }
 
     [TestMethod]
@@ -60,7 +66,13 @@ public sealed class PooledBufferWriterTests
     [TestMethod]
     public void Growth_PreservesEveryByte()
     {
-        RpcBufferPool pool = new(poisonReturnedBuffers: true);
+        List<int> rented = [];
+        RecordingArrayPool<byte> small = new(length =>
+        {
+            rented.Add((int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(length, 16)));
+            return rented[^1];
+        });
+        RpcBufferPool pool = new(poisonReturnedBuffers: true, smallPool: small);
         using PooledBufferWriter writer = new(pool);
         Random random = new(1234);
         byte[] expected = new byte[300_000];
@@ -76,7 +88,8 @@ public sealed class PooledBufferWriterTests
         }
 
         Assert.IsTrue(writer.WrittenSpan.SequenceEqual(expected));
-        Assert.AreEqual(writer.Capacity, pool.OutstandingBytes, "Outgrown buffers are returned.");
+        Assert.AreEqual(rented[^1], pool.OutstandingBytes, "Outgrown buffers are returned.");
+        Assert.HasCount(rented.Count - 1, small.Returns);
     }
 
     [TestMethod]
@@ -93,8 +106,7 @@ public sealed class PooledBufferWriterTests
         }
 
         Assert.AreEqual(3 * MiB, writer.WrittenCount);
-        Assert.AreEqual(4 * MiB, writer.Capacity);
-        Assert.AreEqual(4 * MiB, pool.OutstandingBytes);
+        Assert.AreEqual(4 * MiB, pool.OutstandingBytes, "one 4 MiB buffer; outgrown buffers are returned");
         for (int i = 0; i < 48; i++)
         {
             BufferAssert.All(writer.WrittenSpan.Slice(i * block.Length, block.Length), (byte)i);

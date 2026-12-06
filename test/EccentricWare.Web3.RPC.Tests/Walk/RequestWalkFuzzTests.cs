@@ -145,7 +145,7 @@ public sealed class RequestWalkFuzzTests
                 AssertInPayload(m.IdRange, payload.Length);
                 ReadOnlySpan<byte> method = envelope.Slice(m.MethodRange);
                 ReadOnlySpan<byte> id = envelope.GetIdToken(i);
-                Assert.IsTrue(RpcJsonOutput.IsValidIdToken(id), "exposed id is valid for the writers");
+                Assert.IsTrue(JsonGrammar.IsValidIdToken(id), "exposed id is valid for the writers");
                 (RpcMessageStatus status, int offset) = envelope.GetMessageError(i);
                 Assert.AreEqual(status == RpcMessageStatus.Success, offset == -1);
                 Assert.IsTrue(offset >= -1 && offset < payload.Length, "message error offset in range");

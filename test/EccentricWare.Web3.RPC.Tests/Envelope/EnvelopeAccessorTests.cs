@@ -122,7 +122,7 @@ public sealed class EnvelopeAccessorTests
     {
         RpcBufferPool pool = NewPool();
         EnvelopeState state = PopulateSingle(pool);
-        Assert.AreEqual(RpcMessageStatus.Success, state.Arena.TryAppend("unescaped"u8, out JsonRange arenaRange));
+        Assert.AreEqual(RpcMessageStatus.Success, state.Arena.Append("unescaped"u8, out JsonRange arenaRange));
         using RpcEnvelope envelope = state.CreateEnvelope();
 
         Assert.AreEqual(SinglePayload.Length, arenaRange.Offset, "the arena starts right after the payload (§5.2)");
@@ -139,7 +139,7 @@ public sealed class EnvelopeAccessorTests
     {
         RpcBufferPool pool = NewPool();
         EnvelopeState state = PopulateSingle(pool);
-        Assert.AreEqual(RpcMessageStatus.Success, state.Arena.TryAppend("abc"u8, out JsonRange arenaRange));
+        Assert.AreEqual(RpcMessageStatus.Success, state.Arena.Append("abc"u8, out JsonRange arenaRange));
         using RpcEnvelope envelope = state.CreateEnvelope();
         int payloadLength = SinglePayload.Length;
 
@@ -385,7 +385,7 @@ public sealed class EnvelopeAccessorTests
     {
         RpcBufferPool pool = NewPool();
         EnvelopeState state = Rent(pool, SinglePayload);
-        Assert.AreEqual(RpcMessageStatus.Success, state.Arena.TryAppend("eth_call"u8, out JsonRange unescaped));
+        Assert.AreEqual(RpcMessageStatus.Success, state.Arena.Append("eth_call"u8, out JsonRange unescaped));
         state.AddMessage(Message(method: unescaped, id: RangeOf(SinglePayload, "42"), idKind: RpcIdKind.Integer));
         state.AddMessage(Message(kind: RpcMessageKind.Notification));
         using RpcEnvelope envelope = state.CreateEnvelope();
@@ -454,7 +454,8 @@ public sealed class EnvelopeAccessorTests
             state.SetMessageErrorOffset(m, 100 + m);
         }
 
-        Assert.IsTrue(state.AnyTableSpilled);
+        Assert.IsGreaterThan(1, state.MessageCount, "the message table spilled");
+        Assert.IsGreaterThan(EnvelopeState.InlineFieldCount, state.FieldCount, "the field table spilled");
         using RpcEnvelope envelope = state.CreateEnvelope();
 
         Assert.AreEqual(Messages, envelope.Count);

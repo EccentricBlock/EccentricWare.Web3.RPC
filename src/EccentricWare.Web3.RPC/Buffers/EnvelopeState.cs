@@ -32,6 +32,12 @@ namespace EccentricWare.Web3.RPC.Buffers;
 /// members never throw under a concurrent recycle, so the handle's seqlock can call them before its second generation
 /// check.
 /// </para>
+/// <para>
+/// <b>Dependencies.</b> The state holds the request walk's scratch (<see cref="Parsing.RequestWalkScratch"/>) and the
+/// stream-read operation (<see cref="StreamReadOperation"/>), so a warm state parses and reads a stream without
+/// allocating (§5.7). These two references are a deliberate exception to Buffers depending on no higher layer: typing
+/// them as an interface or <see cref="object"/> would only move the dependency into a cast at every use.
+/// </para>
 /// </remarks>
 internal sealed class EnvelopeState
 {
@@ -105,19 +111,14 @@ internal sealed class EnvelopeState
 #pragma warning restore CA1031
     }
 
-    /// <summary>The pool that supplied this state and its buffers.</summary>
     internal RpcBufferPool Pool => _pool;
 
-    /// <summary>The arena (§5.2).</summary>
     internal RpcArena Arena => _arena;
 
-    /// <summary>The payload-level status.</summary>
     internal RpcParseStatus Status { get; set; }
 
-    /// <summary>The envelope flags.</summary>
     internal RpcEnvelopeFlags Flags { get; set; }
 
-    /// <summary>Whether the root is an array.</summary>
     internal bool IsBatch { get; set; }
 
     /// <summary>
@@ -149,16 +150,12 @@ internal sealed class EnvelopeState
         BudgetRefusedMessages++;
     }
 
-    /// <summary>The payload's protocol, from the parse context.</summary>
     internal RpcProtocol Protocol { get; private set; }
 
-    /// <summary>The payload's direction.</summary>
     internal RpcDirection Direction { get; private set; }
 
-    /// <summary>The payload's transport, from the parse context.</summary>
     internal RpcTransportKind Transport { get; private set; }
 
-    /// <summary>The exchange id, from the parse context.</summary>
     internal long ExchangeId { get; private set; }
 
     /// <summary>The connection id, from the parse context; the parser's events carry it (§13.2).</summary>
@@ -180,20 +177,16 @@ internal sealed class EnvelopeState
     /// <summary>The payload length: the first arena address.</summary>
     internal int PayloadLength => _payloadLength;
 
-    /// <summary>The number of messages.</summary>
     internal int MessageCount => _messages.Count;
 
     /// <summary>The number of fields across all messages. A new message's <c>FieldStart</c> is this value.</summary>
     internal int FieldCount => _fields.Count;
 
-    /// <summary>The number of facts.</summary>
     internal int FactCount => _facts.Count;
 
-    /// <summary>The fact table's current storage, for hygiene tests (§5.5).</summary>
+    // Test seam: inline fact storage belongs to the state, not to a pool, so only a direct read shows that disposal
+    // zeroes it (§5.5).
     internal ReadOnlySpan<RpcFact> FactStorage => _facts.Snapshot;
-
-    /// <summary>Whether any table has spilled to a pooled array, for tests of the single-message path.</summary>
-    internal bool AnyTableSpilled => _messages.IsSpilled || _fields.IsSpilled || _facts.IsSpilled || _errorOffsets.IsSpilled;
 
     /// <summary>
     /// Takes a state from <paramref name="pool"/>, or allocates one when the pool is empty (§5.3, §20 DR3).
@@ -274,9 +267,6 @@ internal sealed class EnvelopeState
         }
     }
 
-    /// <summary>The bytes disposal clears from an owned payload, for tests.</summary>
-    internal int PayloadWrittenLength => _payloadWritten;
-
     /// <summary>
     /// Reads a caller-owned payload in place (§5.6) and sets <see cref="RpcEnvelopeFlags.Borrowed"/>. Disposal neither
     /// clears nor returns it. Call before any arena use.
@@ -348,14 +338,16 @@ internal sealed class EnvelopeState
         BudgetRefusedMessages = 0;
     }
 
-    /// <summary>Appends a field.</summary>
+    /// <summary>Appends a field. It is the only writer of the table the public field accessors read.</summary>
     /// <param name="field">The field.</param>
     /// <returns>The field's index in the envelope-wide table.</returns>
+    // shortcut: the walk records no fields yet and only tests call this, call it from the walk with EVM extraction (§21 P3).
     internal int AddField(in RpcField field) => _fields.Add(field);
 
     /// <summary>Appends a fact to the cache.</summary>
     /// <param name="fact">The fact.</param>
     /// <returns>The fact's 1-based index for <see cref="RpcField.FactIndex"/>, or 0 when the table is full (65,535 facts).</returns>
+    // shortcut: the walk computes no facts yet and only tests call this, call it from the walk with facts (§21 P3).
     internal ushort AddFact(in RpcFact fact)
     {
         if (_facts.Count >= ushort.MaxValue)
@@ -457,24 +449,6 @@ internal sealed class EnvelopeState
         }
 
         fields = storage.Slice(fieldStart, fieldCount);
-        return true;
-    }
-
-    /// <summary>Copies fact <paramref name="factIndex"/>. Seqlock-safe.</summary>
-    /// <param name="factIndex">A 1-based index from <see cref="AddFact"/>.</param>
-    /// <param name="fact">The copy, or <c>default</c> when the index is 0 or out of range.</param>
-    /// <returns><see langword="false"/> for index 0 or an index outside the table.</returns>
-    internal bool TryReadFact(ushort factIndex, out RpcFact fact)
-    {
-        ReadOnlySpan<RpcFact> storage = _facts.Snapshot;
-        int index = factIndex - 1;
-        if ((uint)index >= (uint)_facts.Count || (uint)index >= (uint)storage.Length)
-        {
-            fact = default;
-            return false;
-        }
-
-        fact = storage[index];
         return true;
     }
 

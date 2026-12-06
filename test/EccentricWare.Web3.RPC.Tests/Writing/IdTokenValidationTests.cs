@@ -35,7 +35,7 @@ public sealed class IdTokenValidationTests
     public void ValidToken_IsAccepted_AndEchoedExactly(string token)
     {
         byte[] bytes = Encoding.UTF8.GetBytes(token);
-        Assert.IsTrue(RpcJsonOutput.IsValidIdToken(bytes));
+        Assert.IsTrue(JsonGrammar.IsValidIdToken(bytes));
 
         ArrayBufferWriter<byte> output = new();
         RpcErrorWriter writer = new(output);
@@ -102,7 +102,7 @@ public sealed class IdTokenValidationTests
     [TestMethod]
     public void EmptyToken_MeansNull()
     {
-        Assert.IsTrue(RpcJsonOutput.IsValidIdToken([]));
+        Assert.IsTrue(JsonGrammar.IsValidIdToken([]));
         ArrayBufferWriter<byte> output = new();
         RpcErrorWriter writer = new(output);
         Assert.AreEqual(RpcWriteStatus.Success, writer.TryWriteError([], -32600, "m"u8));
@@ -135,7 +135,7 @@ public sealed class IdTokenValidationTests
             string text = random.Next(2) == 0 ? builder.ToString() : $"\"{builder}\"";
             byte[] token = Encoding.UTF8.GetBytes(text);
             bool expected = ReaderAccepts(token);
-            Assert.AreEqual(expected, RpcJsonOutput.IsValidIdToken(token), $"Disagreement on {text}");
+            Assert.AreEqual(expected, JsonGrammar.IsValidIdToken(token), $"Disagreement on {text}");
             accepted += expected ? 1 : 0;
         }
 
@@ -169,7 +169,7 @@ public sealed class IdTokenValidationTests
 
     private static void AssertRejected(byte[] token)
     {
-        Assert.IsFalse(RpcJsonOutput.IsValidIdToken(token));
+        Assert.IsFalse(JsonGrammar.IsValidIdToken(token));
 
         ArrayBufferWriter<byte> output = new();
         RpcErrorWriter writer = new(output);

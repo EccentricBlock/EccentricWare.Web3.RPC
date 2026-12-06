@@ -84,7 +84,8 @@ public sealed class BufferAllocationTests
         long allocated = Measure(() => WriteMany(writer, 10_000));
 
         Assert.AreEqual(0, allocated);
-        Assert.AreEqual(writer.Capacity, pool.OutstandingBytes);
+        writer.Dispose();
+        Assert.AreEqual(0, pool.OutstandingBytes, "outgrown buffers were returned as the writer grew");
     }
 
     private static long Measure(Action action)

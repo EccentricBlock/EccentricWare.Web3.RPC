@@ -146,7 +146,13 @@ public sealed class StringsRandomInputTests
         byte[] foldedLeft = new byte[256];
         byte[] foldedRight = new byte[256];
         DuplicateKeySet set = new(RpcBufferPool.Shared);
-        DuplicateKeySet collidingSet = new(RpcBufferPool.Shared, static _ => 1);
+
+        // Most keys of the chained set come from one bucket chain (genuine hashes), with fold variants and random keys.
+        DuplicateKeySet chained = new(RpcBufferPool.Shared);
+        List<(byte[] Exact, byte[] Folded)> model = [];
+        byte[][] sameBucket = [.. HashCollisions.SameBucket.SelectMany(k => new[] { Encoding.UTF8.GetBytes(k), Encoding.UTF8.GetBytes(k.ToUpperInvariant()) })];
+        HashSet<string> bucketKeys = [.. HashCollisions.SameBucket];
+        int longestChain = 0;
 
         for (int n = 0; n < Iterations; n++)
         {
@@ -181,13 +187,50 @@ public sealed class StringsRandomInputTests
             if (n % 50 == 0)
             {
                 set.Reset();
-                collidingSet.Reset();
+                chained.Reset();
+                model.Clear();
             }
 
-            DuplicateKeySetStatus setStatus = set.Add(left, out DuplicateKeyKind duplicate);
-            DuplicateKeySetStatus collidingStatus = collidingSet.Add(left, out DuplicateKeyKind collidingDuplicate);
-            Assert.AreEqual(setStatus, collidingStatus);
-            Assert.AreEqual(duplicate, collidingDuplicate, "a forced collision changed the answer");
+            DuplicateKeySetStatus setStatus = set.Add(left, out _);
+            Assert.AreNotEqual(DuplicateKeySetStatus.BudgetExhausted, setStatus, "the shared pool has no budget");
+
+            byte[] key = random.Next(4) == 0 ? left : sameBucket[random.Next(sameBucket.Length)];
+            AssertMatchesNaiveModel(chained, model, key);
+            if (chained.IsHashed)
+            {
+                // Fold variants hash their folded form, so every stored key that folds to a bucket key is in the chain.
+                longestChain = Math.Max(longestChain, model.Count(m => bucketKeys.Contains(Encoding.UTF8.GetString(m.Folded))));
+            }
         }
+
+        Assert.IsGreaterThan(20, longestChain, "the hashed index held long same-bucket chains");
+    }
+
+    // Naive reference: a list of every stored key's unescaped and folded bytes, searched linearly.
+    private static void AssertMatchesNaiveModel(DuplicateKeySet set, List<(byte[] Exact, byte[] Folded)> model, byte[] key)
+    {
+        DuplicateKeySetStatus status = set.Add(key, out DuplicateKeyKind kind);
+        byte[] exact = new byte[key.Length];
+        if (JsonUnescaper.Unescape(key, exact, out int written) != JsonUnescapeStatus.Success)
+        {
+            Assert.AreEqual(DuplicateKeySetStatus.InvalidEscape, status, Convert.ToHexString(key));
+            return;
+        }
+
+        exact = exact[..written];
+        byte[] folded = new byte[written];
+        Assert.IsTrue(GoFold.TryFold(exact, folded, out int foldedLength));
+        folded = folded[..foldedLength];
+        DuplicateKeyKind expected = model.Exists(m => m.Exact.AsSpan().SequenceEqual(exact)) ? DuplicateKeyKind.Exact
+            : model.Exists(m => m.Folded.AsSpan().SequenceEqual(folded)) ? DuplicateKeyKind.FoldOnly
+            : DuplicateKeyKind.None;
+        Assert.AreEqual(DuplicateKeySetStatus.Success, status, Convert.ToHexString(key));
+        Assert.AreEqual(expected, kind, Convert.ToHexString(key));
+        if (expected != DuplicateKeyKind.Exact)
+        {
+            model.Add((exact, folded));
+        }
+
+        Assert.AreEqual(model.Count, set.Count);
     }
 }

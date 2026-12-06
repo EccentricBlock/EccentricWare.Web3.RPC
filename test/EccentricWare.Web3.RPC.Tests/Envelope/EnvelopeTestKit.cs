@@ -92,6 +92,21 @@ internal static class EnvelopeTestKit
     }
 
     public static RpcEnvelope CreateSingle(RpcBufferPool pool) => PopulateSingle(pool).CreateEnvelope();
+
+    /// <summary>Copies <paramref name="bytes"/> into the arena, as an unescape that keeps every reserved byte does.</summary>
+    public static RpcMessageStatus Append(this RpcArena arena, ReadOnlySpan<byte> bytes, out JsonRange range)
+    {
+        RpcMessageStatus status = arena.Reserve(bytes.Length, out Span<byte> destination);
+        if (status != RpcMessageStatus.Success)
+        {
+            range = default;
+            return status;
+        }
+
+        bytes.CopyTo(destination);
+        range = arena.Commit(bytes.Length);
+        return status;
+    }
 }
 
 /// <summary>

@@ -61,10 +61,8 @@ public sealed class RpcBufferPool
     private readonly LargeBufferPool _largePool;
     private BoundedObjectPool<EnvelopeState>? _envelopeStates;
 
-    /// <summary>
-    /// How many envelope states from this pool the finaliser has run for: leaked envelopes, or pooled states after the
-    /// pool itself became unreachable. A diagnostic for leak tests; dropped states suppress their finaliser and do not count.
-    /// </summary>
+    // Test seam: a finaliser that runs on a state with nothing left to release, or that a dropped state suppressed,
+    // has no other observable effect; the leak tests read this count.
     internal long FinalisedEnvelopeStates;
     private long _outstandingBytes;
 
@@ -148,9 +146,6 @@ public sealed class RpcBufferPool
 
     /// <summary>Whether a return fills the whole array with <see cref="PoisonByte"/>.</summary>
     internal bool PoisonReturnedBuffers { get; }
-
-    /// <summary>The large-buffer pool, exposed for tests.</summary>
-    internal LargeBufferPool LargePool => _largePool;
 
     /// <summary>
     /// The pool of envelope states, holding up to <see cref="EnvelopeStateCapacity"/> (§5.3). Created on first use, so

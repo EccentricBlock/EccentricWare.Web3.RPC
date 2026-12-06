@@ -20,6 +20,7 @@
     <Compile Include="..\src\EccentricWare.Web3.RPC\Parsing\JsonTokenizer.cs" Link="Tokeniser\Linked\JsonTokenizer.cs" />
     <Compile Include="..\src\EccentricWare.Web3.RPC\Parsing\JsonTokenKind.cs" Link="Tokeniser\Linked\JsonTokenKind.cs" />
     <Compile Include="..\src\EccentricWare.Web3.RPC\Parsing\JsonTokenizerError.cs" Link="Tokeniser\Linked\JsonTokenizerError.cs" />
+    <Compile Include="..\src\EccentricWare.Web3.RPC\Core\JsonGrammar.cs" Link="Tokeniser\Linked\JsonGrammar.cs" />
   </ItemGroup>
 
 </Project>

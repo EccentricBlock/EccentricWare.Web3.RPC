@@ -42,9 +42,6 @@ internal sealed class PooledList<T> : IDisposable
     /// <summary>The number of elements.</summary>
     public int Count => _count;
 
-    /// <summary>The length of the rented array; zero before the first <see cref="Add"/> and after <see cref="Dispose"/>.</summary>
-    public int Capacity => _items.Length;
-
     /// <summary>Gets a reference to the element at <paramref name="index"/>.</summary>
     /// <param name="index">From 0 to <see cref="Count"/> - 1.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is outside the list.</exception>

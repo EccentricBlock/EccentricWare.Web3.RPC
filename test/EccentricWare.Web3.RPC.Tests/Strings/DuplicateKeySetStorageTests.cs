@@ -39,19 +39,15 @@ public sealed class DuplicateKeySetStorageTests
     public void LargeObject_ThenReset_ReturnsEverythingAboveTheBaseline(int keys, int keyLength)
     {
         RpcBufferPool pool = RecordingPool(out _);
-        using DuplicateKeySet set = new(pool);
-        Assert.AreEqual(DuplicateKeySet.BaselineBytes, set.HeldBytes);
-        long start = pool.OutstandingBytes;
+        DuplicateKeySet set = new(pool);
+        Assert.AreEqual(0, pool.OutstandingBytes, "the baseline is not charged");
 
         AddLargeObject(set, keys, keyLength);
-        Assert.IsGreaterThan(start, pool.OutstandingBytes, "storage beyond the baseline is charged to the budget");
-        Assert.AreEqual(pool.OutstandingBytes - start, set.HeldBytes, "every part has outgrown its baseline, so all it holds is rented");
+        Assert.AreEqual(ExpectedRentedBytes(keys, keyLength), pool.OutstandingBytes, "every part has outgrown its baseline, so all it holds is rented");
 
         set.Reset();
 
-        Assert.AreEqual(DuplicateKeySet.BaselineBytes, set.HeldBytes);
-        Assert.AreEqual(start, pool.OutstandingBytes);
-        Assert.IsNull(set.KeyArrays.RentedKeys);
+        Assert.AreEqual(0, pool.OutstandingBytes, "every rented array is back");
 
         // The set still works after the round trip.
         Assert.AreEqual(DuplicateKeySetStatus.Success, Add(set, "a", out DuplicateKeyKind kind));
@@ -67,12 +63,11 @@ public sealed class DuplicateKeySetStorageTests
         Assert.AreEqual(DuplicateKeySetStatus.Success, Add(set, Marker, out DuplicateKeyKind kind), "exact duplicate, unescaped but not stored");
         Assert.AreEqual(DuplicateKeyKind.Exact, kind);
         Assert.AreEqual(DuplicateKeySetStatus.InvalidEscape, Add(set, "SECRET\\uDC00", out _), "partly unescaped, then rejected");
-        byte[] baseline = set.KeyArrays.KeyBaseline;
-        Assert.IsGreaterThanOrEqualTo(0, baseline.AsSpan().IndexOf(Utf8(Marker)));
+        Assert.IsGreaterThanOrEqualTo(0, set.KeyBaseline.IndexOf(Utf8(Marker)));
 
         set.Reset();
 
-        Assert.IsLessThan(0, baseline.AsSpan().IndexOfAnyExcept((byte)0), "the baseline still holds key bytes");
+        Assert.IsLessThan(0, set.KeyBaseline.IndexOfAnyExcept((byte)0), "the baseline still holds key bytes");
         Assert.AreEqual(0, small.RentCount, "a small object rents nothing");
     }
 
@@ -85,8 +80,7 @@ public sealed class DuplicateKeySetStorageTests
         DuplicateKeySet set = new(pool);
         AddLargeObject(set, 500, 40);
         Assert.AreEqual(DuplicateKeySetStatus.Success, Add(set, $"{Marker}000001".PadRight(40, 'z'), out _), "an exact duplicate past the stored keys");
-        byte[] baseline = set.KeyArrays.KeyBaseline;
-        Assert.IsLessThan(0, baseline.AsSpan().IndexOfAnyExcept((byte)0), "growing out of the baseline clears it");
+        Assert.IsLessThan(0, set.KeyBaseline.IndexOfAnyExcept((byte)0), "growing out of the baseline clears it");
 
         set.Reset();
 
@@ -103,7 +97,7 @@ public sealed class DuplicateKeySetStorageTests
             }
         }
 
-        Assert.IsLessThan(0, baseline.AsSpan().IndexOfAnyExcept((byte)0));
+        Assert.IsLessThan(0, set.KeyBaseline.IndexOfAnyExcept((byte)0));
     }
 
     [TestMethod]
@@ -167,7 +161,13 @@ public sealed class DuplicateKeySetStorageTests
     [TestMethod]
     public void RefusalAfterRenting_StillReturnsEverythingOnReset()
     {
-        RpcBufferPool pool = RecordingPool(out _, budget: 64 * 1024);
+        List<int> rented = [];
+        RecordingArrayPool<byte> small = new(length =>
+        {
+            rented.Add((int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(length, 16)));
+            return rented[^1];
+        });
+        RpcBufferPool pool = new(poisonReturnedBuffers: false, smallPool: small, maxOutstandingBytes: 64 * 1024);
         DuplicateKeySet set = new(pool);
         DuplicateKeySetStatus status = DuplicateKeySetStatus.Success;
         for (int i = 0; i < 100_000 && status == DuplicateKeySetStatus.Success; i++)
@@ -176,10 +176,11 @@ public sealed class DuplicateKeySetStorageTests
         }
 
         Assert.AreEqual(DuplicateKeySetStatus.BudgetExhausted, status);
-        Assert.IsGreaterThan(0, pool.OutstandingBytes);
-        set.Dispose();
+        long live = rented.Sum(static length => (long)length) - small.Returns.Sum(static r => (long)r.Array.Length);
+        Assert.AreEqual(live, pool.OutstandingBytes, "the budget charges exactly the arrays the set still holds");
+        Assert.AreEqual(3, LiveArrays(rented, small), "keys, entries and buckets are all rented");
+        set.Reset();
         Assert.AreEqual(0, pool.OutstandingBytes);
-        Assert.AreEqual(DuplicateKeySet.BaselineBytes, set.HeldBytes);
     }
 
     [TestMethod]
@@ -201,6 +202,37 @@ public sealed class DuplicateKeySetStorageTests
         Assert.AreEqual(0, small.RentCount);
         Assert.IsTrue(set.IsHashed);
     }
+
+    // An independent model of the storage after `keys` distinct ASCII keys of `keyLength` bytes: each part starts at its
+    // baseline and, when a write needs more, grows to max(needed, 2 x current), rented at the next power of two (both
+    // pools round so). Keys hold the exact and folded forms; the index starts at 16 buckets and doubles when full.
+    private static long ExpectedRentedBytes(int keys, int keyLength)
+    {
+        long keyBytes = DuplicateKeySet.BaselineKeyBytes;
+        long entryBytes = DuplicateKeySet.BaselineEntries * DuplicateKeySet.EntrySize;
+        long bucketBytes = DuplicateKeySet.BaselineBuckets * sizeof(int);
+        long stored = 0;
+        int buckets = 16;
+        for (int count = 0; count < keys; count++)
+        {
+            keyBytes = Grow(keyBytes, stored + (2L * keyLength));
+            stored += 2L * keyLength;
+            if (count >= DuplicateKeySet.LinearLimit && count + 1 > buckets)
+            {
+                buckets *= 2;
+                bucketBytes = Grow(bucketBytes, buckets * sizeof(int));
+            }
+
+            entryBytes = Grow(entryBytes, (count + 1L) * DuplicateKeySet.EntrySize);
+        }
+
+        return keyBytes + entryBytes + bucketBytes;
+    }
+
+    private static long Grow(long current, long needed) =>
+        needed <= current ? current : (long)System.Numerics.BitOperations.RoundUpToPowerOf2((ulong)Math.Max(needed, 2 * current));
+
+    private static int LiveArrays(List<int> rented, RecordingArrayPool<byte> small) => rented.Count - small.Returns.Count;
 
     private static void UseSet(DuplicateKeySet set, byte[][] keys)
     {

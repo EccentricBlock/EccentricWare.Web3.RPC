@@ -47,7 +47,7 @@ public sealed class RpcParserLimitsTests
         MaxKeyBytes = 1024,
     };
 
-    // Each limit with its smallest valid value (p1-options rule: consumed limits >= 1, optional-content limits >= 0).
+    // Each limit with its smallest valid value (the rule IsValid enforces, §6.2: consumed limits >= 1, optional-content limits >= 0).
     public static IEnumerable<object[]> Minimums =>
     [
         [nameof(RpcParserLimits.MaxPayloadBytes), 1],

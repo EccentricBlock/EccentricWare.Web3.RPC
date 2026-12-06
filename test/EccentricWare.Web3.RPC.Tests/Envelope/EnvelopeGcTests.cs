@@ -101,7 +101,7 @@ public sealed class EnvelopeGcTests
         Assert.HasCount(2, recording.Returns, "the finaliser found nothing left to return");
         Assert.AreEqual(1, recording.ReturnCountFor(recording.Returns[0].Array));
         Assert.AreEqual(1, recording.ReturnCountFor(recording.Returns[1].Array));
-        Assert.AreEqual(1, Interlocked.Read(ref pool.FinalisedEnvelopeStates));
+        Assert.AreEqual(1, Interlocked.Read(ref pool.FinalisedEnvelopeStates), "a state whose release failed keeps its finaliser");
     }
 
     [TestMethod]
@@ -110,7 +110,7 @@ public sealed class EnvelopeGcTests
         // Several arena chunks plus the payload, against a pool whose Return throws every time, even in the finaliser.
         RecordingArrayPool<byte> recording = new() { ReturnFailure = new InvalidOperationException("pool failure") };
         RpcBufferPool pool = NewPool(smallPool: recording, capacity: 4);
-        WeakReference abandoned = DisposeAllChunksWithThrowingPool(pool);
+        WeakReference abandoned = DisposeAllChunksWithThrowingPool(pool, recording);
 
         Assert.AreEqual(0, pool.OutstandingBytes, "no chunk is stranded behind the first throw");
         int returned = recording.Returns.Count;
@@ -130,7 +130,7 @@ public sealed class EnvelopeGcTests
     private static WeakReference DisposeWithThrowingReturn(RpcBufferPool pool, RecordingArrayPool<byte> recording)
     {
         EnvelopeState state = PopulateSingle(pool);
-        if (state.Arena.TryAppend("unescaped"u8, out _) != RpcMessageStatus.Success)
+        if (state.Arena.Append("unescaped"u8, out _) != RpcMessageStatus.Success)
         {
             throw new InvalidOperationException("Arena refused.");
         }
@@ -141,22 +141,22 @@ public sealed class EnvelopeGcTests
         recording.ReturnFailure = null;
         Assert.IsFalse(envelope.IsValid, "the generation moved on before the release failed");
         envelope.Dispose();
-        return new WeakReference(state, trackResurrection: true);
+        return References(state);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference DisposeAllChunksWithThrowingPool(RpcBufferPool pool)
+    private static WeakReference DisposeAllChunksWithThrowingPool(RpcBufferPool pool, RecordingArrayPool<byte> recording)
     {
         EnvelopeState state = PopulateSingle(pool);
         for (int i = 0; i < 4; i++)
         {
-            if (state.Arena.TryAppend(new byte[3000], out _) != RpcMessageStatus.Success)
+            if (state.Arena.Append(new byte[3000], out _) != RpcMessageStatus.Success)
             {
                 throw new InvalidOperationException("Arena refused.");
             }
         }
 
-        Assert.IsGreaterThan(1, state.Arena.ChunkCount);
+        Assert.IsGreaterThan(2, recording.RentCount, "the payload and more than one arena chunk");
         RpcEnvelope envelope = state.CreateEnvelope();
         Assert.ThrowsExactly<InvalidOperationException>(() => envelope.Dispose());
         return new WeakReference(state, trackResurrection: true);
@@ -166,14 +166,14 @@ public sealed class EnvelopeGcTests
     private static WeakReference Leak(RpcBufferPool pool)
     {
         EnvelopeState state = PopulateSingle(pool);
-        if (state.Arena.TryAppend("unescaped"u8, out _) != RpcMessageStatus.Success)
+        if (state.Arena.Append("unescaped"u8, out _) != RpcMessageStatus.Success)
         {
             throw new InvalidOperationException("Arena refused.");
         }
 
         RpcEnvelope envelope = state.CreateEnvelope();
         _ = envelope.Count;
-        return new WeakReference(state, trackResurrection: true);
+        return References(state);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -191,8 +191,10 @@ public sealed class EnvelopeGcTests
         EnvelopeState second = PopulateSingle(pool);
         first.CreateEnvelope().Dispose();
         second.CreateEnvelope().Dispose();
-        return new WeakReference(second, trackResurrection: true);
+        return References(second);
     }
+
+    private static WeakReference References(EnvelopeState state) => new(state, trackResurrection: true);
 
     private static void CollectUntil(Func<bool> done, int attempts = 10)
     {

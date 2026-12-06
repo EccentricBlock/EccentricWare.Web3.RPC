@@ -13,7 +13,12 @@ public sealed class BoundedObjectPoolTests
         Assert.IsFalse(pool.TryRent(out object? item));
         Assert.IsNull(item);
         Assert.AreEqual(0, pool.Count);
-        Assert.AreEqual(4, pool.Capacity);
+        for (int i = 0; i < 5; i++)
+        {
+            pool.Return(new object());
+        }
+
+        Assert.AreEqual(4, pool.Count, "it keeps at most its capacity");
     }
 
     [TestMethod]
@@ -148,7 +153,6 @@ public sealed class BoundedObjectPoolTests
         Assert.IsTrue(run.Wait(TimeSpan.FromSeconds(10)), "The pool hung.");
         Assert.HasCount(1, dropped);
         Assert.AreSame(b, dropped[0]);
-        Assert.AreEqual(1, pool.Capacity);
     }
 
     [TestMethod]

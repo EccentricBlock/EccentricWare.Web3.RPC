@@ -14,7 +14,7 @@ public sealed class PooledListTests
         using PooledList<int> list = new(arrays);
 
         Assert.AreEqual(0, list.Count);
-        Assert.AreEqual(0, list.Capacity);
+        Assert.IsEmpty(list.RawItems);
         Assert.IsTrue(list.AsSpan().IsEmpty);
         Assert.AreEqual(0, arrays.RentCount);
     }
@@ -31,7 +31,7 @@ public sealed class PooledListTests
         }
 
         Assert.AreEqual(100, list.Count);
-        Assert.AreEqual(128, list.Capacity);
+        Assert.HasCount(128, list.RawItems);
         CollectionAssert.AreEqual(Enumerable.Range(0, 100).ToArray(), list.AsSpan().ToArray());
         Assert.AreEqual(6, arrays.RentCount, "4, 8, 16, 32, 64, 128");
         Assert.HasCount(5, arrays.Returns, "Each outgrown array goes back.");
@@ -72,7 +72,7 @@ public sealed class PooledListTests
         using PooledList<int> list = new();
         list.Add(1);
 
-        Assert.IsGreaterThan(1, list.Capacity);
+        Assert.IsGreaterThan(1, list.RawItems.Length);
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => list[1]);
     }
 
@@ -86,7 +86,7 @@ public sealed class PooledListTests
         list.Clear();
 
         Assert.AreEqual(0, list.Count);
-        Assert.AreEqual(4, list.Capacity);
+        Assert.HasCount(4, list.RawItems);
         Assert.IsEmpty(arrays.Returns);
         list.Add(7);
         Assert.AreEqual(7, list[0]);
@@ -205,7 +205,7 @@ public sealed class PooledListTests
 
         Assert.HasCount(1, arrays.Returns);
         Assert.AreEqual(0, list.Count);
-        Assert.AreEqual(0, list.Capacity);
+        Assert.IsEmpty(list.RawItems);
     }
 
     [TestMethod]

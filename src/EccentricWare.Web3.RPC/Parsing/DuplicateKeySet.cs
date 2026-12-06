@@ -4,9 +4,6 @@ using EccentricWare.Web3.RPC.Buffers;
 
 namespace EccentricWare.Web3.RPC.Parsing;
 
-/// <summary>Hashes a folded key. Tests supply one to force collisions.</summary>
-internal delegate int DuplicateKeyHasher(ReadOnlySpan<byte> foldedKey);
-
 /// <summary>
 /// Finds duplicate member names within one JSON object (§6.1 "Duplicates at every depth", §6.3, I5, I7).
 /// The walk keeps one instance per shallow depth and calls <see cref="Reset"/> at each <c>StartObject</c>, and once more
@@ -22,7 +19,7 @@ internal delegate int DuplicateKeyHasher(ReadOnlySpan<byte> foldedKey);
 /// Storage has three parts: key bytes, entries and hash buckets. Each part starts in a small array the set allocates once
 /// (<see cref="BaselineBytes"/> in total). When a part outgrows its baseline, the set rents a larger array from the
 /// <see cref="RpcBufferPool"/>, which charges the budget (§5.5). A refused rent gives <see cref="DuplicateKeySetStatus.BudgetExhausted"/>.
-/// <see cref="Reset"/> and <see cref="Dispose"/> return every rented array, so the pool clears or poisons it, and zero the
+/// <see cref="Reset"/> returns every rented array, so the pool clears or poisons it, and zeroes the
 /// part of each baseline the last object wrote, including keys that were unescaped but not stored.
 /// Growth briefly charges both the old and the new array, so a set is refused at about two-thirds of the remaining budget.
 /// A set made by <see cref="CreateWithoutBaseline"/> has no baseline: everything it stores is rented and budgeted.
@@ -35,10 +32,10 @@ internal delegate int DuplicateKeyHasher(ReadOnlySpan<byte> foldedKey);
 /// </para>
 /// <para>An instance is not thread-safe.</para>
 /// </remarks>
-internal sealed class DuplicateKeySet : IDisposable
+internal sealed class DuplicateKeySet
 {
     /// <summary>The most stored keys searched linearly. The key after them switches the set to the hashed index.</summary>
-    public const int LinearLimit = 8;
+    internal const int LinearLimit = 8;
 
     /// <summary>Key bytes held without renting: unescaped and folded forms together.</summary>
     internal const int BaselineKeyBytes = 2048;
@@ -57,7 +54,6 @@ internal sealed class DuplicateKeySet : IDisposable
     internal const int EntrySize = 5 * sizeof(int);
 
     private readonly RpcBufferPool _pool;
-    private readonly DuplicateKeyHasher? _hasher;
     private Region _keys;
     private Region _entries;
     private Region _buckets;
@@ -71,26 +67,17 @@ internal sealed class DuplicateKeySet : IDisposable
     private int _frameBucketStart;
     private int _frameDepth;
 
-    /// <summary>Creates an empty set that hashes with <see cref="HashCode"/>.</summary>
+    /// <summary>Creates an empty set with a baseline.</summary>
     /// <param name="pool">Supplies and budgets storage beyond the baseline.</param>
-    public DuplicateKeySet(RpcBufferPool pool)
-        : this(pool, hasher: null, withBaseline: true)
+    internal DuplicateKeySet(RpcBufferPool pool)
+        : this(pool, withBaseline: true)
     {
     }
 
-    /// <summary>Creates an empty set with a custom hash, for collision tests.</summary>
-    /// <param name="pool">Supplies and budgets storage beyond the baseline.</param>
-    /// <param name="hasher">Receives the folded form of each key.</param>
-    internal DuplicateKeySet(RpcBufferPool pool, DuplicateKeyHasher hasher)
-        : this(pool, hasher ?? throw new ArgumentNullException(nameof(hasher)), withBaseline: true)
-    {
-    }
-
-    private DuplicateKeySet(RpcBufferPool pool, DuplicateKeyHasher? hasher, bool withBaseline)
+    private DuplicateKeySet(RpcBufferPool pool, bool withBaseline)
     {
         ArgumentNullException.ThrowIfNull(pool);
         _pool = pool;
-        _hasher = hasher;
         _keys = new Region(withBaseline ? BaselineKeyBytes : 0);
         _entries = new Region(withBaseline ? BaselineEntries * EntrySize : 0);
         _buckets = new Region(withBaseline ? BaselineBuckets * sizeof(int) : 0);
@@ -101,33 +88,27 @@ internal sealed class DuplicateKeySet : IDisposable
     /// the budget (§5.5). The walk uses one for all deep objects, as a stack of frames.
     /// </summary>
     /// <param name="pool">Supplies and budgets all storage.</param>
-    /// <param name="hasher">A custom hash for collision tests, or <see langword="null"/> for <see cref="HashCode"/>.</param>
     /// <returns>The set.</returns>
-    internal static DuplicateKeySet CreateWithoutBaseline(RpcBufferPool pool, DuplicateKeyHasher? hasher = null) =>
-        new(pool, hasher, withBaseline: false);
+    internal static DuplicateKeySet CreateWithoutBaseline(RpcBufferPool pool) => new(pool, withBaseline: false);
 
     /// <summary>The number of keys stored in the current frame since it began. Exact duplicates are not stored.</summary>
-    public int Count => _count - _frameEntryStart;
+    internal int Count => _count - _frameEntryStart;
 
     /// <summary>The number of frames pushed and not yet popped since the last <see cref="Reset"/>.</summary>
     internal int FrameDepth => _frameDepth;
 
-    /// <summary>The bytes of the baseline arrays: what the set holds without charging the budget.</summary>
-    internal int BaselineLength => _keys.Baseline.Length + _entries.Baseline.Length + _buckets.Baseline.Length;
-
-    /// <summary>Whether lookups use the hashed index.</summary>
+    // Test seam: lookups give the same answers either way, so nothing observable shows that the set switched to the
+    // hashed index; without it, linear lookups would make large objects quadratic (§6.2).
     internal bool IsHashed => _bucketMask >= 0;
 
-    /// <summary>The bytes of the arrays the set holds now, rented or not. Tests use it to check that storage shrinks on reset.</summary>
-    internal long HeldBytes => (long)_keys.Array.Length + _entries.Array.Length + _buckets.Array.Length;
-
-    /// <summary>The baseline and rented arrays. Tests use it to check that reset clears old keys.</summary>
-    internal (byte[] KeyBaseline, byte[]? RentedKeys) KeyArrays => (_keys.Baseline, _keys.Rented);
+    // Test seam: the key baseline is owned by the set, not pooled, so no pool or budget can show that Reset zeroes
+    // it (§5.5); the hygiene tests read it here.
+    internal ReadOnlySpan<byte> KeyBaseline => _keys.Baseline;
 
     /// <summary>
     /// Empties the set for the next object. Returns rented storage to the pool and zeroes what the last object wrote to the baseline.
     /// </summary>
-    public void Reset()
+    internal void Reset()
     {
         Release(ref _keys);
         Release(ref _entries);
@@ -177,9 +158,6 @@ internal sealed class DuplicateKeySet : IDisposable
         _bucketMask = parent.BucketMask;
     }
 
-    /// <summary>Same as <see cref="Reset"/>. The set stays usable.</summary>
-    public void Dispose() => Reset();
-
     /// <summary>Unescapes <paramref name="rawKey"/>, classifies it against the stored keys, and stores it unless it is an exact duplicate.</summary>
     /// <remarks>
     /// A fold-only duplicate is stored, so a later exact copy of it still reports <see cref="DuplicateKeyKind.Exact"/>.
@@ -192,7 +170,7 @@ internal sealed class DuplicateKeySet : IDisposable
     /// <see cref="DuplicateKeySetStatus.Success"/>; <see cref="DuplicateKeySetStatus.InvalidEscape"/> when the key has an invalid escape (I8);
     /// or <see cref="DuplicateKeySetStatus.BudgetExhausted"/> when the pool refuses storage. On either failure no key is added.
     /// </returns>
-    public DuplicateKeySetStatus Add(ReadOnlySpan<byte> rawKey, out DuplicateKeyKind duplicate)
+    internal DuplicateKeySetStatus Add(ReadOnlySpan<byte> rawKey, out DuplicateKeyKind duplicate)
     {
         duplicate = DuplicateKeyKind.None;
 
@@ -380,13 +358,13 @@ internal sealed class DuplicateKeySet : IDisposable
         head = index + 1;
     }
 
-    private int Hash(ReadOnlySpan<byte> folded)
+    // Test seam (internal, not private): the hash is seeded per process, so collision tests search for keys that share
+    // it at run time instead of replacing it with a hook on the hot path.
+    /// <summary>The hash of a folded key: <see cref="HashCode"/>, randomly seeded per process.</summary>
+    /// <param name="folded">The folded key.</param>
+    /// <returns>The hash.</returns>
+    internal static int Hash(ReadOnlySpan<byte> folded)
     {
-        if (_hasher is not null)
-        {
-            return _hasher(folded);
-        }
-
         HashCode hash = default;
         hash.AddBytes(folded);
         return hash.ToHashCode();

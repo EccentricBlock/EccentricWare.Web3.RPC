@@ -279,7 +279,7 @@ public sealed class RpcEventHub
 
     private static void WriteHexByteEscape(byte value, Span<byte> destination)
     {
-        ReadOnlySpan<byte> hex = "0123456789abcdef"u8;
+        ReadOnlySpan<byte> hex = JsonGrammar.HexDigits;
         destination[0] = (byte)'\\';
         destination[1] = (byte)'x';
         destination[2] = hex[value >> 4];
@@ -288,7 +288,7 @@ public sealed class RpcEventHub
 
     private static void WriteUnicodeEscape(int value, Span<byte> destination)
     {
-        ReadOnlySpan<byte> hex = "0123456789abcdef"u8;
+        ReadOnlySpan<byte> hex = JsonGrammar.HexDigits;
         destination[0] = (byte)'\\';
         destination[1] = (byte)'u';
         destination[2] = hex[(value >> 12) & 0xF];

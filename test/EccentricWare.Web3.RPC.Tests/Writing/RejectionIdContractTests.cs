@@ -173,7 +173,7 @@ public sealed class RejectionIdContractTests
                         ExposedIds++;
                     }
 
-                    Assert.IsTrue(RpcJsonOutput.IsValidIdToken(id), $"exposed id {Convert.ToHexString(id)} fails the writers' check: {context}");
+                    Assert.IsTrue(JsonGrammar.IsValidIdToken(id), $"exposed id {Convert.ToHexString(id)} fails the writers' check: {context}");
                 }
             }
 

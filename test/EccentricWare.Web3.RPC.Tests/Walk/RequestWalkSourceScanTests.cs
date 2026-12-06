@@ -34,7 +34,7 @@ public sealed partial class RequestWalkSourceScanTests
                 violations.Add($"{file}: Skip/TrySkip");
             }
 
-            if (Path.GetFileName(file) is "RpcRequestWalk.cs" or "RequestWalkScratch.cs" && code.Contains("stackalloc", StringComparison.Ordinal))
+            if (Path.GetFileName(file) is "RpcRequestWalk.cs" or "MessageWalk.cs" or "GoFold.cs" or "RequestWalkScratch.cs" && code.Contains("stackalloc", StringComparison.Ordinal))
             {
                 violations.Add($"{file}: stackalloc in the walk");
             }
@@ -95,7 +95,7 @@ public sealed partial class RequestWalkSourceScanTests
     [TestMethod]
     public void KeyBytesAccepted_FollowsTheDialectRules()
     {
-        static bool Accepted(string key, bool geth) => RpcRequestWalk.KeyBytesAccepted(System.Text.Encoding.UTF8.GetBytes(key), geth);
+        static bool Accepted(string key, bool geth) => GoFold.KeyBytesAccepted(System.Text.Encoding.UTF8.GetBytes(key), geth);
         string kelvin = "\u212A";
         Assert.IsTrue(Accepted("params\\u0041\\n", geth: false));
         Assert.IsFalse(Accepted("paramſ", geth: false));
@@ -106,8 +106,8 @@ public sealed partial class RequestWalkSourceScanTests
         Assert.IsFalse(Accepted("x\\u00e9", geth: true));
         Assert.IsFalse(Accepted("é", geth: true));
         Assert.IsFalse(Accepted("\\ud83d\\ude00", geth: true));
-        Assert.IsFalse(RpcRequestWalk.KeyBytesAccepted([0xC5], acceptGoFoldKeyBytes: true), "A truncated fold rune is not one.");
-        Assert.IsFalse(RpcRequestWalk.KeyBytesAccepted([0xE2, 0x84], acceptGoFoldKeyBytes: true));
+        Assert.IsFalse(GoFold.KeyBytesAccepted([0xC5], acceptGoFoldKeyBytes: true), "A truncated fold rune is not one.");
+        Assert.IsFalse(GoFold.KeyBytesAccepted([0xE2, 0x84], acceptGoFoldKeyBytes: true));
         Assert.IsTrue(Accepted("\\u12", geth: false), "A malformed escape is left to I8.");
     }
 

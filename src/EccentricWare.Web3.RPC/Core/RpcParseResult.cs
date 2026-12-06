@@ -40,7 +40,8 @@ public readonly struct RpcParseResult
     /// <remarks>
     /// <para>
     /// This is the first condition for forwarding the payload's bytes as they are (raw). The second is that no message
-    /// carries a flag in <see cref="RpcFlagSets.RawForwardingUnsafe"/> for the target node's dialect; check
+    /// carries a flag in <see cref="RpcFlagSets.RawForwardingUnsafe"/> for the dialect of the parser options the payload
+    /// was parsed with (<c>RawForwardingUnsafe(options.Request.Dialect)</c>); check
     /// <see cref="RpcFlagSets.InspectionIncomplete"/> as well (§15.3). When either fails, forward nothing raw. Reject
     /// every message that carries a <see cref="RpcFlagSets.RawForwardingUnsafe"/> flag: only canonical forwarding makes
     /// it safe, and 0.1.0 has no canonicaliser or forward builder (they arrive in a later version). To drop failed items,

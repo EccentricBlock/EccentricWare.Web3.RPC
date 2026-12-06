@@ -238,10 +238,13 @@ public sealed class BatchLimitAndFramingTests
             Assert.AreEqual(RpcParseStatus.DuplicateId, p.Status);
         }
 
+        // The hash slots, read through the accessor the walk uses, which does not clear them and allocates only when
+        // the slots are fewer than asked for. The table holds only message indices, and IdTable clears it on every use.
         Assert.IsTrue(pool.EnvelopeStates.TryRent(out global::EccentricWare.Web3.RPC.Buffers.EnvelopeState? state));
-        (int[] table, int[] hashes) = state.WalkScratch!.IdStorage;
-        Assert.IsGreaterThan(0, table.Length, "the walk used the table");
-        Assert.IsTrue(table.All(v => v == 0) && hashes.All(v => v == 0));
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Span<int> hashes = state.WalkScratch!.IdHashes(20);
+        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before, "the walk used the id hash slots for its 20 items");
+        Assert.AreEqual(-1, hashes.IndexOfAnyExcept(0), "id hashes left on the pooled state");
         pool.EnvelopeStates.Return(state);
     }
 

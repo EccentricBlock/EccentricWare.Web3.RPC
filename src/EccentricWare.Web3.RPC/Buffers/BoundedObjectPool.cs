@@ -47,9 +47,8 @@ internal sealed class BoundedObjectPool<T>
         _onDrop = onDrop;
     }
 
-    /// <summary>The maximum number of objects the pool retains.</summary>
-    public int Capacity => _capacity;
-
+    // Test seam: no production code reads the retained count; the pool, state-pool and leak tests observe retention
+    // through it.
     /// <summary>The number of retained objects. Under concurrent use the value is a snapshot and may be stale.</summary>
     public int Count
     {

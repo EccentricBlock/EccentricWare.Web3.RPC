@@ -84,4 +84,87 @@ internal static class GoFold
         index++;
         return b;
     }
+
+    /// <summary>
+    /// I13 and §6.6: whether every non-ASCII character in a raw member name, escaped or not, is allowed. Under
+    /// <see cref="RpcDialect.Unknown"/> none is; under <see cref="RpcDialect.Geth"/> only <c>ſ</c> (U+017F) and
+    /// <c>K</c> (U+212A), the two Go fold variants (F9).
+    /// </summary>
+    /// <remarks>A malformed escape counts as allowed here; I8 reports it as <c>InvalidEscape</c>.</remarks>
+    internal static bool KeyBytesAccepted(ReadOnlySpan<byte> raw, bool acceptGoFoldKeyBytes)
+    {
+        int i = 0;
+        while (i < raw.Length)
+        {
+            byte b = raw[i];
+            if (b == (byte)'\\')
+            {
+                if (i + 1 < raw.Length && raw[i + 1] == (byte)'u')
+                {
+                    if (!TryReadHex4(raw, i + 2, out int codeUnit))
+                    {
+                        return true;
+                    }
+
+                    i += 6;
+                    if (codeUnit < 0x80 || (acceptGoFoldKeyBytes && codeUnit is 0x017F or 0x212A))
+                    {
+                        continue;
+                    }
+
+                    return false;
+                }
+
+                i += 2;
+                continue;
+            }
+
+            if (b < 0x80)
+            {
+                i++;
+                continue;
+            }
+
+            if (acceptGoFoldKeyBytes)
+            {
+                if (b == 0xC5 && i + 1 < raw.Length && raw[i + 1] == 0xBF)
+                {
+                    i += 2;
+                    continue;
+                }
+
+                if (b == 0xE2 && i + 2 < raw.Length && raw[i + 1] == 0x84 && raw[i + 2] == 0xAA)
+                {
+                    i += 3;
+                    continue;
+                }
+            }
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryReadHex4(ReadOnlySpan<byte> raw, int start, out int value)
+    {
+        value = 0;
+        if (start + 4 > raw.Length)
+        {
+            return false;
+        }
+
+        foreach (byte b in raw.Slice(start, 4))
+        {
+            int digit = JsonGrammar.HexValue(b);
+            if (digit < 0)
+            {
+                return false;
+            }
+
+            value = (value << 4) | digit;
+        }
+
+        return true;
+    }
 }

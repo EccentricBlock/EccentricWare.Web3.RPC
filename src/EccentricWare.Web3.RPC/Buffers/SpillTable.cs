@@ -44,9 +44,6 @@ internal struct SpillTable<T, TInline>
     /// <summary>The number of elements.</summary>
     public readonly int Count => _count;
 
-    /// <summary>Whether the elements live in the pooled list.</summary>
-    public readonly bool IsSpilled => _spilled;
-
     /// <summary>
     /// The whole current storage, for seqlock readers: the inline span, or the pooled list's backing array. Its length
     /// is the storage capacity, not <see cref="Count"/>; bound-check each index against both. Under a concurrent writer
