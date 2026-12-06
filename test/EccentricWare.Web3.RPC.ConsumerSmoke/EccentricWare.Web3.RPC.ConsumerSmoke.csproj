@@ -11,7 +11,7 @@
     <!-- A real consumer has no EF Core exclusion; G6 must see what it receives. -->
     <ExcludeEntityFrameworkCore>false</ExcludeEntityFrameworkCore>
     <RpcPackageVersion Condition="'$(RpcPackageVersion)' == ''">$(Version)</RpcPackageVersion>
-    <!-- A private package folder so a repacked 0.0.1 is never served from the global cache. -->
+    <!-- A private package folder so a repacked version is never served from the global cache. -->
     <RestorePackagesPath>$(RepoRoot)artifacts/consumer-smoke/packages</RestorePackagesPath>
   </PropertyGroup>
 

@@ -3,7 +3,8 @@ using System.Runtime.CompilerServices;
 
 namespace EccentricWare.Web3.RPC.Tests;
 
-// P0 scaffolding checks. The library has no types yet, so the tests load it by name.
+// Assembly-level checks: identity, version, InternalsVisibleTo, trimming metadata and forbidden references.
+// The tests load the library by name, so they check the assembly the test run resolves.
 [TestClass]
 public sealed class LibraryAssemblyTests
 {
@@ -20,15 +21,16 @@ public sealed class LibraryAssemblyTests
     }
 
     [TestMethod]
-    public void LibraryAssembly_Version_Is001()
+    public void LibraryAssembly_Version_Is010()
     {
         Assembly library = LoadLibrary();
 
-        Assert.AreEqual(new Version(0, 0, 1, 0), library.GetName().Version);
+        // Spec §16.5: P1 is 0.1.0.
+        Assert.AreEqual(new Version(0, 1, 0, 0), library.GetName().Version);
         string? informational = library.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         Assert.IsNotNull(informational);
-        // SourceLink appends "+<commit>"; the SemVer part must be exactly 0.0.1.
-        Assert.AreEqual("0.0.1", informational.Split('+')[0]);
+        // SourceLink appends "+<commit>"; the SemVer part must be exactly 0.1.0.
+        Assert.AreEqual("0.1.0", informational.Split('+')[0]);
     }
 
     [TestMethod]

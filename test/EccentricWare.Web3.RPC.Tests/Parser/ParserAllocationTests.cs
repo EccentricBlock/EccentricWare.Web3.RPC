@@ -32,9 +32,99 @@ public sealed class ParserAllocationTests
         ("malformed batch", ParserKit.Utf8("[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\"},{\"jsonrpc\":")),
         ("trailing content", ParserKit.Utf8("""[{"jsonrpc":"2.0","id":1,"method":"a"}] x""")),
         ("empty", []),
+
+        // §5.7 malformed row (R1: 0 B) and the §17.6 MalformedInput classes, through every entry point.
+        ("truncated mid-string", ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"to":"0x00000000000000""")),
+        ("truncated after a colon", ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":""")),
+        ("truncated before the final brace", ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]""")),
+        ("trailing object", ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"}{"jsonrpc":"2.0","id":2,"method":"a"}""")),
+        ("bad utf-8 FF", [.. ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"""), 0xFF, .. ParserKit.Utf8("\"}")]),
+        ("overlong utf-8 C0 AF", [.. ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"""), 0xC0, 0xAF, .. ParserKit.Utf8("\"}")]),
+        ("depth 33", ParserKit.Utf8("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"params\":" + Walk.WalkKit.Nest(32) + "}")),
+        ("depth 1000", ParserKit.Utf8("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"params\":" + Walk.WalkKit.Nest(999) + "}")),
+        ("syntax error in item 100", ParserKit.Utf8(ParserKit.Batch(99)[..^1] + ",{\"jsonrpc\":\"2.0\",\"id\":100,\"method\":}]")),
+    ];
+
+    // The status each malformed vector must reach, so the allocation rows above measure the rejection path.
+    private static readonly (string Name, RpcParseStatus Status)[] MalformedStatuses =
+    [
+        ("malformed batch", RpcParseStatus.InvalidJson),
+        ("trailing content", RpcParseStatus.TrailingContent),
+        ("truncated mid-string", RpcParseStatus.InvalidJson),
+        ("truncated after a colon", RpcParseStatus.InvalidJson),
+        ("truncated before the final brace", RpcParseStatus.InvalidJson),
+        ("trailing object", RpcParseStatus.TrailingContent),
+        ("bad utf-8 FF", RpcParseStatus.InvalidUtf8),
+        ("overlong utf-8 C0 AF", RpcParseStatus.InvalidUtf8),
+        ("depth 33", RpcParseStatus.DepthExceeded),
+        ("depth 1000", RpcParseStatus.DepthExceeded),
+        ("syntax error in item 100", RpcParseStatus.InvalidJson),
     ];
 
     public static IEnumerable<object[]> Modes => [[false], [true]];
+
+    // §18 4 MiB raw transaction through the stream entry point: progressive growth up to the limit, every growth buffer
+    // from the large pool. Measured across all threads, so a deadline timer or pool work elsewhere would count.
+    [TestMethod]
+    [DataRow(nameof(Entry.Span))]
+    [DataRow(nameof(Entry.Borrowed))]
+    [DataRow(nameof(Entry.Stream))]
+    [DataRow("StreamWithDeclaredLength")]
+    public void FourMiBRawTransaction_AllocatesNothingAfterWarmUp(string entryName)
+    {
+        bool declared = entryName == "StreamWithDeclaredLength";
+        entryName = declared ? nameof(Entry.Stream) : entryName;
+        Entry entry = Enum.Parse<Entry>(entryName);
+        const string Prefix = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_sendRawTransaction\",\"params\":[\"0x";
+        const string Suffix = "\"]}";
+        int digits = ((4 << 20) - Prefix.Length - Suffix.Length) & ~1;
+        byte[] payload = ParserKit.Utf8(Prefix + new string('a', digits) + Suffix);
+        Assert.HasCount(4 << 20, payload, "exactly the default request limit");
+        RpcBufferPool pool = EnvelopeTestKit.NewPool(capacity: 4, poison: false);
+        RpcParser parser = Parser(pool, sink: null);
+        ScriptedStream stream = new(payload, chunk: 64 * 1024);
+        ReadOnlySequence<byte> sequence = new(payload);
+        using (Parsed check = ParserKit.Parse(parser, payload, entry))
+        {
+            Assert.AreEqual(RpcParseStatus.Success, check.Status);
+            Assert.AreEqual(RpcMessageStatus.Success, check[0].Status);
+        }
+
+        for (int i = 0; i < 5; i++)
+        {
+            ParseFourMiB(parser, entry, payload, sequence, stream, declared);
+        }
+
+        long least = long.MaxValue;
+        for (int round = 0; round < 5 && least != 0; round++)
+        {
+            long before = GC.GetTotalAllocatedBytes(precise: true);
+            for (int i = 0; i < 10; i++)
+            {
+                ParseFourMiB(parser, entry, payload, sequence, stream, declared);
+            }
+
+            least = Math.Min(least, GC.GetTotalAllocatedBytes(precise: true) - before);
+        }
+
+        Assert.AreEqual(0, least);
+        Assert.AreEqual(0, pool.OutstandingBytes);
+    }
+
+    [TestMethod]
+    public void MalformedVectors_ReachTheirStatus_OnEveryEntryPoint()
+    {
+        RpcParser parser = ParserKit.Parser();
+        foreach ((string name, RpcParseStatus status) in MalformedStatuses)
+        {
+            byte[] payload = Vectors.Single(v => v.Name == name).Payload;
+            foreach (Entry entry in ParserKit.AllEntries)
+            {
+                using Parsed parsed = ParserKit.Parse(parser, payload, entry);
+                Assert.AreEqual(status, parsed.Status, $"{name} via {entry}");
+            }
+        }
+    }
 
     [TestMethod]
     [DynamicData(nameof(Modes))]
@@ -165,6 +255,30 @@ public sealed class ParserAllocationTests
     {
         RpcEventHub.Builder? hub = sink is null ? null : new RpcEventHub.Builder().AddSink(sink).SetRateLimit(0);
         return new RpcParser(ParserKit.Options(ParserKit.Strict, pool, hub), ParserKit.Registry);
+    }
+
+    private static void ParseFourMiB(RpcParser parser, Entry entry, byte[] payload, in ReadOnlySequence<byte> sequence, ScriptedStream stream, bool declared)
+    {
+        if (!declared)
+        {
+            ParseOnce(parser, entry, payload, sequence, stream);
+            return;
+        }
+
+        stream.Reset();
+        ValueTask<RpcParseResult> read = parser.ParseRequestAsync(stream, payload.Length, Allocating, CancellationToken.None);
+        if (!read.IsCompletedSuccessfully)
+        {
+            throw new InvalidOperationException("A declared-length read of a stream that never yields must complete synchronously.");
+        }
+
+        RpcParseResult result = read.Result;
+        if (!result.IsSuccess)
+        {
+            throw new InvalidOperationException($"Unexpected result {result.Status}.");
+        }
+
+        result.Envelope.Dispose();
     }
 
     // Parse and dispose, with nothing allocated on the test side.

@@ -4,7 +4,7 @@ Allocation-free JSON-RPC 2.0 codec, interception pipeline and HTTP/WebSocket tra
 
 ## Status
 
-Version 0.0.1 contains build scaffolding only and no public API. Do not depend on it yet. Publishing to nuget.org stays blocked until `EccentricWare.Web3.DataTypes` ships without its EF Core dependency.
+Version 0.1.0 (phase P1) contains the request side of the codec: buffers and pooling, the envelope handle, ingest, the request parser with its limits, profiles and dialects, the error writers and the event hub. Method classification, EVM extraction, responses, the pipeline and transports arrive in later phases. The API may still break before 1.0. Do not depend on it yet. Publishing to nuget.org stays blocked until `EccentricWare.Web3.DataTypes` ships without its EF Core dependency.
 
 ## Build and test
 

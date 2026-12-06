@@ -10,7 +10,7 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <Deterministic>true</Deterministic>
-    <Version>0.0.1</Version>
+    <Version>0.1.0</Version>
     <!-- Only the library is packed; it opts back in. -->
     <IsPackable>false</IsPackable>
     <RepoRoot>$(MSBuildThisFileDirectory)</RepoRoot>
