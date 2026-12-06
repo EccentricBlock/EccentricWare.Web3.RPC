@@ -18,17 +18,27 @@ public readonly struct RpcParseResult
     }
 
     /// <summary>
-    /// <see langword="true"/> only when <see cref="Status"/> is <see cref="RpcParseStatus.Success"/> and
-    /// <see cref="Envelope"/> is valid. Use it, or check <see cref="RpcEnvelope.IsValid"/>, before forwarding: a
-    /// <c>default</c> result reports <see cref="RpcParseStatus.Success"/> with no envelope. Individual messages can
-    /// still fail; check each message's status too (§6.8).
+    /// <see langword="true"/> when the payload-level status (<see cref="Status"/>) is <see cref="RpcParseStatus.Success"/>
+    /// and <see cref="Envelope"/> is valid. A <c>default</c> result reports <see cref="RpcParseStatus.Success"/> with no
+    /// envelope, so it gives <see langword="false"/>.
     /// </summary>
+    /// <remarks>
+    /// <b>It does not mean every message is valid.</b> A payload-level <see cref="RpcParseStatus.Success"/> can carry
+    /// failed messages: a single message in every profile, <c>Strict</c> included, reports its failure on the message
+    /// and leaves the payload status at <see cref="RpcParseStatus.Success"/>; and a batch in a profile that isolates
+    /// failing items (<c>Compatible</c>, <c>Permissive</c>) keeps its failed items beside the valid ones. Before you
+    /// forward anything, check each message's <see cref="RpcMessage.Status"/> (§6.8, §15.3), or let
+    /// <see cref="Writing.RpcErrorWriter.TryWriteRejection"/> decide.
+    /// </remarks>
     public bool IsSuccess => Status == RpcParseStatus.Success && Envelope.IsValid;
 
     /// <summary>The payload-level status: always <c>Error.Status</c>.</summary>
     public RpcParseStatus Status => Error.Status;
 
-    /// <summary>The envelope. Valid whenever ingest succeeded, even when <see cref="Status"/> is a failure; <c>default</c> otherwise. Dispose it when valid.</summary>
+    /// <summary>
+    /// The envelope. Valid whenever ingest succeeded, even when <see cref="Status"/> is a failure, except for
+    /// <see cref="RpcParseStatus.PayloadEmpty"/>; <c>default</c> otherwise. Dispose it when valid.
+    /// </summary>
     public RpcEnvelope Envelope { get; }
 
     /// <summary>Where the parse failed and why.</summary>

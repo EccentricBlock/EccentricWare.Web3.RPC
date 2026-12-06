@@ -72,17 +72,23 @@ public ref struct RpcErrorWriter
     /// <param name="mapping">The codes and messages, usually <see cref="RpcErrorMapping.Default"/>.</param>
     /// <param name="output">The destination for the response body.</param>
     /// <param name="rejected">
-    /// On <see cref="RpcWriteStatus.Success"/>: <see langword="true"/> when the parse rejected everything, so
-    /// <paramref name="output"/> holds the complete response body (never empty) and nothing in the payload may be
-    /// forwarded; <see langword="false"/> when nothing was written because at least one valid message (a request or a
-    /// notification) survives. That covers a fully successful envelope, and a batch whose profile isolates failing items
-    /// (<c>IsolateNonObjectBatchItems</c>) and keeps its valid ones. Forward the valid messages then; the batch merger
-    /// (§11.5) writes the response and answers any failed items. <see langword="false"/> on every other result.
+    /// Whether to forward nothing. It fails closed: it is <see langword="false"/> only on
+    /// <see cref="RpcWriteStatus.Success"/> with nothing to reject.
+    /// <list type="bullet">
+    /// <item><see langword="true"/> with <see cref="RpcWriteStatus.Success"/>: the parse rejected everything, and
+    /// <paramref name="output"/> holds the complete response body (never empty). Send it, and forward nothing.</item>
+    /// <item><see langword="true"/> with any other result: do not forward. Nothing usable was written, so discard
+    /// <paramref name="output"/> and send a generic error (for example HTTP 500 or 503) or close the connection.</item>
+    /// <item><see langword="false"/> (only with <see cref="RpcWriteStatus.Success"/>): nothing was written because at
+    /// least one valid message (a request or a notification) survives. That covers a fully successful envelope, and a
+    /// batch whose profile isolates failing items (<c>IsolateNonObjectBatchItems</c>) and keeps its valid ones. Forward
+    /// the valid messages; the batch merger (§11.5) writes the response and answers any failed items.</item>
+    /// </list>
     /// </param>
     /// <param name="httpStatus">
-    /// The suggested HTTP status (§7.4) when <paramref name="rejected"/> is <see langword="true"/>: the payload status's
-    /// row for a single error object (400, 408, 413 or 503, else 200), and 200 for an array or a message-level error.
-    /// 0 otherwise.
+    /// The suggested HTTP status (§7.4) on <see cref="RpcWriteStatus.Success"/> with <paramref name="rejected"/>
+    /// <see langword="true"/>: the payload status's row for a single error object (400, 408, 413 or 503, else 200), and
+    /// 200 for an array or a message-level error. 0 otherwise, including every failure.
     /// </param>
     /// <returns>
     /// <see cref="RpcWriteStatus.Success"/>, with <paramref name="rejected"/> saying whether a response was written;
@@ -90,7 +96,8 @@ public ref struct RpcErrorWriter
     /// envelope with another status, or a <c>default</c> envelope with <c>Success</c> or an undefined status), the
     /// envelope is not a request, or the envelope cannot be framed (a <c>Success</c> envelope with no messages, an exposed
     /// id that fails the writers' id check, or a non-batch envelope with more than one message); <see cref="RpcWriteStatus.ResourceExhausted"/> when the output
-    /// refuses the space. After a failure the output may hold part of a batch: discard it (§11.1).
+    /// refuses the space. After a failure the output may hold part of a batch: discard it (§11.1). Every failure sets
+    /// <paramref name="rejected"/> to <see langword="true"/>, so a caller that branches on it alone never forwards.
     /// </returns>
     /// <remarks>
     /// <para>What gets written:</para>
@@ -132,6 +139,26 @@ public ref struct RpcErrorWriter
     {
         ArgumentNullException.ThrowIfNull(mapping);
         ArgumentNullException.ThrowIfNull(output);
+        RpcWriteStatus result = TryWriteRejectionCore(envelope, status, mapping, output, out rejected, out httpStatus);
+        if (result != RpcWriteStatus.Success)
+        {
+            // Fail closed: whatever went wrong, the answer is "do not forward" (an InvalidJson payload whose error
+            // the output refused must not read as "nothing to reject").
+            rejected = true;
+            httpStatus = 0;
+        }
+
+        return result;
+    }
+
+    private static RpcWriteStatus TryWriteRejectionCore(
+        RpcEnvelope envelope,
+        RpcParseStatus status,
+        RpcErrorMapping mapping,
+        IBufferWriter<byte> output,
+        out bool rejected,
+        out int httpStatus)
+    {
         rejected = false;
         httpStatus = 0;
         if (envelope.IsDefault)

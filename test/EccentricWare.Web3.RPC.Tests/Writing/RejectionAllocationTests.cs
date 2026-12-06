@@ -103,7 +103,7 @@ public sealed class RejectionAllocationTests
             Reset(output);
             RpcWriteStatus status = RpcErrorWriter.TryWriteRejection(parsed[i].Envelope, parsed[i].Returned, RpcErrorMapping.Default, output, out bool rejected, out _);
             Assert.AreEqual(expectRejected[i] ? rejectedStatus : RpcWriteStatus.Success, status, $"payload {i}");
-            Assert.AreEqual(expectRejected[i] && rejectedStatus == RpcWriteStatus.Success, rejected, $"payload {i}");
+            Assert.AreEqual(expectRejected[i], rejected, $"payload {i}: a rejection, written or refused, is never \"forward\"");
         }
 
         Reset(output);

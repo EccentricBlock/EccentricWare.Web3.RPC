@@ -15,7 +15,7 @@ namespace EccentricWare.Web3.RPC.Parsing;
 /// <para>
 /// Order: payload limit, empty body, BOM (§6.5 L602), <c>Utf8.IsValid</c> (I1), then one pass of
 /// <see cref="JsonTokenizer"/> (I2), which validates every byte and enforces <c>MaxDepth</c>. Nothing is skipped: every
-/// object at every depth goes through a per-depth <see cref="DuplicateKeySet"/> (I5, I7, I8) and the member limit.
+/// object at every depth goes through duplicate detection (<see cref="DuplicateKeySet"/>, I5, I7, I8; see <see cref="RequestWalkScratch"/>) and the member limit.
 /// After the root closes, the bytes after it must be whitespace (I3). Syntax failures (<c>InvalidUtf8</c>,
 /// <c>InvalidJson</c>, <c>DepthExceeded</c>) and every other payload-level status below <c>InvalidItem</c> leave the
 /// envelope with no messages, so no id is exposed (§7.1), and writers answer with one error object (§6.7).
@@ -302,6 +302,7 @@ internal static class RpcRequestWalk
         if (BatchIds.MarkDuplicates(state, scratch, out int duplicate, out int duplicateOffset) != RpcParseStatus.Success)
         {
             // A budget refusal: the duplicate check could not run, so the batch is not accepted.
+            state.RecordBudgetRefusal();
             state.ClearMessages();
             return Fail(state, RpcParseStatus.ResourceExhausted, 0);
         }
@@ -385,6 +386,11 @@ internal static class RpcRequestWalk
 
         RpcMessage message = walk.Finish(registry, out int errorOffset, out bool errorInMemberName);
         int index = state.AddMessage(message);
+        if (walk.BudgetRefused)
+        {
+            // Recorded even when a lower status masks ArenaExhausted, so event 1006 still fires (§13.4).
+            state.RecordBudgetRefusedMessage(index);
+        }
         if (message.Status != RpcMessageStatus.Success)
         {
             state.SetMessageErrorOffset(index, errorOffset);
@@ -558,6 +564,7 @@ internal static class RpcRequestWalk
         private int _paramsCount;
         private bool _paramsLimitHit;
         private int _responseMemberOffset;
+        private bool _budgetRefused;
 
         public MessageWalk(EnvelopeState state, RequestWalkScratch scratch, RpcParserOptions options, int objectDepth, int objectStart)
         {
@@ -585,6 +592,9 @@ internal static class RpcRequestWalk
 
         /// <summary>The offset of the first <c>result</c> or <c>error</c> member name (I12), or -1 when there is none.</summary>
         public readonly int ResponseMemberOffset => _responseMemberOffset;
+
+        /// <summary>Whether this message's walk was refused memory, whatever status it reports.</summary>
+        public readonly bool BudgetRefused => _budgetRefused;
 
         public void OnToken(ref JsonTokenizer reader)
         {
@@ -756,6 +766,14 @@ internal static class RpcRequestWalk
             }
         }
 
+        // ArenaExhausted, also kept apart from the status so a lower status cannot hide the refusal from event 1006.
+        private void RecordRefusal(int offset)
+        {
+            _budgetRefused = true;
+            _state.RecordBudgetRefusal();
+            Record(RpcMessageStatus.ArenaExhausted, offset);
+        }
+
         private void OnEnvelopeKey(ReadOnlySpan<byte> raw, int offset)
         {
             _member = MemberIgnored;
@@ -870,7 +888,7 @@ internal static class RpcRequestWalk
                     Record(RpcMessageStatus.InvalidEscape, offset, inMemberName: true);
                     return DuplicateKeyKind.None;
                 case DuplicateKeySetStatus.BudgetExhausted:
-                    Record(RpcMessageStatus.ArenaExhausted, offset);
+                    RecordRefusal(offset);
                     return DuplicateKeyKind.None;
                 default:
                     return duplicate;
@@ -1143,7 +1161,7 @@ internal static class RpcRequestWalk
             if (arena.TryReserve(raw.Length, out Span<byte> destination) != RpcMessageStatus.Success)
             {
                 ValidateEscapes(raw, offset);
-                Record(RpcMessageStatus.ArenaExhausted, offset);
+                RecordRefusal(offset);
                 return false;
             }
 

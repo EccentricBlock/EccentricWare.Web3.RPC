@@ -285,6 +285,7 @@ public sealed class RejectionGoldenTests
         // Every other payload-level status: one error object with id null (§7.1), and its §7.4 HTTP status.
         Add("payload empty", S, string.Empty, RpcParseStatus.PayloadEmpty, NullInvalidRequest, 400);
         Add("payload whitespace only", S, " \r\n\t", RpcParseStatus.PayloadEmpty, NullInvalidRequest, 400);
+        AddBytes("payload bom only", C, [0xEF, 0xBB, 0xBF], RpcParseStatus.PayloadEmpty, NullInvalidRequest, 400);
         AddBytes("invalid utf-8", S, [.. ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"""), 0x22, 0xFF, 0x22, 0x7D], RpcParseStatus.InvalidUtf8, NullParseError, 400);
         Add("depth exceeded", S, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\",\"params\":" + Walk.WalkKit.Nest(32) + "}", RpcParseStatus.DepthExceeded, NullParseError, 400);
         Add("trailing content", C, """{"jsonrpc":"2.0","id":1,"method":"m"}x""", RpcParseStatus.TrailingContent, NullParseError, 400);

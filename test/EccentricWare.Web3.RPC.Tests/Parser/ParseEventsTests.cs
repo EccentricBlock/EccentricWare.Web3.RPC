@@ -1,3 +1,4 @@
+using EccentricWare.Web3.RPC.Buffers;
 using EccentricWare.Web3.RPC.Diagnostics;
 using EccentricWare.Web3.RPC.Ingest;
 using EccentricWare.Web3.RPC.Methods;
@@ -256,6 +257,93 @@ public sealed class ParseEventsTests
         RpcParser parser = ParserKit.Parser(events: new RpcEventHub.Builder());
         using Parsed p = ParserKit.Parse(parser, ParserKit.Utf8("[" + Call + "]"));
         Assert.AreEqual(RpcParseStatus.Success, p.Status);
+    }
+
+    // Review finding: the arena's first chunk (4 KiB) does not fit a 1,000-byte budget, so unescaping this method is
+    // refused. Every message below is walked with that refusal, whatever status it ends up reporting.
+    private static readonly string EscapedMethod = string.Concat(Enumerable.Repeat("\\u0061", 20));
+
+    [TestMethod]
+    public void RefusalMaskedByALowerMessageStatus_StillEmitsOneResourceEvent()
+    {
+        var sink = new ParseEventSink();
+        RpcBufferPool pool = EnvelopeTestKit.NewPool(budget: 1_000);
+        RpcParser parser = ParserKit.Parser(ParserKit.Compatible, pool, ParseEventSink.Hub(sink));
+        string json = "{\"jsonrpc\":\"2.0\",\"id\":1,\"id\":2,\"method\":\"" + EscapedMethod + "\"}";
+        using (Parsed p = ParserKit.Parse(parser, ParserKit.Utf8(json)))
+        {
+            Assert.AreEqual(RpcParseStatus.Success, p.Status);
+            Assert.AreEqual(RpcMessageStatus.DuplicateMember, p[0].Status, "DuplicateMember (5) outranks ArenaExhausted (32)");
+        }
+
+        AssertIds(sink, (2001, 0), (1002, 0), (1003, 0), (1006, 0), (1004, -1));
+        ParseEvent resources = sink.Events[3];
+        Assert.AreEqual((int)RpcMessageStatus.ArenaExhausted, resources.Status);
+        Assert.AreEqual(RpcStatusKind.Message, resources.StatusKind);
+        Assert.AreEqual(1, resources.Count);
+        Assert.AreEqual(RpcEventCategory.Resources, resources.Category);
+        Assert.AreEqual(0, pool.OutstandingBytes);
+    }
+
+    [TestMethod]
+    public void RefusalInABatchThatEndsInTrailingContent_StillEmitsOneResourceEvent()
+    {
+        var sink = new ParseEventSink();
+        RpcParser parser = ParserKit.Parser(ParserKit.Compatible, EnvelopeTestKit.NewPool(budget: 1_000), ParseEventSink.Hub(sink));
+        string item = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + EscapedMethod + "\"}";
+        using (Parsed p = ParserKit.Parse(parser, ParserKit.Utf8("[" + item + "," + item.Replace("\"id\":1", "\"id\":2", StringComparison.Ordinal) + "] x")))
+        {
+            p.AssertSingleErrorObject(RpcParseStatus.TrailingContent, p.OffsetOf("x"));
+        }
+
+        // The messages are gone (§7.1), so the event names no message; it still fires, once, before 1001 and 1004.
+        AssertIds(sink, (1006, -1), (1001, -1), (1004, -1));
+        Assert.AreEqual((int)RpcMessageStatus.ArenaExhausted, sink.Events[0].Status);
+        Assert.AreEqual(0, sink.Events[0].Count);
+    }
+
+    [TestMethod]
+    public void RefusalsInSeveralMessages_EmitOneEvent_CountingThem()
+    {
+        // Item 0 is refused but reports DuplicateMember; item 1 is clean; item 2 reports ArenaExhausted.
+        var sink = new ParseEventSink();
+        RpcParser parser = ParserKit.Parser(ParserKit.Compatible, EnvelopeTestKit.NewPool(budget: 1_000), ParseEventSink.Hub(sink));
+        string masked = "{\"jsonrpc\":\"2.0\",\"id\":1,\"id\":5,\"method\":\"" + EscapedMethod + "\"}";
+        string clean = """{"jsonrpc":"2.0","id":2,"method":"m"}""";
+        string refused = "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"" + EscapedMethod + "\"}";
+        using (Parsed p = ParserKit.Parse(parser, ParserKit.Utf8("[" + masked + "," + clean + "," + refused + "]")))
+        {
+            Assert.AreEqual(RpcMessageStatus.DuplicateMember, p[0].Status);
+            Assert.AreEqual(RpcMessageStatus.Success, p[1].Status);
+            Assert.AreEqual(RpcMessageStatus.ArenaExhausted, p[2].Status);
+        }
+
+        ParseEvent[] resources = [.. sink.Events.Where(e => e.Id == RpcEventId.ResourceExhausted)];
+        Assert.HasCount(1, resources);
+        Assert.AreEqual(0, resources[0].MessageIndex, "the first refused message, even though it reports another status");
+        Assert.AreEqual(2, resources[0].Count);
+    }
+
+    [TestMethod]
+    public void NoRefusal_EmitsNoResourceEvent_AndAPooledStateForgetsAnEarlierOne()
+    {
+        var sink = new ParseEventSink();
+        RpcBufferPool pool = EnvelopeTestKit.NewPool(budget: 1_000, capacity: 1);
+        RpcParser parser = ParserKit.Parser(ParserKit.Compatible, pool, ParseEventSink.Hub(sink));
+        using (ParserKit.Parse(parser, ParserKit.Utf8("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + EscapedMethod + "\"}")))
+        {
+        }
+
+        Assert.AreEqual(1, sink.Events.Count(e => e.Id == RpcEventId.ResourceExhausted));
+        sink.Clear();
+
+        // The same pooled state, reused: its refusal record was reset.
+        using (Parsed p = ParserKit.Parse(parser, ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"id":2,"method":"m"}""")))
+        {
+            Assert.AreEqual(RpcMessageStatus.DuplicateMember, p[0].Status);
+        }
+
+        Assert.AreEqual(0, sink.Events.Count(e => e.Id == RpcEventId.ResourceExhausted));
     }
 
     private static void AssertIds(ParseEventSink sink, params (int Id, int MessageIndex)[] expected)

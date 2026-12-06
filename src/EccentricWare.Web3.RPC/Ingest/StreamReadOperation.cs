@@ -457,6 +457,14 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
                 RpcParseError error = parseStep.Parse(_state);
                 _state.Status = error.Status;
                 exception = null;
+                if (error.Status == RpcParseStatus.PayloadEmpty)
+                {
+                    // A whitespace-only or BOM-only body: PayloadEmpty never comes with an envelope (§7.1), so the
+                    // state goes back like an ingest failure's. The parse step has already emitted its events.
+                    recycle = true;
+                    return new RpcParseResult(default, error);
+                }
+
                 recycle = false;
                 return new RpcParseResult(_state.CreateEnvelope(), error);
             }

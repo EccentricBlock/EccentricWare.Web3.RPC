@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Text;
 using EccentricWare.Web3.RPC.Buffers;
+using EccentricWare.Web3.RPC.Parsing;
 using EccentricWare.Web3.RPC.Tests.Envelope;
 using EccentricWare.Web3.RPC.Tests.Parser;
 using EccentricWare.Web3.RPC.Writing;
@@ -111,7 +112,7 @@ public sealed class RejectionContractTests
         WriterAssert.Golden(E("null", -32600, "Invalid Request"), Encoding.UTF8.GetBytes(rejection.Body));
     }
 
-    // Envelopes no parse produces, which the writer cannot frame: each is refused with InvalidArgument, never reported as
+    // Envelopes no parse produces, which the writer cannot frame: each is refused with InvalidArgument and rejected, never reported as
     // "not rejected" (which would tell the caller to forward) nor as the batch writer's InvalidState.
     [TestMethod]
     public void ExposedIdThatFailsTheIdCheck_IsInvalidArgument()
@@ -122,7 +123,7 @@ public sealed class RejectionContractTests
         Rejection rejection = WriteState(envelope, RpcParseStatus.Success);
 
         Assert.AreEqual(RpcWriteStatus.InvalidArgument, rejection.Status, "the id token is '{'");
-        Assert.IsFalse(rejection.Rejected);
+        Assert.IsTrue(rejection.Rejected, "a failure fails closed: do not forward");
         Assert.AreEqual(0, rejection.HttpStatus);
     }
 
@@ -135,7 +136,7 @@ public sealed class RejectionContractTests
         Rejection rejection = WriteState(envelope, RpcParseStatus.Success);
 
         Assert.AreEqual(RpcWriteStatus.InvalidArgument, rejection.Status);
-        Assert.IsFalse(rejection.Rejected);
+        Assert.IsTrue(rejection.Rejected, "a failure fails closed: do not forward");
         Assert.AreEqual(0, rejection.HttpStatus);
     }
 
@@ -148,7 +149,7 @@ public sealed class RejectionContractTests
         Rejection rejection = WriteState(envelope, RpcParseStatus.InvalidItem);
 
         Assert.AreEqual(RpcWriteStatus.InvalidArgument, rejection.Status);
-        Assert.IsFalse(rejection.Rejected);
+        Assert.IsTrue(rejection.Rejected, "a failure fails closed: do not forward");
         Assert.AreEqual(0, rejection.HttpStatus);
     }
 
@@ -165,8 +166,84 @@ public sealed class RejectionContractTests
         RpcWriteStatus status = RpcErrorWriter.TryWriteRejection(parsed.Envelope, parsed.Returned, RpcErrorMapping.Default, output, out bool rejected, out int httpStatus);
 
         Assert.AreEqual(RpcWriteStatus.ResourceExhausted, status);
-        Assert.IsFalse(rejected);
+        Assert.IsTrue(rejected, "a refused output fails closed: do not forward");
         Assert.AreEqual(0, httpStatus);
+    }
+
+    // Review finding: a caller can be made to see a refused output (a large rejection under a tight budget). One that
+    // branches on `rejected` alone must not forward the rejected payload.
+    [TestMethod]
+    [DataRow("{", RpcParseStatus.InvalidJson)]
+    [DataRow("", RpcParseStatus.PayloadEmpty)]
+    [DataRow("[1,2]", RpcParseStatus.InvalidItem)]
+    public void ResourceExhausted_OnARejectedPayload_IsRejectedWithNoBody(string json, RpcParseStatus expected)
+    {
+        using Parsed parsed = ParserKit.Parse(json);
+        Assert.AreEqual(expected, parsed.Returned);
+        using PooledBufferWriter output = new(WriterAssert.BudgetPool(16));
+
+        RpcWriteStatus status = RpcErrorWriter.TryWriteRejection(parsed.Envelope, parsed.Returned, RpcErrorMapping.Default, output, out bool rejected, out int httpStatus);
+
+        Assert.AreEqual(RpcWriteStatus.ResourceExhausted, status);
+        Assert.IsTrue(rejected, "do not forward");
+        Assert.AreEqual(0, httpStatus);
+    }
+
+    [TestMethod]
+    [DataRow(true, RpcParseStatus.Success, DisplayName = "default envelope with Success")]
+    [DataRow(false, RpcParseStatus.InvalidJson, DisplayName = "valid envelope, mismatched status")]
+    public void InvalidArgument_IsRejectedWithNoBody(bool defaultEnvelope, RpcParseStatus status)
+    {
+        using Parsed parsed = ParserKit.Parse("""{"jsonrpc":"2.0","id":1,"method":"m"}""");
+        RpcEnvelope envelope = defaultEnvelope ? default : parsed.Envelope;
+        ArrayBufferWriter<byte> output = new();
+
+        RpcWriteStatus result = RpcErrorWriter.TryWriteRejection(envelope, status, RpcErrorMapping.Default, output, out bool rejected, out int httpStatus);
+
+        Assert.AreEqual(RpcWriteStatus.InvalidArgument, result);
+        Assert.IsTrue(rejected, "do not forward");
+        Assert.AreEqual(0, httpStatus);
+        Assert.AreEqual(0, output.WrittenCount);
+    }
+
+    // The contract in one sweep: rejected = false only with Success, and then nothing was written.
+    [TestMethod]
+    public void RejectedIsFalse_OnlyOnSuccess_WithNothingWritten()
+    {
+        string[] payloads =
+        [
+            "", " ", "{", "[]", "[1]", "{}", "x",
+            """{"jsonrpc":"2.0","id":1,"method":"m"}""",
+            """{"jsonrpc":"2.0","id":1}""",
+            """[{"jsonrpc":"2.0","id":1,"method":"m"},{"jsonrpc":"2.0","id":2}]""",
+            """[{"jsonrpc":"2.0","method":"m"}]""",
+        ];
+        int notRejected = 0;
+        foreach (RpcParserOptions options in new[] { ParserKit.Strict, ParserKit.Compatible })
+        {
+            foreach (string json in payloads)
+            {
+                using Parsed parsed = ParserKit.Parse(ParserKit.Parser(options), ParserKit.Utf8(json));
+                foreach (long budget in new[] { 16L, long.MaxValue })
+                {
+                    using PooledBufferWriter output = new(WriterAssert.BudgetPool(budget));
+                    RpcWriteStatus status = RpcErrorWriter.TryWriteRejection(parsed.Envelope, parsed.Returned, RpcErrorMapping.Default, output, out bool rejected, out _);
+                    if (!rejected)
+                    {
+                        notRejected++;
+                        Assert.AreEqual(RpcWriteStatus.Success, status, json);
+                        Assert.AreEqual(0, output.WrittenCount, json);
+                    }
+                    else if (status != RpcWriteStatus.Success)
+                    {
+                        Assert.AreEqual(RpcWriteStatus.ResourceExhausted, status, json);
+                        Assert.AreEqual(16L, budget, json);
+                    }
+                }
+            }
+        }
+
+        Assert.IsGreaterThan(0, notRejected, "the sweep includes payloads with something to forward");
     }
 
     [TestMethod]
@@ -218,6 +295,7 @@ public sealed class RejectionContractTests
 
     private static void AssertNothingWritten(RpcWriteStatus expected, RpcEnvelope envelope, RpcParseStatus status)
     {
-        Assert.AreEqual(new Rejection(expected, string.Empty, false, 0), WriteState(envelope, status));
+        // Nothing written: "not rejected" only on Success; every failure fails closed.
+        Assert.AreEqual(new Rejection(expected, string.Empty, expected != RpcWriteStatus.Success, 0), WriteState(envelope, status));
     }
 }

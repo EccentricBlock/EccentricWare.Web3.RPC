@@ -15,7 +15,17 @@ namespace EccentricWare.Web3.RPC.Parsing;
 /// <b>Contract.</b> Every overload returns <c>error.Status</c>. When ingest succeeds, the envelope is valid even if the
 /// status is not <see cref="RpcParseStatus.Success"/>, and you must dispose it. When ingest fails
 /// (<see cref="RpcParseStatus.PayloadEmpty"/> to <see cref="RpcParseStatus.PayloadAborted"/>), the envelope is
-/// <c>default</c>. Check the message statuses as well as the envelope status (§6.8, §15.3).
+/// <c>default</c>. <see cref="RpcParseStatus.PayloadEmpty"/> always comes with a <c>default</c> envelope, including a
+/// whitespace-only or BOM-only body that only the walk detects. A <see cref="RpcParseStatus.ResourceExhausted"/> from the
+/// walk (the batch id check refused memory after ingest succeeded) comes with a valid envelope that holds no messages.
+/// Check the message statuses as well as the envelope status (§6.8, §15.3).
+/// </para>
+/// <para>
+/// <b>Error offsets.</b> <see cref="RpcParseStatus.PayloadTooLarge"/> points at the first byte past the limit,
+/// <c>MaxPayloadBytes</c>, on every overload, including a body stream that turns out longer than the limit. The one
+/// exception is <see cref="ParseRequestAsync"/> with a declared length above the limit: it is refused before any read,
+/// so the offset is 0. Other ingest failures carry 0 on the in-memory overloads and the bytes read so far on
+/// <see cref="ParseRequestAsync"/>.
 /// </para>
 /// <para>
 /// <b>Exceptions.</b> No input throws (G5). Only caller errors do: a <see langword="null"/> stream, a negative declared
@@ -25,7 +35,10 @@ namespace EccentricWare.Web3.RPC.Parsing;
 /// <para>
 /// <b>Exchange ids and events.</b> A context with <see cref="RpcParseContext.ExchangeId"/> 0 gets an id from
 /// <see cref="RpcEventHub.NextExchangeId"/>. Each parse emits its §13.4 events (1001 to 1006 and 2001) once, after the
-/// walk, through <see cref="RpcOptions.Events"/>.
+/// walk, through <see cref="RpcOptions.Events"/>. A parse that ends in an exception before its outcome is known (your
+/// cancellation, a stream that throws something other than an I/O or cancellation exception, a faulting clock or
+/// pool) emits none: no status describes it, and you see the exception. Only a supplied pool that throws while a
+/// state is returned after the events (an ingest failure or <see cref="RpcParseStatus.PayloadEmpty"/>) throws after them.
 /// </para>
 /// <para>
 /// <b>Allocations.</b> None after warm-up, for single messages and batches within the limits, on every overload (§5.7).
@@ -52,7 +65,7 @@ public sealed class RpcParser : IRpcPayloadParseStep
     /// <summary>Parses a request payload, copying it once into a pooled buffer (§5.6).</summary>
     /// <param name="utf8">The UTF-8 payload.</param>
     /// <param name="context">The protocol, transport, exchange id and connection id.</param>
-    /// <param name="envelope">The envelope: valid whenever ingest succeeded, otherwise <c>default</c>. Dispose a valid one.</param>
+    /// <param name="envelope">The envelope: valid whenever ingest succeeded and the status is not <see cref="RpcParseStatus.PayloadEmpty"/>, otherwise <c>default</c>. Dispose a valid one.</param>
     /// <param name="error">The payload-level result: status, absolute offset and message index (-1 at payload level).</param>
     /// <returns><c>error.Status</c>.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><c>context.Protocol</c> is <see cref="RpcProtocol.Unknown"/> or not a defined <see cref="RpcProtocol"/> value (§7.1, §20 Q10). Thrown before anything is rented or emitted.</exception>
@@ -67,7 +80,7 @@ public sealed class RpcParser : IRpcPayloadParseStep
     /// <summary>Parses a request payload held in one or more segments, copying it once into a pooled buffer (§5.6).</summary>
     /// <param name="utf8">The UTF-8 payload.</param>
     /// <param name="context">The protocol, transport, exchange id and connection id.</param>
-    /// <param name="envelope">The envelope: valid whenever ingest succeeded, otherwise <c>default</c>. Dispose a valid one.</param>
+    /// <param name="envelope">The envelope: valid whenever ingest succeeded and the status is not <see cref="RpcParseStatus.PayloadEmpty"/>, otherwise <c>default</c>. Dispose a valid one.</param>
     /// <param name="error">The payload-level result: status, absolute offset and message index (-1 at payload level).</param>
     /// <returns><c>error.Status</c>.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><c>context.Protocol</c> is <see cref="RpcProtocol.Unknown"/> or not a defined <see cref="RpcProtocol"/> value (§7.1, §20 Q10). Thrown before anything is rented or emitted.</exception>
@@ -87,7 +100,7 @@ public sealed class RpcParser : IRpcPayloadParseStep
     /// from the bytes the parser inspected.
     /// </param>
     /// <param name="context">The protocol, transport, exchange id and connection id.</param>
-    /// <param name="envelope">The envelope: valid whenever ingest succeeded, otherwise <c>default</c>. Dispose a valid one.</param>
+    /// <param name="envelope">The envelope: valid whenever ingest succeeded and the status is not <see cref="RpcParseStatus.PayloadEmpty"/>, otherwise <c>default</c>. Dispose a valid one.</param>
     /// <param name="error">The payload-level result: status, absolute offset and message index (-1 at payload level).</param>
     /// <returns><c>error.Status</c>.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><c>context.Protocol</c> is <see cref="RpcProtocol.Unknown"/> or not a defined <see cref="RpcProtocol"/> value (§7.1, §20 Q10). Thrown before anything is rented or emitted.</exception>
@@ -109,7 +122,8 @@ public sealed class RpcParser : IRpcPayloadParseStep
     /// <param name="cancellationToken">Your token. Its cancellation is the only outcome that throws (§20 Q1).</param>
     /// <returns>
     /// The result. On ingest success its envelope is valid and you must dispose it; on ingest failure (including
-    /// <see cref="RpcParseStatus.PayloadTimeout"/> and <see cref="RpcParseStatus.PayloadAborted"/>) it is <c>default</c>.
+    /// <see cref="RpcParseStatus.PayloadTimeout"/> and <see cref="RpcParseStatus.PayloadAborted"/>) and on
+    /// <see cref="RpcParseStatus.PayloadEmpty"/> (a whitespace-only or BOM-only body included) it is <c>default</c>.
     /// Await it exactly once.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="body"/> is <see langword="null"/>.</exception>
@@ -164,13 +178,27 @@ public sealed class RpcParser : IRpcPayloadParseStep
         catch (Exception)
         {
             // Not input (G5): a library bug or a faulting consumer clock. No handle exists, so the state goes back here.
-            Interlocked.Increment(ref state.Generation);
-            state.ReleaseAndReturn();
+            Recycle(state);
             throw;
+        }
+
+        if (error.Status == RpcParseStatus.PayloadEmpty)
+        {
+            // A whitespace-only or BOM-only body: PayloadEmpty never comes with an envelope, whoever detects it.
+            Recycle(state);
+            envelope = default;
+            return error.Status;
         }
 
         envelope = state.CreateEnvelope();
         return error.Status;
+    }
+
+    // No handle exists; moving the generation on keeps the released state off every issued generation.
+    private static void Recycle(EnvelopeState state)
+    {
+        Interlocked.Increment(ref state.Generation);
+        state.ReleaseAndReturn();
     }
 
     // The walk and its events. Duration covers the walk only, not ingest, so the sync and stream paths report the same thing.

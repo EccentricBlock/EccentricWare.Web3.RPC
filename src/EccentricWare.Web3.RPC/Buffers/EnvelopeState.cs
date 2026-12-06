@@ -109,6 +109,35 @@ internal sealed class EnvelopeState
     /// <summary>Whether the root is an array.</summary>
     internal bool IsBatch { get; set; }
 
+    /// <summary>
+    /// Whether the walk was refused memory: a rent the budget refused or the arena limit, anywhere (duplicate sets, arena,
+    /// batch id check). It survives a lower status that outranks the refusal and <see cref="ClearMessages"/>, so event
+    /// 1006 fires from it, not from the reported statuses (§13.4).
+    /// </summary>
+    internal bool BudgetRefused { get; private set; }
+
+    /// <summary>The index of the first message in the table whose walk was refused memory, or -1.</summary>
+    internal int FirstBudgetRefusedMessage { get; private set; } = -1;
+
+    /// <summary>The number of messages in the table whose walk was refused memory.</summary>
+    internal int BudgetRefusedMessages { get; private set; }
+
+    /// <summary>Records a refusal of memory to the walk (§5.5, §13.4 event 1006).</summary>
+    internal void RecordBudgetRefusal() => BudgetRefused = true;
+
+    /// <summary>Records that the walk of message <paramref name="index"/>, just added, was refused memory.</summary>
+    /// <param name="index">The message index.</param>
+    internal void RecordBudgetRefusedMessage(int index)
+    {
+        BudgetRefused = true;
+        if (FirstBudgetRefusedMessage < 0)
+        {
+            FirstBudgetRefusedMessage = index;
+        }
+
+        BudgetRefusedMessages++;
+    }
+
     /// <summary>The payload's protocol, from the parse context.</summary>
     internal RpcProtocol Protocol { get; private set; }
 
@@ -295,6 +324,10 @@ internal sealed class EnvelopeState
         _messages.Reset();
         _errorOffsets.Reset();
         _errorInMemberName.Reset();
+
+        // The refusal itself stays recorded (BudgetRefused); only the per-message records go with the messages.
+        FirstBudgetRefusedMessage = -1;
+        BudgetRefusedMessages = 0;
     }
 
     /// <summary>Appends a field.</summary>
@@ -596,6 +629,9 @@ internal sealed class EnvelopeState
         Status = default;
         Flags = default;
         IsBatch = false;
+        BudgetRefused = false;
+        FirstBudgetRefusedMessage = -1;
+        BudgetRefusedMessages = 0;
         Protocol = default;
         Direction = default;
         Transport = default;

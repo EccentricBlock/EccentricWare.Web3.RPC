@@ -5,6 +5,7 @@ using EccentricWare.Web3.RPC.Diagnostics;
 using EccentricWare.Web3.RPC.Parsing;
 using EccentricWare.Web3.RPC.Tests.Envelope;
 using EccentricWare.Web3.RPC.Tests.Ingest;
+using EccentricWare.Web3.RPC.Writing;
 
 namespace EccentricWare.Web3.RPC.Tests.Parser;
 
@@ -154,6 +155,129 @@ public sealed class RpcParserTests
         Assert.AreEqual(RpcParseStatus.Success, p.Returned);
         Assert.AreEqual(100, p.Count);
         Assert.AreEqual("100", p.Id(99));
+    }
+
+    // Review finding: the walk's PayloadEmpty (a whitespace-only or BOM-only body) came with a valid envelope, against
+    // the contract that PayloadEmpty, like every ingest failure, comes with a default one.
+    [TestMethod]
+    [DynamicData(nameof(Entries))]
+    public async Task WhitespaceOrBomOnlyBody_IsPayloadEmpty_WithADefaultEnvelope(Entry entry)
+    {
+        byte[][] bodies = [ParserKit.Utf8(" \r\n\t"), [0xEF, 0xBB, 0xBF], [0xEF, 0xBB, 0xBF, 0x20, 0x0A]];
+        foreach (byte[] body in bodies)
+        {
+            RpcBufferPool pool = EnvelopeTestKit.NewPool();
+            var sink = new ParseEventSink();
+            RpcParser parser = ParserKit.Parser(ParserKit.Compatible, pool, ParseEventSink.Hub(sink));
+            Parsed p = await ParserKit.ParseAsync(parser, body, entry);
+            string context = $"{entry}, {body.Length} bytes";
+
+            Assert.AreEqual(RpcParseStatus.PayloadEmpty, p.Returned, context);
+            Assert.AreEqual(new RpcParseError(RpcParseStatus.PayloadEmpty, 0, -1), p.Error, context);
+            Assert.AreEqual(default, p.Envelope, context);
+            Assert.AreEqual(0, pool.OutstandingBytes, $"the payload went back with the state: {context}");
+            Assert.AreEqual(1, pool.EnvelopeStates.Count, $"the state is back in the pool: {context}");
+
+            // Events still fire once: the walk ran, so they carry the body's length.
+            Assert.AreEqual("1001@-1,1004@-1", string.Join(",", sink.Events.Select(e => $"{e.Id.Value}@{e.MessageIndex}")), context);
+            Assert.IsTrue(sink.Events.All(e => e.Status == (int)RpcParseStatus.PayloadEmpty && e.Bytes == body.Length), context);
+
+            // The rejection writer takes the status separately, so the PayloadEmpty golden is unchanged.
+            ArrayBufferWriter<byte> output = new();
+            Assert.AreEqual(RpcWriteStatus.Success, RpcErrorWriter.TryWriteRejection(p.Envelope, p.Returned, RpcErrorMapping.Default, output, out bool rejected, out int httpStatus), context);
+            Assert.IsTrue(rejected, context);
+            Assert.AreEqual(400, httpStatus, context);
+            Assert.AreEqual("""{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid Request"}}""", Encoding.UTF8.GetString(output.WrittenSpan), context);
+        }
+    }
+
+    // Nit: PayloadTooLarge points at the first byte past the limit on every entry point. The one exception is a declared
+    // length above the limit, refused before any read, which has no position: 0. Pinned here and in RpcParser's docs.
+    [TestMethod]
+    public async Task PayloadTooLarge_Offset_IsTheLimit_OnEveryEntryPoint()
+    {
+        const int Limit = 16;
+        RpcParser parser = ParserKit.Parser(ParserKit.WithLimits(ParserKit.Strict, l => l with { MaxPayloadBytes = Limit }));
+        byte[] payload = ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"}""");
+        var expected = new RpcParseError(RpcParseStatus.PayloadTooLarge, Limit, -1);
+        foreach (Entry entry in ParserKit.AllEntries)
+        {
+            // The stream entries pass no declared length, so the body is read up to the limit and one byte past it.
+            Parsed p = await ParserKit.ParseAsync(parser, payload, entry);
+            Assert.AreEqual(expected, p.Error, entry.ToString());
+        }
+
+        RpcParseResult declaredAtLimit = await parser.ParseRequestAsync(new ScriptedStream(payload, chunk: 7), Limit, ParserKit.Context, CancellationToken.None);
+        Assert.AreEqual(expected, declaredAtLimit.Error, "declared length equal to the limit, more bytes sent");
+
+        RpcParseResult declaredOver = await parser.ParseRequestAsync(new ScriptedStream(payload, chunk: 7), payload.Length, ParserKit.Context, CancellationToken.None);
+        Assert.AreEqual(new RpcParseError(RpcParseStatus.PayloadTooLarge, 0, -1), declaredOver.Error, "refused before any read");
+    }
+
+    // Nit: a stream parse that ends in an exception has no status to report, so it emits no event; an I/O failure is a
+    // status (PayloadAborted) and emits 1001 and 1004 as usual (RpcParseEvents remarks).
+    [TestMethod]
+    public async Task StreamParseEndingInAnException_EmitsNoEvents()
+    {
+        RpcBufferPool pool = EnvelopeTestKit.NewPool();
+        var sink = new ParseEventSink();
+        RpcParser parser = ParserKit.Parser(pool: pool, events: ParseEventSink.Hub(sink));
+
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+            async () => await parser.ParseRequestAsync(new ThrowingStream(new InvalidOperationException("stream bug")), null, ParserKit.Context, CancellationToken.None));
+        Assert.IsEmpty(sink.Events, "a non-I/O stream exception");
+
+        using var cancel = new CancellationTokenSource();
+        await Assert.ThrowsAsync<OperationCanceledException>(
+            async () => await parser.ParseRequestAsync(new ThrowingStream(null, cancelOnRead: cancel), null, ParserKit.Context, cancel.Token));
+        Assert.IsEmpty(sink.Events, "the caller's cancellation mid-read");
+
+        RpcParseResult aborted = await parser.ParseRequestAsync(new ThrowingStream(new IOException("client abort")), null, ParserKit.Context, CancellationToken.None);
+        Assert.AreEqual(RpcParseStatus.PayloadAborted, aborted.Status);
+        Assert.AreEqual("1001@-1,1004@-1", string.Join(",", sink.Events.Select(e => $"{e.Id.Value}@{e.MessageIndex}")), "an I/O failure is a status");
+        Assert.AreEqual(0, pool.OutstandingBytes);
+    }
+
+    /// <summary>A body stream whose reads throw <paramref name="failure"/>, or cancel <paramref name="cancelOnRead"/> and return one byte.</summary>
+    private sealed class ThrowingStream(Exception? failure, CancellationTokenSource? cancelOnRead = null) : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (cancelOnRead is not null)
+            {
+                cancelOnRead.Cancel();
+                buffer.Span[0] = (byte)'{';
+                return ValueTask.FromResult(1);
+            }
+
+            return ValueTask.FromException<int>(failure!);
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     private static string Fingerprint(Parsed p)

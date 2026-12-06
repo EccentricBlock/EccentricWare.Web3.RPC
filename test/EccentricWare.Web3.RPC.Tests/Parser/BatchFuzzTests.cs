@@ -132,9 +132,12 @@ public sealed class BatchFuzzTests
         var text = new StringBuilder();
         text.Append(p.Status).Append('|').Append(p.Error.Offset).Append('|').Append(p.Error.MessageIndex);
         Assert.AreEqual(p.Error.Status, p.Returned, "the return value is error.Status");
-        if (p.Status == RpcParseStatus.PayloadEmpty && payload.Length == 0)
+        if (p.Status == RpcParseStatus.PayloadEmpty)
         {
-            Assert.IsFalse(p.Envelope.IsValid, "ingest failure: default envelope");
+            // Empty, whitespace-only or BOM-only: never an envelope, whether ingest or the walk found it.
+            Assert.IsFalse(p.Envelope.IsValid, "PayloadEmpty: default envelope");
+            ReadOnlySpan<byte> body = payload.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]) ? payload.AsSpan(3) : payload;
+            Assert.IsLessThan(0, body.IndexOfAnyExcept(" \t\r\n"u8), "only an empty body is PayloadEmpty");
             return text.ToString();
         }
 

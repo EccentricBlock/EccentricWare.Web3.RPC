@@ -121,8 +121,9 @@ internal static class RpcPayloadReader
     /// <param name="parseStep">The parse step to run after a successful read, and to tell about a failed one.</param>
     /// <param name="cancellationToken">The caller's token. Its cancellation is the only outcome that throws (§20 Q1).</param>
     /// <returns>
-    /// On ingest success, the step's outcome with a valid envelope the caller must dispose. On ingest failure, the status
-    /// with a <c>default</c> envelope (§7.1). Await it exactly once.
+    /// On ingest success, the step's outcome with a valid envelope the caller must dispose, except that a step outcome
+    /// of <see cref="RpcParseStatus.PayloadEmpty"/> (a whitespace-only or BOM-only body) comes with a <c>default</c>
+    /// envelope. On ingest failure, the status with a <c>default</c> envelope (§7.1). Await it exactly once.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="body"/>, <paramref name="options"/> or <paramref name="parseStep"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="declaredLength"/> is negative, or <paramref name="direction"/> is not defined.</exception>

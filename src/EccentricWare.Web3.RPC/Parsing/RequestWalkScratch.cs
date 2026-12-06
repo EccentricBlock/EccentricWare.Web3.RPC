@@ -1,22 +1,51 @@
+using System.Diagnostics;
 using EccentricWare.Web3.RPC.Buffers;
 
 namespace EccentricWare.Web3.RPC.Parsing;
 
 /// <summary>
 /// Reusable working storage for <see cref="RpcRequestWalk"/>, kept on a pooled <see cref="EnvelopeState"/> so a warm
-/// state walks without allocating (§5.7). It holds one <see cref="DuplicateKeySet"/> and one member counter per object
-/// depth (§6.3: per-envelope pooled scratch indexed by depth), the key-matching buffer, and two tokeniser depth stacks.
+/// state walks without allocating (§5.7). It holds the duplicate-key storage and one member counter per object depth
+/// (§6.3: per-envelope pooled scratch indexed by depth), the key-matching buffer, and two tokeniser depth stacks.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The main reader and the deferred <c>params</c> reader each get their own depth stack, so two live readers never
-/// share deep scratch (tokeniser scratch rule). Duplicate sets are created on first use at each depth and charge the
-/// state's <see cref="RpcBufferPool"/> for storage beyond their baseline. <see cref="Release"/> returns that storage;
-/// the walk calls it before it returns. Not thread-safe: one walk uses it at a time.
+/// share deep scratch (tokeniser scratch rule).
+/// </para>
+/// <para>
+/// <b>Duplicate sets and the budget (§5.5).</b> Each object depth below <see cref="BaselineDepths"/> gets its own
+/// <see cref="DuplicateKeySet"/>, created on first use, with a <see cref="DuplicateKeySet.BaselineBytes"/> baseline
+/// that is not charged to the budget. Every deeper object shares one set without a baseline, as a stack of frames
+/// (<see cref="DuplicateKeySet.PushFrame"/> at <c>{</c>, <see cref="DuplicateKeySet.PopFrame"/> at <c>}</c>), so all
+/// of its storage is rented from the state's <see cref="RpcBufferPool"/> and a refusal becomes <c>ArenaExhausted</c>.
+/// The unbudgeted key storage a state keeps is therefore at most <see cref="MaxBaselineBytes"/>, however deep the
+/// payload nests. What still grows with the configured <c>MaxDepth</c> is bookkeeping sized once by
+/// <see cref="Prepare"/>: a member counter, an overflow marker and a frame mark per depth (about 21 bytes each), and
+/// the depth stacks (one bit per depth).
+/// </para>
+/// <para>
+/// The shared deep set keeps its rented storage while any deep object is open and returns it when the outermost one
+/// (depth <see cref="BaselineDepths"/>) closes. <see cref="Release"/> returns all rented storage; the walk calls it
+/// before it returns. Not thread-safe: one walk uses it at a time.
+/// </para>
 /// </remarks>
 internal sealed class RequestWalkScratch
 {
+    /// <summary>
+    /// The object depths, from 0, that get their own duplicate set with an unbudgeted baseline. 8 covers the envelope and
+    /// the params nesting of ordinary EVM calls, so a typical request rents nothing for its keys, and it bounds the
+    /// unbudgeted storage to <see cref="MaxBaselineBytes"/>.
+    /// </summary>
+    internal const int BaselineDepths = 8;
+
+    /// <summary>The most unbudgeted duplicate-key storage a scratch holds: <see cref="BaselineDepths"/> baselines.</summary>
+    internal const int MaxBaselineBytes = BaselineDepths * DuplicateKeySet.BaselineBytes;
+
     private readonly RpcBufferPool _pool;
-    private DuplicateKeySet?[] _sets = [];
+    private readonly DuplicateKeySet?[] _sets = new DuplicateKeySet?[BaselineDepths];
+    private DuplicateKeySet? _deepSet;
+    private DuplicateKeyFrame[] _deepFrames = [];
     private int[] _members = [];
     private bool[] _overflow = [];
     private ulong[] _mainDepth = [];
@@ -50,9 +79,14 @@ internal sealed class RequestWalkScratch
         int depth = Math.Clamp(maxDepth, 1, JsonTokenizer.MaxDepthCeiling);
         if (_members.Length < depth)
         {
-            Array.Resize(ref _sets, depth);
             Array.Resize(ref _members, depth);
             Array.Resize(ref _overflow, depth);
+        }
+
+        int deepDepths = depth - BaselineDepths;
+        if (_deepFrames.Length < deepDepths)
+        {
+            _deepFrames = new DuplicateKeyFrame[deepDepths];
         }
 
         int words = JsonTokenizer.DepthScratchLength(depth);
@@ -63,18 +97,49 @@ internal sealed class RequestWalkScratch
         }
     }
 
-    /// <summary>Starts an object whose <c>{</c> is at <paramref name="depth"/>: zero its member count and empty its set.</summary>
+    /// <summary>
+    /// Starts an object whose <c>{</c> is at <paramref name="depth"/>: zero its member count and empty its set, or push
+    /// a frame on the shared deep set.
+    /// </summary>
     /// <param name="depth">The object's depth, below the prepared limit.</param>
     internal void BeginObject(int depth)
     {
         _members[depth] = 0;
         _overflow[depth] = false;
-        _sets[depth]?.Reset();
+        if (depth < BaselineDepths)
+        {
+            _sets[depth]?.Reset();
+            return;
+        }
+
+        _deepFrames[depth - BaselineDepths] = DeepSet.PushFrame();
     }
 
-    /// <summary>Ends the object at <paramref name="depth"/>, returning its set's rented storage early.</summary>
+    /// <summary>
+    /// Ends the object at <paramref name="depth"/>: returns its set's rented storage early, or pops its frame from the
+    /// shared deep set. When the outermost deep object closes, the deep set's rented storage goes back too, so a
+    /// closed deep object does not keep budget from the rest of the walk. The walk ends objects in the reverse order
+    /// it began them.
+    /// </summary>
     /// <param name="depth">The object's depth.</param>
-    internal void EndObject(int depth) => _sets[depth]?.Reset();
+    internal void EndObject(int depth)
+    {
+        if (depth < BaselineDepths)
+        {
+            _sets[depth]?.Reset();
+            return;
+        }
+
+        DuplicateKeySet? deep = _deepSet;
+        if (deep is not null)
+        {
+            deep.PopFrame(in _deepFrames[depth - BaselineDepths]);
+            if (deep.FrameDepth == 0)
+            {
+                deep.Reset();
+            }
+        }
+    }
 
     /// <summary>Counts one member of the object at <paramref name="depth"/>.</summary>
     /// <param name="depth">The object's depth.</param>
@@ -86,14 +151,44 @@ internal sealed class RequestWalkScratch
     /// <returns>The overflow marker.</returns>
     internal ref bool Overflow(int depth) => ref _overflow[depth];
 
-    /// <summary>Returns the duplicate set for the object at <paramref name="depth"/>, creating it on first use.</summary>
+    /// <summary>
+    /// Returns the duplicate set for the innermost open object, at <paramref name="depth"/>: its own set below
+    /// <see cref="BaselineDepths"/>, created on first use, otherwise the shared deep set, whose current frame is that object's.
+    /// </summary>
     /// <param name="depth">The object's depth.</param>
     /// <returns>The set.</returns>
     internal DuplicateKeySet SetAt(int depth)
     {
+        if (depth >= BaselineDepths)
+        {
+            DuplicateKeySet deep = DeepSet;
+            Debug.Assert(deep.FrameDepth == depth - BaselineDepths + 1, "Keys go to the innermost open object, whose frame is on top.");
+            return deep;
+        }
+
         _highestSet = Math.Max(_highestSet, depth);
         return _sets[depth] ??= new DuplicateKeySet(_pool);
     }
+
+    /// <summary>The unbudgeted baseline bytes of every duplicate set this scratch holds, for the §5.5 bound tests.</summary>
+    internal long BaselineBytes
+    {
+        get
+        {
+            long total = _deepSet?.BaselineLength ?? 0;
+            foreach (DuplicateKeySet? set in _sets)
+            {
+                total += set?.BaselineLength ?? 0;
+            }
+
+            return total;
+        }
+    }
+
+    /// <summary>The number of duplicate sets this scratch holds, for the §5.5 bound tests.</summary>
+    internal int SetCount => _sets.Count(static set => set is not null) + (_deepSet is null ? 0 : 1);
+
+    private DuplicateKeySet DeepSet => _deepSet ??= DuplicateKeySet.CreateWithoutBaseline(_pool);
 
     /// <summary>The id table and hash storage as they stand, for hygiene tests (§5.5).</summary>
     internal (int[] Table, int[] Hashes) IdStorage => (_idTable, _idHashes);
@@ -137,6 +232,7 @@ internal sealed class RequestWalkScratch
         }
 
         _highestSet = -1;
+        _deepSet?.Reset();
 
         // Keys, jsonrpc values and id hashes pass through here; leave nothing from this request on the pooled state (§5.5).
         KeyScratch.AsSpan().Clear();

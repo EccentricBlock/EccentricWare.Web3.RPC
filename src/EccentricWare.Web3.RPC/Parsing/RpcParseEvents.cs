@@ -8,14 +8,33 @@ namespace EccentricWare.Web3.RPC.Parsing;
 /// <summary>
 /// Emits the parse events of §13.4 (1001 to 1006 and 2001) once a payload's outcome is known, never per token (§6.1).
 /// Each event fires at most once per subject: 1001, 1004, 1005 and 1006 once per payload; 1002, 1003 and 2001 once per
-/// message, with its index. 1004 closes every payload, ingest failures included (§13.4 "after every parse"), so counting
-/// 1004 counts payloads. Every event is built only after the hub says it is enabled, so a hub with no sink costs one
+/// message, with its index. 1004 closes every payload that returns a status, ingest failures included (§13.4 "after every
+/// parse"), so counting 1004 counts those payloads; see the remarks for parses that end in an exception. Every event is built only after the hub says it is enabled, so a hub with no sink costs one
 /// mask test per event id (§5.7).
 /// </summary>
 /// <remarks>
+/// <para>
 /// Order: for each message in index order, 2001, 1002 and 1003; then 1006, 1001 and 1004. An unlisted method name goes
 /// to the hub only when <see cref="RpcEventHub.IncludeUnlistedMethodNames"/> is on, and the hub escapes and truncates
 /// it (§13.5).
+/// </para>
+/// <para>
+/// <b>1006</b> fires once per payload whenever memory was refused, even if the reported statuses hide it. An ingest
+/// refusal is the payload status itself (<c>ResourceExhausted</c>), which nothing outranks. A refusal in the walk
+/// (duplicate sets, arena, batch id check) sets <see cref="EnvelopeState.BudgetRefused"/>. A walk-level
+/// <c>ResourceExhausted</c> gives a payload-level event. Otherwise the event carries <c>ArenaExhausted</c>, the
+/// first message whose walk was refused (-1 when none is left in the envelope, for example after
+/// <c>TrailingContent</c>) and the number of such messages, even when a lower status such as <c>DuplicateMember</c>
+/// is what the message reports.
+/// </para>
+/// <para>
+/// A parse that ends in an exception before its outcome is known emits nothing: the caller's cancellation of
+/// <c>ParseRequestAsync</c>, a body stream that throws anything other than <see cref="IOException"/> or
+/// <see cref="OperationCanceledException"/>, or a faulting clock, pool or library bug during ingest or the walk. No
+/// <see cref="RpcParseStatus"/> describes those outcomes, and the caller already sees the exception, so "every payload"
+/// above means every parse that reaches a status. The one exception to the rule: a supplied pool whose <c>Return</c>
+/// throws while a state with no envelope (an ingest failure, <c>PayloadEmpty</c>) goes back surfaces after the events.
+/// </para>
 /// </remarks>
 internal static class RpcParseEvents
 {
@@ -37,9 +56,7 @@ internal static class RpcParseEvents
         bool suspicious = hub.IsEnabled(RpcEventId.SuspiciousInput, out RpcEventLevel suspiciousLevel);
         bool resources = hub.IsEnabled(RpcEventId.ResourceExhausted, out RpcEventLevel resourcesLevel);
         int count = state.MessageCount;
-        int arenaFirst = -1;
-        int arenaCount = 0;
-        if (unlisted || rejected || suspicious || resources)
+        if (unlisted || rejected || suspicious)
         {
             for (int i = 0; i < count; i++)
             {
@@ -85,35 +102,28 @@ internal static class RpcParseEvents
                         Flags = message.Flags,
                     });
                 }
-
-                if (message.Status == RpcMessageStatus.ArenaExhausted)
-                {
-                    arenaCount++;
-                    if (arenaFirst < 0)
-                    {
-                        arenaFirst = i;
-                    }
-                }
             }
         }
 
+        // From the state's refusal record, not the statuses: a message reports its lowest status and a payload-level
+        // failure can clear the messages, and either would hide the refusal (§13.4).
         long bytes = state.PayloadLength;
         if (resources && error.Status == RpcParseStatus.ResourceExhausted)
         {
             PublishResources(hub, resourcesLevel, state.ExchangeId, state.ConnectionId, error.Status, bytes);
         }
-        else if (resources && arenaFirst >= 0)
+        else if (resources && state.BudgetRefused)
         {
             hub.Publish(new RpcEvent(RpcEventId.ResourceExhausted, resourcesLevel, RpcEventCategory.Resources)
             {
                 ExchangeId = state.ExchangeId,
                 ConnectionId = state.ConnectionId,
-                MessageIndex = arenaFirst,
+                MessageIndex = state.FirstBudgetRefusedMessage,
                 Status = (int)RpcMessageStatus.ArenaExhausted,
                 StatusKind = RpcStatusKind.Message,
                 ErrorCode = RpcErrorMapping.GetCode(RpcMessageStatus.ArenaExhausted, inMemberName: false),
                 Bytes = bytes,
-                Count = arenaCount,
+                Count = state.BudgetRefusedMessages,
             });
         }
 
