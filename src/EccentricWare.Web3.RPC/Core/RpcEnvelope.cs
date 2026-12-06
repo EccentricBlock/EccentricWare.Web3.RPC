@@ -568,7 +568,7 @@ public readonly struct RpcEnvelope : IDisposable, IEquatable<RpcEnvelope>
     private bool IsCurrent(EnvelopeState state)
     {
         // Full fence: the copy's loads complete before the generation is read again. A volatile read alone is only an
-        // acquire, which lets earlier loads drift past it on ARM64 (p1-plan §5).
+        // acquire, which lets earlier loads drift past it on ARM64 (seqlock, §5.3).
         Interlocked.MemoryBarrier();
         return Volatile.Read(ref state.Generation) == _generation;
     }

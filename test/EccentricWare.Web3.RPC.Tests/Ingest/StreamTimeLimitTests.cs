@@ -5,7 +5,7 @@ using static EccentricWare.Web3.RPC.Tests.Ingest.IngestTestKit;
 namespace EccentricWare.Web3.RPC.Tests.Ingest;
 
 /// <summary>
-/// Time limits, cancellation and stream faults (§5.6 L463, §20 Q1): the deadline and the data rate give
+/// Time limits, cancellation and stream faults (§5.6, §20 DR1): the deadline and the data rate give
 /// <c>PayloadTimeout</c>, an <see cref="IOException"/> gives <c>PayloadAborted</c>, and only the caller's token throws.
 /// Time is fake: timers fire inside <see cref="FakeTimeProvider.Advance"/>.
 /// </summary>

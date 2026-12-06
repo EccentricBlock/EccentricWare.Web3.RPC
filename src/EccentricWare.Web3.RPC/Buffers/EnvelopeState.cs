@@ -178,7 +178,7 @@ internal sealed class EnvelopeState
     internal bool AnyTableSpilled => _messages.IsSpilled || _fields.IsSpilled || _facts.IsSpilled || _errorOffsets.IsSpilled;
 
     /// <summary>
-    /// Takes a state from <paramref name="pool"/>, or allocates one when the pool is empty (§5.3, §20 Q3).
+    /// Takes a state from <paramref name="pool"/>, or allocates one when the pool is empty (§5.3, §20 DR3).
     /// The state holds no payload and no messages until the parser adds them.
     /// </summary>
     /// <param name="pool">The buffer pool. Its state pool supplies the state, and it supplies every buffer.</param>

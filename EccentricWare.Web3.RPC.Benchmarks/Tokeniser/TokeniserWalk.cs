@@ -215,7 +215,8 @@ internal static class TokeniserWalk
                 break;
             }
 
-            // PropertyName. shortcut: an escaped key is treated as unknown here; the real walk unescapes and matches it.
+            // PropertyName. The real walk unescapes an escaped key and matches it.
+            // shortcut: an escaped key counts as unknown here, unescape it if a benchmark payload escapes an envelope key.
             int bit = tokens.ValueIsEscaped ? 0 : MatchEnvelopeKey(tokens.ValueSpan);
             if ((seen & bit) != 0)
             {

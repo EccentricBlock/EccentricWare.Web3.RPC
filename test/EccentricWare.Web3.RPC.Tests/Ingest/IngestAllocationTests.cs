@@ -7,7 +7,7 @@ using static EccentricWare.Web3.RPC.Tests.Ingest.IngestTestKit;
 namespace EccentricWare.Web3.RPC.Tests.Ingest;
 
 /// <summary>
-/// Steady-state allocations of the asynchronous stream read (§5.7, §20 Q3), measured across every thread with
+/// Steady-state allocations of the asynchronous stream read (§5.7, §20 DR3), measured across every thread with
 /// <see cref="GC.GetTotalAllocatedBytes(bool)"/>. Each round parks its workers on a gate before measuring, so starting
 /// them is not counted; the class runs alone.
 /// </summary>
@@ -58,7 +58,7 @@ public sealed class IngestAllocationTests
             concurrency = Environment.ProcessorCount;
         }
 
-        // §20 Q3: the gate holds while live envelopes stay within the state pool, so the 1,000 run raises its capacity.
+        // §20 DR3: the gate holds while live envelopes stay within the state pool, so the 1,000 run raises its capacity.
         // The array pool must also retain a buffer per live read; ArrayPool<byte>.Shared keeps about 32 per size per
         // core, so the 1,000 run supplies a pool that retains 2,000 (disclosed in the ingest report).
         int capacity = Math.Max(4 * Environment.ProcessorCount, concurrency + 24);
@@ -78,7 +78,7 @@ public sealed class IngestAllocationTests
     [TestMethod]
     public void StreamRead_BeyondTheStatePoolCapacity_Allocates()
     {
-        // The harness can see allocations: with the default capacity, 1,000 overlapping reads need new states (§20 Q3).
+        // The harness can see allocations: with the default capacity, 1,000 overlapping reads need new states (§20 DR3).
         (long least, IReadOnlyList<long> measured, RpcBufferPool pool, _, _) = Measure(1000, yieldEachRead: true, iterations: 10, capacity: 4 * Environment.ProcessorCount, Variant.Plain);
 
         Assert.IsGreaterThan(0, least, $"rounds: {string.Join(", ", measured)}");
@@ -127,6 +127,8 @@ public sealed class IngestAllocationTests
             // The smallest of up to eight rounds: a steady-state allocation repeats in every round, while a one-off
             // runtime allocation (tiered JIT, a queue segment growing, noise under CPU contention) does not. A rare race
             // that allocates in some rounds only is outside the §5.7 steady-state claim and would not fail this test.
+            // shortcut: the minimum of N rounds can hide an intermittent allocation, assert every round once allocation
+            // measurement is isolated (R-E).
             for (int attempt = 0; attempt < 8 && least != 0; attempt++)
             {
                 measured.Add(RunRound(workload, latch));

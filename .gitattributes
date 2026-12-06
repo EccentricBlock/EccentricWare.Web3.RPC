@@ -1,2 +1,31 @@
-# Fuzz and test corpora are byte-exact inputs (CRLF, invalid UTF-8, BOMs): never convert line endings.
+# Line endings: every text file is stored and checked out with LF, on every platform.
+* text=auto eol=lf
+
+# Shell scripts must keep LF: a CRLF shebang line fails to run.
+*.sh text eol=lf
+
+*.cs text eol=lf diff=csharp
+*.csproj text eol=lf
+*.props text eol=lf
+*.slnx text eol=lf
+*.yml text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+
+# Binary files: never convert line endings or diff as text.
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.dll binary
+*.exe binary
+*.pdb binary
+*.snk binary
+*.nupkg binary
+*.snupkg binary
+
+# Byte-exact inputs (CRLF, invalid UTF-8, BOMs, tabs): never convert line endings. Last, so these rules win.
 test/corpus/** -text
+test/EccentricWare.Web3.RPC.Tests/Strings/Fixtures/** -text

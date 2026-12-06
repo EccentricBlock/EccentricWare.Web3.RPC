@@ -5,7 +5,7 @@ namespace EccentricWare.Web3.RPC.Tests.Options;
 [TestClass]
 public sealed class EvmLimitsTests
 {
-    // Transcribed from the EvmLimits defaults table under §6.2 (spec L545-557).
+    // Transcribed from the EvmLimits defaults table under §6.2.
     private static readonly EvmLimits SpecDefaults = new()
     {
         MaxAccessListEntries = 1024,

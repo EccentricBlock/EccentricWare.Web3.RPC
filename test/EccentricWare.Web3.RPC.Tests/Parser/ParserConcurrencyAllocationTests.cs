@@ -11,7 +11,7 @@ namespace EccentricWare.Web3.RPC.Tests.Parser;
 /// §17.2 async allocation rows through the public <see cref="RpcParser.ParseRequestAsync"/> with the real walk: a single
 /// call, a batch of 100 and malformed JSON at concurrency 1, <see cref="Environment.ProcessorCount"/> and 1,000, with
 /// every event delivered to a no-op sink, plus selected rows with events off (the data rows list the matrix). Measured
-/// across all threads with <see cref="GC.GetTotalAllocatedBytes(bool)"/>. §20 Q3: the rows raise the state pool's
+/// across all threads with <see cref="GC.GetTotalAllocatedBytes(bool)"/>. §20 DR3: the rows raise the state pool's
 /// capacity above the concurrency, and every row passes a small array pool (the public <c>smallPool</c> argument) that
 /// retains a buffer for every live read. With the default <see cref="System.Buffers.ArrayPool{T}.Shared"/>, which keeps
 /// about 32 arrays per size per core, the 1,000 row is not expected to reach 0 B; consumers who need the 1,000 gate must
@@ -64,7 +64,7 @@ public sealed class ParserConcurrencyAllocationTests
         }
 
         int capacity = Math.Max(4 * Environment.ProcessorCount, concurrency + 24);
-        Assert.IsGreaterThanOrEqualTo(concurrency, capacity, "§20 Q3: live envelopes stay within the state pool");
+        Assert.IsGreaterThanOrEqualTo(concurrency, capacity, "§20 DR3: live envelopes stay within the state pool");
         int iterations = Iterations(concurrency, payload);
 
         Run run = Measure(concurrency, yieldEachRead, iterations, capacity, payload, events);
@@ -83,7 +83,7 @@ public sealed class ParserConcurrencyAllocationTests
     [TestMethod]
     public void ParseRequestAsync_BeyondTheDefaultStateCapacity_AllocatesAtMostOneStatePerExcessEnvelope()
     {
-        // §20 Q3 default-capacity gate (default state capacity; the small array pool is still sized for the run, so only
+        // §20 DR3 default-capacity gate (default state capacity; the small array pool is still sized for the run, so only
         // states are counted). One parse per worker, every first read held pending, so exactly `concurrency` envelopes
         // are live at once and `concurrency - capacity` of them need a state the pool cannot supply.
         int capacity = new RpcBufferPool().EnvelopeStateCapacity;
@@ -163,6 +163,8 @@ public sealed class ParserConcurrencyAllocationTests
 
             // The smallest of up to eight rounds, as in IngestAllocationTests: a steady-state allocation repeats in every
             // round, a one-off runtime allocation does not.
+            // shortcut: the minimum of N rounds can hide an intermittent allocation, assert every round once allocation
+            // measurement is isolated (R-E).
             for (int attempt = 0; attempt < 8 && least != 0; attempt++)
             {
                 measured.Add(RunRound(workload, latch));

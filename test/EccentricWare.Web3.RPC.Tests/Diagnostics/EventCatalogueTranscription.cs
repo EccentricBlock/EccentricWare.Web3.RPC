@@ -1,6 +1,6 @@
 namespace EccentricWare.Web3.RPC.Tests.Diagnostics;
 
-// Spec §13.4 table rows (design-spec.md L1574-1610), copied verbatim. RpcEventCatalogueTests parses them;
+// Spec §13.4 table rows, copied verbatim. RpcEventCatalogueTests parses them;
 // expectations never come from the library.
 internal static class EventCatalogueTranscription
 {

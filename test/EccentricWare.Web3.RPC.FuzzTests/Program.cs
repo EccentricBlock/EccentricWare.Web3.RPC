@@ -14,7 +14,8 @@ internal static class Program
         Usage: EccentricWare.Web3.RPC.FuzzTests <target> [input file or directory ...]
         Targets: unescaper, request
         Under libfuzzer-dotnet (scripts/fuzz.sh) the driver supplies the inputs. Otherwise each file is replayed
-        once, and a property violation ends the process with an unhandled exception.
+        once, and a property violation ends the process with an unhandled exception. A directory contributes its
+        regular, non-hidden files (not dotfiles such as .gitkeep, not links). Replaying no file at all exits 1.
         """;
 
     // libfuzzer-dotnet sets this for the child process it starts; SharpFuzz reads it to attach the shared memory.
@@ -62,14 +63,26 @@ internal static class Program
         int replayed = 0;
         foreach (string path in paths)
         {
+            // scripts/replay-fuzz-seeds.sh counts a seed folder the same way, so its count check stays meaningful.
             string[] files = Directory.Exists(path)
-                ? [.. Directory.GetFiles(path).Order(StringComparer.Ordinal)]
+                ? [.. new DirectoryInfo(path).EnumerateFiles()
+                    .Where(f => !f.Name.StartsWith('.') && f.LinkTarget is null)
+                    .Select(f => f.FullName)
+                    .Order(StringComparer.Ordinal)]
                 : [path];
             foreach (string file in files)
             {
                 target(File.ReadAllBytes(file));
                 replayed++;
             }
+        }
+
+        // Only directories without seed files get here (a missing path throws above). Passing them would report "no
+        // property violation" while checking nothing, so an emptied seed corpus must fail the replay.
+        if (replayed == 0)
+        {
+            Console.Error.WriteLine("Replayed 0 inputs: no directory given holds a seed file.");
+            return 1;
         }
 
         Console.WriteLine($"Replayed {replayed} input(s) with no property violation.");

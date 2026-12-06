@@ -133,7 +133,7 @@ public sealed class RequestWalkFuzzTests
             Assert.IsTrue(error.Offset >= 0 && (error.Offset <= payload.Length || error.Status == RpcParseStatus.PayloadTooLarge), "payload offset in range");
             if (error.Status is not (RpcParseStatus.Success or RpcParseStatus.InvalidItem or RpcParseStatus.MixedBatch or RpcParseStatus.DuplicateId))
             {
-                // Single-error-object statuses expose no message (§6.7, §7.1); the batch statuses keep theirs (§20 Q2).
+                // Single-error-object statuses expose no message (§6.7, §7.1); the batch statuses keep theirs (§20 DR2).
                 Assert.AreEqual(0, envelope.Count);
             }
 

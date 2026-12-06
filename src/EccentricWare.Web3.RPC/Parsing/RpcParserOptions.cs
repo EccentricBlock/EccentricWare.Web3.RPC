@@ -9,8 +9,9 @@ namespace EccentricWare.Web3.RPC.Parsing;
 /// </summary>
 /// <remarks>
 /// <c>TypedDataLimits</c> (§9.7) joins this record in P4. For responses, <see cref="Profile"/> holds the request-side
-/// §6.5 rows; shortcut: responses carry request profile rows, not the §10.1 response profile, upgrade in P5 when the
-/// response parser lands.
+/// §6.5 rows.
+/// shortcut: responses use the request-side profile rows instead of the §10.1 response profile, switch to that profile in
+/// P5 when the response parser lands.
 /// </remarks>
 public sealed record RpcParserOptions
 {

@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 namespace EccentricWare.Web3.RPC.Parsing;
 
 /// <summary>
-/// The library's non-throwing RFC 8259 tokeniser over one contiguous UTF-8 buffer (R1 option B, §20 Q5). Every read
+/// The library's non-throwing RFC 8259 tokeniser over one contiguous UTF-8 buffer (R1 option B, §20 DR5). Every read
 /// site uses it: the envelope walk, deferred <c>params</c>, nested typed data and response views (G5, §6.1).
 /// </summary>
 /// <remarks>

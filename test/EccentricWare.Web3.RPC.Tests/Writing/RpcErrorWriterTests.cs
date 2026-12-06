@@ -9,7 +9,7 @@ namespace EccentricWare.Web3.RPC.Tests.Writing;
 [TestClass]
 public sealed class RpcErrorWriterTests
 {
-    // §6.7 rows answered with one error object and id null (design-spec.md L644, L645, L648).
+    // §6.7 rows answered with one error object and id null: [], invalid JSON, and more than MaxBatchItems.
     [TestMethod]
     [DataRow(RpcParseStatus.EmptyBatch, """{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid Request"}}""")]
     [DataRow(RpcParseStatus.InvalidJson, """{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}""")]

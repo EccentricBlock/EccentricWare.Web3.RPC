@@ -5,7 +5,7 @@ using static EccentricWare.Web3.RPC.Tests.Ingest.IngestTestKit;
 namespace EccentricWare.Web3.RPC.Tests.Ingest;
 
 /// <summary>
-/// The value-task source's lifetime (p1-plan §5) and the ChainDall leak regression: every failure, on the asynchronous
+/// The value-task source's lifetime (§5.7) and the ChainDall leak regression: every failure, on the asynchronous
 /// path, returns every rented array and its state.
 /// </summary>
 [TestClass]

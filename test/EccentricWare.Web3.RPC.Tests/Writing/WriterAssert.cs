@@ -5,7 +5,7 @@ using EccentricWare.Web3.RPC.Buffers;
 
 namespace EccentricWare.Web3.RPC.Tests.Writing;
 
-/// <summary>Shared checks for writer output. <see cref="JsonDocument"/> stands in for P5's response parser (plan §5 item 10).</summary>
+/// <summary>Shared checks for writer output. <see cref="JsonDocument"/> stands in for P5's response parser (§17.1, §20 DR15).</summary>
 internal static class WriterAssert
 {
     internal static string Text(ReadOnlySpan<byte> utf8) => Encoding.UTF8.GetString(utf8);

@@ -8,8 +8,9 @@ public sealed class RpcParserLimitsTests
     private const int MiB = 1024 * 1024;
     private const int TwoPow30 = 1_073_741_824;
 
-    // Transcribed from the §6.2 table (spec L527-542), not from the library. n/a cells (p1-plan §4): requests use
-    // MaxDepthCeiling = MaxDepth; responses copy the request values for map entries, nested documents, params and fields.
+    // Transcribed from the §6.2 table, not from the library. The request column is Default; the response column is
+    // ResponseDefault (§20 DR12). n/a cells: requests use MaxDepthCeiling = MaxDepth (§20 DR8); responses copy the
+    // request values for map entries, nested documents, params and fields.
     private static readonly RpcParserLimits SpecRequest = new()
     {
         MaxPayloadBytes = 4 * MiB,
@@ -156,7 +157,7 @@ public sealed class RpcParserLimitsTests
         Assert.IsTrue((SpecResponse with { MaxDepthCeiling = 10 }).IsValid);
     }
 
-    // §6.2 L512: depth is capped at 4,096 (transcribed here, not read from the tokeniser).
+    // §6.2 (MaxDepthCeiling): depth is capped at 4,096 (transcribed here, not read from the tokeniser).
     [TestMethod]
     [DataRow(nameof(RpcParserLimits.MaxDepth))]
     [DataRow(nameof(RpcParserLimits.MaxDepthCeiling))]

@@ -13,7 +13,7 @@ public sealed record RpcDialectInfo
         new(RpcDialect.Unknown, RpcMessageFlags.None, acceptsGoFoldKeyBytes: false, verifiedAgainst: null),
 
         // F9: Go folds exactly ASCII letters, U+017F and U+212A, so geth reads fold variants as the library does.
-        // F10, L814 and the corrections log (L2424) verify the geth claims against v1.17.10.
+        // F10, §8.2 and the Draft 0.5 corrections in Appendix E verify the geth claims against v1.17.10.
         new(RpcDialect.Geth, RpcMessageFlags.KeyFoldVariant, acceptsGoFoldKeyBytes: true, verifiedAgainst: "geth v1.17.10"),
 
         // §6.6: no relaxation until the differential job verifies these nodes (§17.4) [U].

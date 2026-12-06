@@ -40,7 +40,7 @@ namespace EccentricWare.Web3.RPC.Ingest;
 /// <para>
 /// <b>Outcomes.</b> Cancellation of the caller's token throws <see cref="OperationCanceledException"/>. Otherwise an
 /// <see cref="OperationCanceledException"/> or <see cref="IOException"/> from the stream gives <c>PayloadTimeout</c> when the
-/// deadline fired and <c>PayloadAborted</c> when it did not (§20 Q1). Any other exception is a caller or stream bug
+/// deadline fired and <c>PayloadAborted</c> when it did not (§20 DR1). Any other exception is a caller or stream bug
 /// and reaches the awaiting caller unchanged. Every outcome returns every buffer the read rented.
 /// </para>
 /// </remarks>
@@ -54,7 +54,7 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
     private readonly Lock _gate = new();
     private readonly Action _onReadCompleted;
 
-    // §5.6 L458 asks for a stack scratch byte, but ReadAsync needs Memory<byte>, so each pooled state owns this array (p1-plan §4).
+    // The one-byte limit probe (§5.6): ReadAsync needs Memory<byte>, so each pooled state owns this array (§20 DR13).
     private readonly byte[] _probe = new byte[1];
 
     private ManualResetValueTaskSourceCore<RpcParseResult> _core;
@@ -268,8 +268,9 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
                 if (!read.IsCompleted)
                 {
                     // Once registered, the continuation can run on another thread at once: touch nothing after this.
-                    // shortcut: a read that completes between IsCompleted and registration makes the runtime queue the
-                    // continuation with one small allocation; acceptable for a race of a few instructions.
+                    // A read that completes between IsCompleted and registration makes the runtime queue the
+                    // continuation. The window is a few instructions wide.
+                    // shortcut: that race costs one small allocation, close it if allocation profiles catch it under load.
                     _pendingRead = read;
                     read.ConfigureAwait(false).GetAwaiter().UnsafeOnCompleted(_onReadCompleted);
                     return false;
@@ -523,8 +524,9 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
 
         _cts ??= new CancellationTokenSource();
 
-        // shortcut: one timer per state, re-created when the clock changes, so options with different clocks sharing
-        // one pool allocate a timer on each alternation; cache a timer per clock if that pattern appears.
+        // One timer per state, re-created when the clock changes.
+        // shortcut: options with different clocks sharing one pool allocate a timer on each alternation, cache a timer
+        // per clock if that pattern appears.
         if (!ReferenceEquals(_timerTime, time))
         {
             DisposeTimer();

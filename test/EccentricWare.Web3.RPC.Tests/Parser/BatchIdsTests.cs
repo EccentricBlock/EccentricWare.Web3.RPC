@@ -3,7 +3,7 @@ using EccentricWare.Web3.RPC.Parsing;
 
 namespace EccentricWare.Web3.RPC.Tests.Parser;
 
-/// <summary>The canonical id form behind <c>DuplicateId</c> (§10.3 L1182), checked byte for byte.</summary>
+/// <summary>The canonical id form behind <c>DuplicateId</c> (§10.3, §20 DR14), checked byte for byte.</summary>
 [TestClass]
 public sealed class BatchIdsTests
 {

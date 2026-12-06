@@ -50,7 +50,7 @@ public sealed class RpcBufferPool
     private const int DefaultLargeBufferRetention = 4;
     private const int MaxLargeBufferRetention = 1024;
 
-    // §5.5 L428: retain classes "up to the largest limit"; the largest default limit is the response MaxPayloadBytes (§6.2).
+    // §5.5: retain classes "up to the largest limit"; the largest default limit is the response MaxPayloadBytes (§6.2).
     private const long DefaultMaxRetainedBufferBytes = 32L << 20;
     private const int MaxEnvelopeStateCapacity = 1 << 20;
 
@@ -80,7 +80,7 @@ public sealed class RpcBufferPool
     /// </param>
     /// <param name="clearOnReturn">Whether returns zero the used region. Defaults to <see langword="true"/>.</param>
     /// <param name="envelopeStateCapacity">
-    /// The number of pooled envelope states (§20 Q3). Defaults to 4 × <see cref="Environment.ProcessorCount"/>. Must be
+    /// The number of pooled envelope states (§20 DR3). Defaults to 4 × <see cref="Environment.ProcessorCount"/>. Must be
     /// from 1 to 1,048,576. Parsing allocates nothing while live envelopes stay at or below this number.
     /// </param>
     /// <exception cref="ArgumentOutOfRangeException">A numeric argument is outside its range.</exception>
@@ -143,7 +143,7 @@ public sealed class RpcBufferPool
     /// <summary>The largest buffer the large-buffer pool keeps after return. Larger buffers are dropped for the GC.</summary>
     public long MaxRetainedBufferBytes { get; }
 
-    /// <summary>The capacity of the pool of envelope states (§5.3, §20 Q3).</summary>
+    /// <summary>The capacity of the pool of envelope states (§5.3, §20 DR3).</summary>
     public int EnvelopeStateCapacity { get; }
 
     /// <summary>Whether a return fills the whole array with <see cref="PoisonByte"/>.</summary>

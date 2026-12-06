@@ -15,9 +15,13 @@ package_dir="artifacts/packages"
 # Start clean so publish.sh and check-dependencies.sh see exactly one package.
 rm -rf "$package_dir"
 
+# Deterministic, CI-style output on every machine, not only when CI=true (Directory.Build.props): source paths in the
+# PDBs map to /_/, so packing the same commit twice gives the same DLL and PDB.
+ci_build=(-p:ContinuousIntegrationBuild=true)
+
 dotnet restore "$solution"
-dotnet build "$solution" -c Release --no-restore
+dotnet build "$solution" -c Release --no-restore "${ci_build[@]}"
 dotnet test "$solution" -c Release --no-build
-dotnet pack src/EccentricWare.Web3.RPC -c Release --no-build -o "$package_dir"
+dotnet pack src/EccentricWare.Web3.RPC -c Release --no-build -o "$package_dir" "${ci_build[@]}"
 
 ls -1 "$package_dir"

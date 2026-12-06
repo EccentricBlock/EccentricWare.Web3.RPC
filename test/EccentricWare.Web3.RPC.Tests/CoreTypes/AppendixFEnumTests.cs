@@ -127,9 +127,9 @@ public sealed partial class AppendixFEnumTests
     }
 
     [TestMethod]
-    public void Transcription_IncludesPayloadAbortedFromSpecQ1()
+    public void Transcription_IncludesPayloadAbortedFromSpecDR1()
     {
-        // §20 Q1 added PayloadAborted = 7; a stale transcription would miss it.
+        // §20 DR1 added PayloadAborted = 7; a stale transcription would miss it.
         SpecEnum parseStatus = SpecEnums.Single(e => e.Name == nameof(RpcParseStatus));
         CollectionAssert.Contains(parseStatus.Members.ToArray(), ("PayloadAborted", 7UL));
     }

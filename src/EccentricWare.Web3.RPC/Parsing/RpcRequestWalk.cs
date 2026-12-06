@@ -13,7 +13,7 @@ namespace EccentricWare.Web3.RPC.Parsing;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Order: payload limit, empty body, BOM (§6.5 L602), <c>Utf8.IsValid</c> (I1), then one pass of
+/// Order: payload limit, empty body, BOM (§6.5 leading-BOM row), <c>Utf8.IsValid</c> (I1), then one pass of
 /// <see cref="JsonTokenizer"/> (I2), which validates every byte and enforces <c>MaxDepth</c>. Nothing is skipped: every
 /// object at every depth goes through duplicate detection (<see cref="DuplicateKeySet"/>, I5, I7, I8; see <see cref="RequestWalkScratch"/>) and the member limit.
 /// After the root closes, the bytes after it must be whitespace (I3). Syntax failures (<c>InvalidUtf8</c>,
@@ -31,10 +31,10 @@ namespace EccentricWare.Web3.RPC.Parsing;
 /// gives <see cref="RpcParseStatus.BatchTooLarge"/> and nothing after it is tokenised. An item that is not an object
 /// becomes a message with <see cref="RpcMessageStatus.NotAnObject"/>. After the trailing-content check come the batch
 /// checks: <see cref="RpcParseStatus.InvalidItem"/> when an item fails and the profile does not isolate failing items
-/// (§6.5 L619, §6.8), <see cref="RpcParseStatus.MixedBatch"/> when an item carries <c>result</c> or <c>error</c> (I10,
+/// (§6.5 non-object row, §6.8), <see cref="RpcParseStatus.MixedBatch"/> when an item carries <c>result</c> or <c>error</c> (I10,
 /// recorded alongside I12), and <see cref="RpcParseStatus.DuplicateId"/> when two exposed ids are equal under §10.3
-/// and the profile rejects it (§6.5 L620). The lowest of these wins, and the envelope keeps its messages so writers can
-/// frame one entry per item (§20 Q2).
+/// and the profile rejects it (§6.5 duplicate-ids row). The lowest of these wins, and the envelope keeps its messages so writers can
+/// frame one entry per item (§20 DR2).
 /// </para>
 /// <para>
 /// When <c>params</c> precedes <c>method</c>, the main reader still walks it (depth, duplicates), and once the message
@@ -93,7 +93,7 @@ internal static class RpcRequestWalk
         ReadOnlySpan<byte> body = payload[start..];
         if (body.IndexOfAnyExcept(JsonTokenizer.Whitespace) < 0)
         {
-            // p1-plan §5: an empty, whitespace-only or BOM-only body is PayloadEmpty (1), which outranks
+            // An empty, whitespace-only or BOM-only body holds no JSON value, so it is PayloadEmpty (1), which outranks
             // BomNotAllowed (10) in every profile (§6.8).
             return Fail(state, RpcParseStatus.PayloadEmpty, 0);
         }
@@ -295,7 +295,7 @@ internal static class RpcRequestWalk
         return CheckBatch(state, options, scratch, responseItem, responseOffset);
     }
 
-    // The batch checks (§6.4 I10, §6.5 L619-620, §6.8). The lowest applicable status wins.
+    // The batch checks (§6.4 I10, the §6.5 batch rows, §6.8). The lowest applicable status wins.
     private static RpcParseError CheckBatch(EnvelopeState state, RpcParserOptions options, RequestWalkScratch scratch, int responseItem, int responseOffset)
     {
         RpcParseError result = new(RpcParseStatus.Success, 0, -1);
@@ -314,7 +314,7 @@ internal static class RpcRequestWalk
 
         if (responseItem >= 0)
         {
-            // I10, recorded alongside I12 in every profile (p1-plan §4): in Strict the item's ForbiddenMember makes
+            // I10, recorded alongside I12 in every profile (§6.4 I10 and I12, §20 DR24): in Strict the item's ForbiddenMember makes
             // InvalidItem, which outranks it.
             result = new RpcParseError(RpcParseStatus.MixedBatch, responseOffset, responseItem);
         }
@@ -403,7 +403,7 @@ internal static class RpcRequestWalk
         return true;
     }
 
-    // §6.5 L619: a batch item that is not an object (null included). Unlisted like any message the registry cannot match.
+    // §6.5 non-object row: a batch item that is not an object (null included). Unlisted like any message the registry cannot match.
     private static void AddNotAnObject(EnvelopeState state, int start, int end)
     {
         RpcMethodMatch unmatched = RpcMethodMatch.Unmatched;
@@ -708,7 +708,7 @@ internal static class RpcRequestWalk
                 }
             }
 
-            // §8.3 L846-848 and p1-plan §5 item 12: a miss is Unlisted with OpaqueParams.
+            // §8.3, row (none): a miss is Unlisted, and OpaqueParams because no schema checks its params.
             RpcMethodMatch match = RpcMethodMatch.Unmatched;
             if (_methodLookup
                 && _state.TryResolve(_methodRange, out ReadOnlySpan<byte> name)
@@ -719,14 +719,14 @@ internal static class RpcRequestWalk
 
             _flags |= match.MessageFlags;
 
-            // p1-plan §5 item 2: only a valid id-less request is a Notification; failures are Invalid, and writers
-            // answer them with the exposed id or null.
+            // Only a valid id-less request is a Notification, which never gets a reply (§6.7); failures are Invalid,
+            // and writers answer them with the exposed id or null (§6.7).
             RpcMessageKind kind = _status != RpcMessageStatus.Success
                 ? RpcMessageKind.Invalid
                 : _hasId ? RpcMessageKind.Request : RpcMessageKind.Notification;
             if (kind == RpcMessageKind.Notification)
             {
-                // §20 Q8: allowed and flagged in every profile. A failing message is not one, and an id past the
+                // §20 DR8: allowed and flagged in every profile. A failing message is not one, and an id past the
                 // member limit was never read, so the flag follows Kind.
                 _flags |= RpcMessageFlags.Notification;
             }
@@ -863,7 +863,7 @@ internal static class RpcRequestWalk
                     Record(RpcMessageStatus.DuplicateKey, offset);
                     break;
                 case DuplicateKeyKind.FoldOnly:
-                    // §6.1 and p1-plan §4: flagged in every profile; Strict also rejects it as DuplicateKey.
+                    // §6.1 and §20 DR11: flagged in every profile; Strict also rejects it as DuplicateKey.
                     _flags |= RpcMessageFlags.OpaqueFoldDuplicate;
                     if (!_profile.AllowOpaqueFoldDuplicates)
                     {
@@ -1088,7 +1088,7 @@ internal static class RpcRequestWalk
             bool decoded = true;
             if (reader.ValueIsEscaped)
             {
-                // §6.5 L606 and D1: the name is matched after unescaping, from the arena.
+                // §6.5 escaped-method row and D1: the name is matched after unescaping, from the arena.
                 if (_profile.AllowEscapedMethod)
                 {
                     _flags |= RpcMessageFlags.MethodEscaped;
@@ -1106,7 +1106,7 @@ internal static class RpcRequestWalk
             {
                 if (name.IsEmpty)
                 {
-                    // I9 as amended (§20 Q9): geth rejects an empty method, so it is InvalidMethod in every profile.
+                    // I9 as amended (§20 DR9): geth rejects an empty method, so it is InvalidMethod in every profile.
                     // Checked on the decoded name, so an escaped form that decodes to nothing counts too.
                     Record(RpcMessageStatus.InvalidMethod, range.Offset);
                 }

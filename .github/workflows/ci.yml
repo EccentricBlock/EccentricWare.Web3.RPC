@@ -12,10 +12,14 @@ on:
 permissions:
   contents: read
 
-# The event name keeps a push to main from cancelling a scheduled run (fuzzing takes about 35 minutes), and the reverse.
+# Only pull-request runs share a group (per PR ref), so a new push to a PR cancels its superseded run. Every other run
+# (a push to main, a schedule, a manual run) gets a group of its own through run_id and is never cancelled: each commit
+# on main keeps a complete run, so a failure is attributed to the commit that caused it, and a push never cuts short a
+# scheduled fuzz run (about 35 minutes). A shared group with cancel-in-progress false is not enough, because GitHub keeps
+# one pending run per group and cancels the older pending run when a newer one queues.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   DOTNET_NOLOGO: "true"
@@ -61,16 +65,14 @@ jobs:
       - name: Test
         run: dotnet test EccentricWare.Web3.RPC.slnx -c Release --no-build
 
-      - name: Script tests (publish.sh, check-dependencies.sh, fuzz.sh arguments)
+      - name: Script tests (publish.sh, check-dependencies.sh, replay-fuzz-seeds.sh, fuzz.sh arguments)
         run: scripts/tests/run.sh
 
       # The fuzz harnesses replay their seed corpora uninstrumented (well under a second), so a broken harness or a
-      # seed that now violates a property fails here instead of in the weekly fuzz job.
+      # seed that now violates a property fails here instead of in the weekly fuzz job. A missing or empty seed folder,
+      # or a replay of fewer inputs than the folder holds, fails too.
       - name: Replay fuzz seed corpora
-        run: |
-          harness=test/EccentricWare.Web3.RPC.FuzzTests/bin/Release/net10.0/EccentricWare.Web3.RPC.FuzzTests
-          "$harness" unescaper test/corpus/fuzz/unescaper
-          "$harness" request test/corpus/fuzz/request
+        run: scripts/replay-fuzz-seeds.sh
 
       - name: Pack
         run: dotnet pack src/EccentricWare.Web3.RPC -c Release --no-build -o artifacts/packages

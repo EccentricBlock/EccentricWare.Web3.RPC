@@ -284,7 +284,7 @@ public sealed class RequestWalkInvariantTests
     [DataRow("{\"jsonrpc\":\"2.0\",\"id\":-5,\"\\u006dethod\":\"\"}")]
     public void I9_EmptyMethod_IsInvalidMethodInEveryProfile(string json)
     {
-        // §20 Q9: geth rejects an empty method. The third row reaches the member through an escaped name; a non-empty
+        // §20 DR9: geth rejects an empty method. The third row reaches the member through an escaped name; a non-empty
         // escaped value always decodes to at least one byte, so the check runs on the decoded name.
         foreach (RpcParserOptions options in new[] { WalkKit.Strict, WalkKit.Compatible, WalkKit.Permissive })
         {

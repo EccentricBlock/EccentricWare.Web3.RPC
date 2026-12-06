@@ -129,7 +129,7 @@ public readonly record struct RpcParserLimits
         valid &= OptionsValidation.AtLeast(errors, path, nameof(MaxDepth), MaxDepth, 1);
         valid &= OptionsValidation.AtLeast(errors, path, nameof(MaxDepthCeiling), MaxDepthCeiling, 1);
 
-        // §6.2 L512: depth is capped at 4,096, and the tokeniser clamps anything above it silently.
+        // §6.2 (MaxDepthCeiling): depth is capped at 4,096, and the tokeniser clamps anything above it silently.
         valid &= OptionsValidation.AtMost(errors, path, nameof(MaxDepth), MaxDepth, JsonTokenizer.MaxDepthCeiling);
         valid &= OptionsValidation.AtMost(errors, path, nameof(MaxDepthCeiling), MaxDepthCeiling, JsonTokenizer.MaxDepthCeiling);
         valid &= OptionsValidation.AtLeast(errors, path, nameof(MaxBatchItems), MaxBatchItems, 1);

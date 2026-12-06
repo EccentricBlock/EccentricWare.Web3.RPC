@@ -10,7 +10,7 @@ public sealed class RpcDialectInfoTests
     [TestMethod]
     public void Geth_IsVerifiedAgainstV1_17_10()
     {
-        // Spec F10-F36, L814 and L2424 verify every geth claim against v1.17.10.
+        // Spec F10-F36, §8.2 and the Draft 0.5 corrections in Appendix E verify every geth claim against v1.17.10.
         Assert.AreEqual("geth v1.17.10", RpcDialectInfo.For(RpcDialect.Geth).VerifiedAgainst);
     }
 

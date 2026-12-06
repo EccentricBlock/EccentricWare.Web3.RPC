@@ -3,7 +3,7 @@ using EccentricWare.Web3.RPC.Parsing;
 namespace EccentricWare.Web3.RPC.Tests.Parser;
 
 /// <summary>
-/// The item limit (§6.2: stop at item MaxBatchItems + 1), the §20 Q2 statuses (<c>DuplicateId</c> per §10.3,
+/// The item limit (§6.2: stop at item MaxBatchItems + 1), the §20 DR2 statuses (<c>DuplicateId</c> per §10.3,
 /// <c>MixedBatch</c> per I10), their precedence (§6.8), and no ids after a payload-level failure (§7.1).
 /// </summary>
 [TestClass]
@@ -107,7 +107,7 @@ public sealed class BatchLimitAndFramingTests
             AssertDuplicateFlags(p, 0, 3);
             for (int i = 0; i < 4; i++)
             {
-                Assert.AreEqual(RpcMessageStatus.Success, p[i].Status, "DuplicateId keeps every item valid (§20 Q2)");
+                Assert.AreEqual(RpcMessageStatus.Success, p[i].Status, "DuplicateId keeps every item valid (§20 DR2)");
             }
 
             Assert.AreEqual(second, p.Id(3), "an offending item keeps its id");

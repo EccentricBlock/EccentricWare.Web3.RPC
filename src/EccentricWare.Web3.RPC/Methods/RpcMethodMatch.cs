@@ -13,8 +13,8 @@ internal readonly record struct RpcMethodMatch(
     RpcMessageFlags MessageFlags)
 {
     /// <summary>
-    /// A method that matched no descriptor (§8.3 L848): id 0, intent Unknown, cost and risk High, flag Unlisted. The
-    /// message gets OpaqueParams (p1-plan §5 item 12), so its params count as uninspected (InspectionIncomplete).
+    /// A method that matched no descriptor (§8.3, row (none)): id 0, intent Unknown, cost and risk High, flag Unlisted. The
+    /// message gets OpaqueParams (no schema checks its params), so they count as uninspected (InspectionIncomplete).
     /// </summary>
     public static RpcMethodMatch Unmatched { get; } = new(
         RpcMethodId.None,

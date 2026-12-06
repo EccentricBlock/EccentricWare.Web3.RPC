@@ -75,8 +75,12 @@ jobs:
       - name: Build, test and pack
         run: scripts/pack.sh
 
-      - name: Script tests (publish.sh, check-dependencies.sh)
+      - name: Script tests (publish.sh, check-dependencies.sh, replay-fuzz-seeds.sh, fuzz.sh arguments)
         run: scripts/tests/run.sh
+
+      # As in ci.yml: the harnesses replay the committed seed corpora, and an empty or short replay fails.
+      - name: Replay fuzz seed corpora
+        run: scripts/replay-fuzz-seeds.sh
 
       - name: Native AOT smoke
         run: |
@@ -160,7 +164,11 @@ jobs:
           sha256sum --check --strict publish-gates.sha256
 
       # The only step that sees the secret. --push checks the tag version against the downloaded
-      # .nupkg and the hashes against the record, then runs only dotnet nuget push.
+      # .nupkg and the hashes against the record, then runs only dotnet nuget push. It does not pass
+      # --skip-duplicate: re-releasing a version nuget.org already holds fails here (409 Conflict).
+      # If the .nupkg push succeeds and the .snupkg push fails, a re-run fails with 409 too. Recover by
+      # pushing the symbols by hand from the "packages" artifact:
+      #   dotnet nuget push EccentricWare.Web3.RPC.<version>.snupkg --api-key <key> --source https://api.nuget.org/v3/index.json
       - name: Push
         env:
           NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}

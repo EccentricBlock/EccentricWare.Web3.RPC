@@ -1,8 +1,10 @@
 namespace EccentricWare.Web3.RPC.Tests.CoreTypes;
 
-// Verbatim copy of the code block in docs/design-spec.md Appendix F (Draft 0.5, including the §20 Q1
-// amendment PayloadAborted = 7). The enum tests compare the library against this text, so a typo in the
-// library cannot confirm itself. Update this copy only when the spec's Appendix F changes.
+// Transcribes the Appendix F code block of the design specification, which is maintained privately and is not in this
+// repository: Draft 0.6, whose Appendix F is byte-identical to Draft 0.5 with the §20 amendments (DR1 adds
+// PayloadAborted = 7). The enum tests compare the library against this text, so a typo in the library cannot confirm
+// itself. When the specification changes, this copy is checked against the new Appendix F for drift and updated to
+// match.
 internal static class AppendixFTranscription
 {
     public const string Source = """

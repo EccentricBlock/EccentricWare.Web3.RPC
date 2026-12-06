@@ -45,8 +45,8 @@ public sealed class RpcMethodRegistryTests
     [TestMethod]
     public void UnmatchedRow_MatchesSpecNoneRow()
     {
-        // §8.3 L848: (none) | Unknown | High | High | MethodId 0, no descriptor; L850: every row carries Unlisted.
-        // p1-plan §5 item 12: unmatched methods get OpaqueParams.
+        // §8.3, row (none): Unknown | High | High | MethodId 0, no descriptor. Every §8.3 row carries Unlisted.
+        // Unmatched methods also get OpaqueParams: with no descriptor, no schema checks their params.
         RpcMethodMatch match = RpcMethodMatch.Unmatched;
 
         Assert.AreEqual(RpcMethodId.None, match.Id);

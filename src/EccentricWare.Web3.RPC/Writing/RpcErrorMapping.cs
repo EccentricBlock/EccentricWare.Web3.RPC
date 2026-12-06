@@ -62,7 +62,7 @@ public sealed class RpcErrorMapping
     public static RpcErrorMapping Default { get; } = new();
 
     /// <summary>
-    /// The message for a valid request in a rejected <c>Strict</c> batch (§6.7, §20 Q2). Write it with
+    /// The message for a valid request in a rejected <c>Strict</c> batch (§6.7, §20 DR2). Write it with
     /// <see cref="RpcErrorCode.InvalidRequest"/>.
     /// </summary>
     public static ReadOnlySpan<byte> BatchRejectedMessageUtf8 => "Batch rejected"u8;

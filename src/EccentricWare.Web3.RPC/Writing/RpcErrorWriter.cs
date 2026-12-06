@@ -61,7 +61,7 @@ public ref struct RpcErrorWriter
     }
 
     /// <summary>
-    /// Writes the whole client response for a request parse that rejected everything it read (§6.7, §7.4, §20 Q2), and
+    /// Writes the whole client response for a request parse that rejected everything it read (§6.7, §7.4, §20 DR2), and
     /// suggests the HTTP status. Pass what the parser returned: its status and its envelope, <c>default</c> included.
     /// </summary>
     /// <param name="envelope">
@@ -177,7 +177,7 @@ public ref struct RpcErrorWriter
         int count = envelope.Count;
         if (status != RpcParseStatus.Success)
         {
-            // Only the batch statuses keep messages (§6.7, §20 Q2). Any other status exposes no id (§7.1), even if a
+            // Only the batch statuses keep messages (§6.7, §20 DR2). Any other status exposes no id (§7.1), even if a
             // message were present.
             bool perItem = status is RpcParseStatus.InvalidItem or RpcParseStatus.MixedBatch or RpcParseStatus.DuplicateId
                 && envelope.IsBatch
@@ -188,7 +188,7 @@ public ref struct RpcErrorWriter
         }
 
         // A Success envelope is a rejection only when every message failed: a valid message is forwarded, and a valid
-        // notification is executed upstream even though it gets no reply (§6.7 L652).
+        // notification is executed upstream even though it gets no reply (§6.7).
         if (count == 0)
         {
             // No parse produces a Success envelope without messages; refuse it rather than answer "forward".
@@ -251,7 +251,7 @@ public ref struct RpcErrorWriter
             }
             else if (message.Kind == RpcMessageKind.Notification)
             {
-                // JSON-RPC 2.0 forbids a reply to a notification, whatever happens to the batch (§6.7 L652).
+                // JSON-RPC 2.0 forbids a reply to a notification, whatever happens to the batch (§6.7).
                 continue;
             }
             else if (status == RpcParseStatus.DuplicateId && (message.Flags & RpcMessageFlags.DuplicateIdInBatch) != 0)

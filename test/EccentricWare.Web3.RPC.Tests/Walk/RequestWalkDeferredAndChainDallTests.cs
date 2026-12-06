@@ -5,7 +5,7 @@ namespace EccentricWare.Web3.RPC.Tests.Walk;
 
 /// <summary>
 /// Deferred params (F31: the second reader rebases offsets and depth), the ChainDall desync and crash vectors
-/// (implementation-context "Reference code findings"), and the id contract with the writers (§7.1, §7.3).
+/// (defects found in the ChainDall review, §3.2), and the id contract with the writers (§7.1, §7.3).
 /// </summary>
 [TestClass]
 public sealed class RequestWalkDeferredAndChainDallTests

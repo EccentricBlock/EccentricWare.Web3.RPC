@@ -8,8 +8,8 @@ namespace EccentricWare.Web3.RPC.Methods;
 /// registry that assigned them, so every envelope records the registry that parsed it.
 /// </summary>
 /// <remarks>
-/// shortcut: P1 builds only empty registries, so every lookup misses and every message is <c>Unlisted</c> with
-/// <c>OpaqueParams</c>; P2 adds descriptors, Appendix A and the §8.3 rules.
+/// P1 builds only empty registries: every lookup misses, and every message is <c>Unlisted</c> with <c>OpaqueParams</c>.
+/// shortcut: registries hold no descriptors, add descriptors, Appendix A and the §8.3 rules in P2.
 /// </remarks>
 public sealed class RpcMethodRegistry
 {

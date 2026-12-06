@@ -9,7 +9,7 @@ using EccentricWare.Web3.RPC.Writing;
 namespace EccentricWare.Web3.RPC.Tests.Writing;
 
 /// <summary>
-/// The parser-to-writer id contract (p1-plan §1, implementation-context error-writers entry): every id the parser
+/// The parser-to-writer id contract (§7.1, §7.3): every id the parser
 /// exposes passes the writers' id-token check, so <see cref="RpcErrorWriter.TryWriteRejection"/> can always echo it.
 /// A failure here is a wire-breaking mismatch. Each parse is also run through the writer and checked with
 /// <see cref="RejectionKit.AssertConsistent"/>: a rejected parse is always writable, the output is valid JSON, and the

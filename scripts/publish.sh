@@ -7,13 +7,18 @@
 #       gates, shuts down build servers, then pushes. The gates restore packages from nuget.org
 #       while this process still holds the key, so for a real release prefer the two modes below.
 #   scripts/publish.sh --gates-only --confirm <version>
-#       Runs the licence gate and the strict G6 gate and records the package hashes in
-#       <package dir>/publish-gates.sha256. Refuses to run if NUGET_API_KEY is set.
+#       Runs the licence gate, the README gate (README.md present, no consumer-contract placeholder) and
+#       the strict G6 gate, and records the package hashes in <package dir>/publish-gates.sha256.
+#       Refuses to run if NUGET_API_KEY is set.
 #   NUGET_API_KEY=<key> scripts/publish.sh --push --confirm <version>
 #       Pushes only. Refuses unless --gates-only passed for these exact package files.
+#   A push of a version that nuget.org already holds fails; it is never skipped. So if the .nupkg
+#   push succeeds and the .snupkg push fails, a re-run fails with 409: push the symbols by hand with
+#       dotnet nuget push artifacts/packages/EccentricWare.Web3.RPC.<version>.snupkg \
+#         --api-key <key> --source https://api.nuget.org/v3/index.json
 #
-# Every mode refuses (exit 1) when --confirm is missing or differs from the .nupkg version,
-# or when the .snupkg is missing. Run scripts/pack.sh first.
+# --gates-only and --push refuse (exit 1) without --confirm. Every mode refuses when --confirm
+# differs from the .nupkg version, or when the .snupkg is missing. Run scripts/pack.sh first.
 #
 # Test hooks (scripts/tests/run.sh): PUBLISH_PACKAGE_DIR replaces artifacts/packages and
 # PUBLISH_CHECK_DEPENDENCIES replaces scripts/check-dependencies.sh. Each one prints a warning,
@@ -22,6 +27,8 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source_url="https://api.nuget.org/v3/index.json"
+# The marker in the package README's placeholder section; the README gate refuses a package that still holds it.
+readme_placeholder="CONSUMER-CONTRACT-PLACEHOLDER"
 
 die() {
   echo "publish: $*" >&2
@@ -63,7 +70,8 @@ while (($#)); do
       shift
       ;;
     -h | --help)
-      sed -n '2,22p' "$0"
+      # The header comment, up to the first line that is not a comment.
+      sed -n '2,/^[^#]/{/^#/p}' "$0"
       exit 0
       ;;
     *) die "unknown argument: $1" ;;
@@ -118,6 +126,14 @@ run_gates() {
   entries="$(unzip -Z1 "$nupkg")" || die "cannot list $nupkg"
   grep -qx 'LICENSE' <<<"$entries" || die "licence gate failed: LICENSE is not in $nupkg"
 
+  # README gate: the package README (nuget.org) must be present and must no longer hold the consumer-contract
+  # placeholder that src/EccentricWare.Web3.RPC/README.md carries until the contract text is written.
+  grep -qx 'README.md' <<<"$entries" || die "README gate failed: README.md is not in $nupkg"
+  local readme
+  readme="$(unzip -p "$nupkg" README.md)" || die "cannot read README.md from $nupkg"
+  [[ "$readme" != *"$readme_placeholder"* ]] ||
+    die "README gate failed: the packed README still contains the consumer-contract placeholder"
+
   # G6 gate (spec §4.4): publishing is blocked while forbidden dependencies remain.
   "$check_dependencies" --strict || die "G6 gate failed; publishing is blocked (risk R5)"
 
@@ -128,8 +144,9 @@ run_gates() {
 }
 
 push_package() {
-  # dotnet nuget push also pushes the matching .snupkg from the same folder.
-  dotnet nuget push "$nupkg" --api-key "$api_key" --source "$source_url" --skip-duplicate
+  # dotnet nuget push also pushes the matching .snupkg from the same folder. No --skip-duplicate: nuget.org answers
+  # 409 Conflict for a version it already holds, and that must fail the release instead of passing as a skip.
+  dotnet nuget push "$nupkg" --api-key "$api_key" --source "$source_url"
 }
 
 case "$mode" in
@@ -144,8 +161,14 @@ case "$mode" in
     ;;
   default)
     if [[ -z "$api_key" || -z "$confirm" ]]; then
-      echo "Dry run: NUGET_API_KEY and --confirm $version are both required to push."
-      echo "Would run: dotnet nuget push $(basename "$nupkg") --source $source_url --skip-duplicate"
+      if [[ -z "$api_key" && -z "$confirm" ]]; then
+        echo "Dry run: set NUGET_API_KEY and pass --confirm $version to push."
+      elif [[ -z "$api_key" ]]; then
+        echo "Dry run: --confirm $version matches the package; set NUGET_API_KEY to push."
+      else
+        echo "Dry run: NUGET_API_KEY is set; pass --confirm $version to push."
+      fi
+      echo "Would run the licence and G6 gates, then: dotnet nuget push $(basename "$nupkg") --source $source_url"
       exit 0
     fi
     run_gates

@@ -168,7 +168,7 @@ public sealed class RpcOptions
                 _response.Validate(found, "Response");
             }
 
-            // §6.2 L531: the response limit must cover the largest batch sent, and forwarded batches reach the request limit.
+            // §6.2: the response limit must cover the largest batch sent, and forwarded batches reach the request limit.
             if (_request is not null && _response is not null
                 && _response.Limits.MaxBatchItems < _request.Limits.MaxBatchItems)
             {

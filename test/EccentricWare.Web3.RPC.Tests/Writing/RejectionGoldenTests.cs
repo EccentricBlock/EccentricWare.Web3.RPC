@@ -10,9 +10,9 @@ using static EccentricWare.Web3.RPC.Tests.Writing.RejectionKit;
 namespace EccentricWare.Web3.RPC.Tests.Writing;
 
 /// <summary>
-/// Golden bytes from real parses (p1-plan §2 <c>e2e-writers</c>): <see cref="RpcParser"/> parses each payload through every
+/// Golden bytes from real parses (§17): <see cref="RpcParser"/> parses each payload through every
 /// entry point, then <see cref="RpcErrorWriter.TryWriteRejection"/> writes the response. Covers the seven §6.7 rows, the
-/// §20 Q2 rows, every payload-level status, each code family the request parser can produce, both
+/// §20 DR2 rows, every payload-level status, each code family the request parser can produce, both
 /// <c>InvalidEscape</c> contexts, and the profile variants whose output differs. JSON escapes in payloads are written
 /// <c>\\u</c>, so the payload holds a backslash.
 /// </summary>
@@ -56,7 +56,7 @@ public sealed class RejectionGoldenTests
         }
     }
 
-    // §6.7 L648 with the writer's view: an all-notification envelope is fully successful, so there is nothing to
+    // §6.7 only-notifications row, with the writer's view: an all-notification envelope is fully successful, so there is nothing to
     // reject. The response frame for it, built from the same parse with the batch writer, has no body.
     [TestMethod]
     [DataRow("Strict")]
@@ -195,31 +195,31 @@ public sealed class RejectionGoldenTests
             list.Add(new(name, options, payload, status, expected, http));
         static string Items(params string[] entries) => "[" + string.Join(",", entries) + "]";
 
-        // §6.7 L644: [] gives one error object.
+        // §6.7: [] gives one error object.
         Add("6.7 empty batch", S, "[]", RpcParseStatus.EmptyBatch, NullInvalidRequest);
         Add("6.7 empty batch with whitespace, Compatible", C, "[ \n ]", RpcParseStatus.EmptyBatch, NullInvalidRequest);
 
-        // §6.7 L645: invalid JSON gives one error object; the id the walk passed over is not echoed (§7.1).
+        // §6.7: invalid JSON gives one error object; the id the walk passed over is not echoed (§7.1).
         Add("6.7 invalid json", S, """{"jsonrpc":"2.0","id":1,"method":"m",}""", RpcParseStatus.InvalidJson, NullParseError, 400);
         Add("6.7 invalid json after a whole batch item", C, """[{"jsonrpc":"2.0","id":1,"method":"m"},{"jsonrpc":"2.0","id":2""", RpcParseStatus.InvalidJson, NullParseError, 400);
 
-        // §6.7 L646: [1, "a"] non-Strict gives two id-null errors. Strict gives the same bytes through InvalidItem.
+        // §6.7: [1, "a"] non-Strict gives two id-null errors. Strict gives the same bytes through InvalidItem.
         Add("6.7 non-objects, Compatible", C, """[1, "a"]""", RpcParseStatus.Success, Items(NullInvalidRequest, NullInvalidRequest));
         Add("6.7 non-objects, Permissive", P, """[1, "a"]""", RpcParseStatus.Success, Items(NullInvalidRequest, NullInvalidRequest));
         Add("6.7 non-objects, Strict", S, """[1, "a"]""", RpcParseStatus.InvalidItem, Items(NullInvalidRequest, NullInvalidRequest));
 
-        // §6.7 L647: a one-item batch is still an array. A valid item needs an upstream answer, so it is no rejection.
+        // §6.7: a one-item batch is still an array. A valid item needs an upstream answer, so it is no rejection.
         Add("6.7 one-item batch, Strict", S, """[{"jsonrpc":"2.0","id":7}]""", RpcParseStatus.InvalidItem, Items(E("7", -32600, InvalidRequest)));
         Add("6.7 one-item batch, Compatible", C, """[{"jsonrpc":"2.0","id":7}]""", RpcParseStatus.Success, Items(E("7", -32600, InvalidRequest)));
         Add("6.7 one valid item", S, """[{"jsonrpc":"2.0","id":7,"method":"m"}]""", RpcParseStatus.Success, null);
 
-        // §6.7 L648: only valid notifications. Nothing is rejected (see the dedicated test for the frame).
+        // §6.7: only valid notifications. Nothing is rejected (see the dedicated test for the frame).
         Add("6.7 only notifications", S, """[{"jsonrpc":"2.0","method":"a"},{"jsonrpc":"2.0","method":"b"}]""", RpcParseStatus.Success, null);
 
-        // §6.7 L649: more than MaxBatchItems gives one -32005 error object.
+        // §6.7: more than MaxBatchItems gives one -32005 error object.
         Add("6.7 batch too large", TwoItems, """[{"jsonrpc":"2.0","id":1,"method":"m"},{"jsonrpc":"2.0","id":2,"method":"m"},{"jsonrpc":"2.0","id":3,"method":"m"}]""", RpcParseStatus.BatchTooLarge, E("null", -32005, LimitExceeded));
 
-        // §6.7 L650: Strict batch with invalid items. Valid request: Batch rejected. Valid notification: nothing.
+        // §6.7: Strict batch with invalid items. Valid request: Batch rejected. Valid notification: nothing.
         // Invalid items: their own error, with the id as exposed or null (an id-less invalid item included).
         Add(
             "6.7 strict invalid item",
@@ -247,22 +247,22 @@ public sealed class RejectionGoldenTests
         Add("6.7 same batch, Compatible keeps the valid items", C, """[{"jsonrpc":"2.0","id":1,"method":"m"},{"jsonrpc":"2.0","id":2}]""", RpcParseStatus.Success, null);
         Add("6.7 strict invalid item with duplicate ids", S, """[{"jsonrpc":"2.0","id":1,"method":"m"},{"jsonrpc":"2.0","id":1,"method":"m"},{"jsonrpc":"2.0","id":2}]""", RpcParseStatus.InvalidItem, Items(E("1", -32600, BatchRejected), E("1", -32600, BatchRejected), E("2", -32600, InvalidRequest)));
 
-        // §20 Q2 DuplicateId: the items sharing an id get the DuplicateId error with their ids, byte for byte.
+        // §20 DR2 DuplicateId: the items sharing an id get the DuplicateId error with their ids, byte for byte.
         Add(
-            "Q2 duplicate id, Strict",
+            "DR2 duplicate id, Strict",
             S,
             "[{\"jsonrpc\":\"2.0\",\"id\":\"a\",\"method\":\"m\"},{\"jsonrpc\":\"2.0\",\"id\":\"\\u0061\",\"method\":\"m\"},{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"m\"},{\"jsonrpc\":\"2.0\",\"method\":\"n\"}]",
             RpcParseStatus.DuplicateId,
             Items(E("\"a\"", -32600, InvalidRequest), E("\"\\u0061\"", -32600, InvalidRequest), E("2", -32600, BatchRejected)));
         Add(
-            "Q2 duplicate id by value, Compatible without duplicates",
+            "DR2 duplicate id by value, Compatible without duplicates",
             CompatibleNoDuplicates,
             """[{"jsonrpc":"2.0","id":10,"method":"m"},{"jsonrpc":"2.0","id":3,"method":"m"},{"jsonrpc":"2.0","id":1e1,"method":"m"},3]""",
             RpcParseStatus.DuplicateId,
             Items(E("10", -32600, InvalidRequest), E("3", -32600, BatchRejected), E("1e1", -32600, InvalidRequest), NullInvalidRequest));
-        Add("Q2 duplicate ids allowed, Compatible", C, """[{"jsonrpc":"2.0","id":1,"method":"m"},{"jsonrpc":"2.0","id":1,"method":"m"}]""", RpcParseStatus.Success, null);
+        Add("DR2 duplicate ids allowed, Compatible", C, """[{"jsonrpc":"2.0","id":1,"method":"m"},{"jsonrpc":"2.0","id":1,"method":"m"}]""", RpcParseStatus.Success, null);
 
-        // §20 Q2 MixedBatch: the response-shaped items fail on their own (I12), so they get their own error.
+        // §20 DR2 MixedBatch: the response-shaped items fail on their own (I12), so they get their own error.
         string mixed =
             "[" +
             """{"jsonrpc":"2.0","id":1,"method":"m"},""" +
@@ -272,11 +272,11 @@ public sealed class RejectionGoldenTests
             """{"jsonrpc":"2.0","id":3,"error":{"code":1,"message":"x"}}""" +
             "]";
         string mixedExpected = Items(E("1", -32600, BatchRejected), E("2", -32600, InvalidRequest), NullInvalidRequest, E("3", -32600, InvalidRequest));
-        Add("Q2 mixed batch, Compatible", C, mixed, RpcParseStatus.MixedBatch, mixedExpected);
-        Add("Q2 mixed batch, Permissive", P, mixed, RpcParseStatus.MixedBatch, mixedExpected);
-        Add("Q2 mixed batch is InvalidItem in Strict", S, mixed, RpcParseStatus.InvalidItem, mixedExpected);
+        Add("DR2 mixed batch, Compatible", C, mixed, RpcParseStatus.MixedBatch, mixedExpected);
+        Add("DR2 mixed batch, Permissive", P, mixed, RpcParseStatus.MixedBatch, mixedExpected);
+        Add("DR2 mixed batch is InvalidItem in Strict", S, mixed, RpcParseStatus.InvalidItem, mixedExpected);
         Add(
-            "Q2 mixed batch outranks duplicate ids",
+            "DR2 mixed batch outranks duplicate ids",
             CompatibleNoDuplicates,
             """[{"jsonrpc":"2.0","id":1,"method":"m"},{"jsonrpc":"2.0","id":1,"method":"m"},{"jsonrpc":"2.0","id":2,"result":null}]""",
             RpcParseStatus.MixedBatch,

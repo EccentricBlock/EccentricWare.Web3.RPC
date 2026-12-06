@@ -17,7 +17,7 @@ public enum TokeniserValidPayload
 
 /// <summary>
 /// Malformed payloads: the §17.6 <c>MalformedInput</c> set (truncated, trailing, bad UTF-8, deep nesting) plus the
-/// additions that make <see cref="System.Text.Json.Utf8JsonReader"/> actually throw (p1-plan §3), as in the R1 spike.
+/// additions that make <see cref="System.Text.Json.Utf8JsonReader"/> actually throw (R1, §20 DR5), as in the R1 spike.
 /// Unless noted, each case is a variant of the 412 B P0 <c>eth_call</c>.
 /// </summary>
 public enum TokeniserMalformedPayload

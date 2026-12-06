@@ -29,7 +29,7 @@ namespace EccentricWare.Web3.RPC.Parsing;
 /// </para>
 /// <para>
 /// <b>Exceptions.</b> No input throws (G5). Only caller errors do: a <see langword="null"/> stream, a negative declared
-/// length, a context whose protocol is <see cref="RpcProtocol.Unknown"/> or undefined (§20 Q10), and cancellation of
+/// length, a context whose protocol is <see cref="RpcProtocol.Unknown"/> or undefined (§20 DR10), and cancellation of
 /// your own token in <see cref="ParseRequestAsync"/>.
 /// </para>
 /// <para>
@@ -68,7 +68,7 @@ public sealed class RpcParser : IRpcPayloadParseStep
     /// <param name="envelope">The envelope: valid whenever ingest succeeded and the status is not <see cref="RpcParseStatus.PayloadEmpty"/>, otherwise <c>default</c>. Dispose a valid one.</param>
     /// <param name="error">The payload-level result: status, absolute offset and message index (-1 at payload level).</param>
     /// <returns><c>error.Status</c>.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><c>context.Protocol</c> is <see cref="RpcProtocol.Unknown"/> or not a defined <see cref="RpcProtocol"/> value (§7.1, §20 Q10). Thrown before anything is rented or emitted.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><c>context.Protocol</c> is <see cref="RpcProtocol.Unknown"/> or not a defined <see cref="RpcProtocol"/> value (§7.1, §20 DR10). Thrown before anything is rented or emitted.</exception>
     public RpcParseStatus TryParseRequest(ReadOnlySpan<byte> utf8, in RpcParseContext context, out RpcEnvelope envelope, out RpcParseError error)
     {
         ThrowIfNoProtocol(in context);
@@ -83,7 +83,7 @@ public sealed class RpcParser : IRpcPayloadParseStep
     /// <param name="envelope">The envelope: valid whenever ingest succeeded and the status is not <see cref="RpcParseStatus.PayloadEmpty"/>, otherwise <c>default</c>. Dispose a valid one.</param>
     /// <param name="error">The payload-level result: status, absolute offset and message index (-1 at payload level).</param>
     /// <returns><c>error.Status</c>.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><c>context.Protocol</c> is <see cref="RpcProtocol.Unknown"/> or not a defined <see cref="RpcProtocol"/> value (§7.1, §20 Q10). Thrown before anything is rented or emitted.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><c>context.Protocol</c> is <see cref="RpcProtocol.Unknown"/> or not a defined <see cref="RpcProtocol"/> value (§7.1, §20 DR10). Thrown before anything is rented or emitted.</exception>
     public RpcParseStatus TryParseRequest(in ReadOnlySequence<byte> utf8, in RpcParseContext context, out RpcEnvelope envelope, out RpcParseError error)
     {
         ThrowIfNoProtocol(in context);
@@ -103,7 +103,7 @@ public sealed class RpcParser : IRpcPayloadParseStep
     /// <param name="envelope">The envelope: valid whenever ingest succeeded and the status is not <see cref="RpcParseStatus.PayloadEmpty"/>, otherwise <c>default</c>. Dispose a valid one.</param>
     /// <param name="error">The payload-level result: status, absolute offset and message index (-1 at payload level).</param>
     /// <returns><c>error.Status</c>.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><c>context.Protocol</c> is <see cref="RpcProtocol.Unknown"/> or not a defined <see cref="RpcProtocol"/> value (§7.1, §20 Q10). Thrown before anything is rented or emitted.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><c>context.Protocol</c> is <see cref="RpcProtocol.Unknown"/> or not a defined <see cref="RpcProtocol"/> value (§7.1, §20 DR10). Thrown before anything is rented or emitted.</exception>
     public RpcParseStatus TryParseRequestBorrowed(ReadOnlyMemory<byte> utf8, in RpcParseContext context, out RpcEnvelope envelope, out RpcParseError error)
     {
         ThrowIfNoProtocol(in context);
@@ -119,7 +119,7 @@ public sealed class RpcParser : IRpcPayloadParseStep
     /// <param name="body">The body. It must signal the end with a zero-length read, as HTTP body streams do.</param>
     /// <param name="declaredLength">The declared length, such as <c>Content-Length</c>, or <see langword="null"/>.</param>
     /// <param name="context">The protocol, transport, exchange id and connection id.</param>
-    /// <param name="cancellationToken">Your token. Its cancellation is the only outcome that throws (§20 Q1).</param>
+    /// <param name="cancellationToken">Your token. Its cancellation is the only outcome that throws (§20 DR1).</param>
     /// <returns>
     /// The result. On ingest success its envelope is valid and you must dispose it; on ingest failure (including
     /// <see cref="RpcParseStatus.PayloadTimeout"/> and <see cref="RpcParseStatus.PayloadAborted"/>) and on
@@ -129,7 +129,7 @@ public sealed class RpcParser : IRpcPayloadParseStep
     /// <exception cref="ArgumentNullException"><paramref name="body"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="declaredLength"/> is negative, or <c>context.Protocol</c> is <see cref="RpcProtocol.Unknown"/> or not
-    /// a defined <see cref="RpcProtocol"/> value (§7.1, §20 Q10). Thrown synchronously, before anything is rented or emitted.
+    /// a defined <see cref="RpcProtocol"/> value (§7.1, §20 DR10). Thrown synchronously, before anything is rented or emitted.
     /// </exception>
     /// <exception cref="OperationCanceledException">Thrown when awaited, if <paramref name="cancellationToken"/> was cancelled.</exception>
     public ValueTask<RpcParseResult> ParseRequestAsync(Stream body, long? declaredLength, RpcParseContext context, CancellationToken cancellationToken)
@@ -145,7 +145,7 @@ public sealed class RpcParser : IRpcPayloadParseStep
     void IRpcPayloadParseStep.OnIngestFailed(in RpcParseContext context, RpcParseError error) =>
         RpcParseEvents.IngestFailed(_options.Events, context, error.Status, error.Offset);
 
-    // §7.1 and §20 Q10: the protocol comes from the caller, not the payload, so a missing one is a caller error, not input.
+    // §7.1 and §20 DR10: the protocol comes from the caller, not the payload, so a missing one is a caller error, not input.
     private static void ThrowIfNoProtocol(in RpcParseContext context)
     {
         if (context.Protocol == RpcProtocol.Unknown || !Enum.IsDefined(context.Protocol))

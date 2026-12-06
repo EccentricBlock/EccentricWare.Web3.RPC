@@ -7,7 +7,7 @@ using static EccentricWare.Web3.RPC.Tests.Envelope.EnvelopeTestKit;
 namespace EccentricWare.Web3.RPC.Tests.Envelope;
 
 /// <summary>
-/// Steady-state allocations of the envelope lifecycle (§5.7, §20 Q3): zero while live envelopes stay within the state
+/// Steady-state allocations of the envelope lifecycle (§5.7, §20 DR3): zero while live envelopes stay within the state
 /// pool's capacity. Measured on the current thread after warm-up; the class runs alone.
 /// </summary>
 [TestClass]
@@ -90,6 +90,8 @@ public sealed class EnvelopeAllocationTests
     /// <summary>
     /// The smallest of three measurements. A steady-state allocation repeats on every attempt; a one-off runtime
     /// allocation on the test thread (seen about once in ten full-suite runs, a few KB) does not.
+    /// shortcut: the minimum of N rounds can hide an intermittent allocation, assert every round once allocation
+    /// measurement is isolated (R-E).
     /// </summary>
     private static long Measure(Action action)
     {

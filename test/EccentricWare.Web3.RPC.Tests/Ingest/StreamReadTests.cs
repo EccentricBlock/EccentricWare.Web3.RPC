@@ -4,7 +4,7 @@ using static EccentricWare.Web3.RPC.Tests.Ingest.IngestTestKit;
 
 namespace EccentricWare.Web3.RPC.Tests.Ingest;
 
-/// <summary>The progressive stream read (§5.6 L453-461): statuses, boundaries, growth, hygiene and leaks.</summary>
+/// <summary>The progressive stream read (§5.6): statuses, boundaries, growth, hygiene and leaks.</summary>
 [TestClass]
 public sealed class StreamReadTests
 {

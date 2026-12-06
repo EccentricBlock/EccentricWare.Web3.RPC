@@ -119,7 +119,7 @@ internal static class RpcPayloadReader
     /// <param name="direction">Request or response; selects the limits.</param>
     /// <param name="context">The parse context, recorded on the state.</param>
     /// <param name="parseStep">The parse step to run after a successful read, and to tell about a failed one.</param>
-    /// <param name="cancellationToken">The caller's token. Its cancellation is the only outcome that throws (§20 Q1).</param>
+    /// <param name="cancellationToken">The caller's token. Its cancellation is the only outcome that throws (§20 DR1).</param>
     /// <returns>
     /// On ingest success, the step's outcome with a valid envelope the caller must dispose, except that a step outcome
     /// of <see cref="RpcParseStatus.PayloadEmpty"/> (a whitespace-only or BOM-only body) comes with a <c>default</c>

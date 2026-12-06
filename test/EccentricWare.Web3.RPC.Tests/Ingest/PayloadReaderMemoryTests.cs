@@ -7,7 +7,7 @@ using static EccentricWare.Web3.RPC.Tests.Ingest.IngestTestKit;
 
 namespace EccentricWare.Web3.RPC.Tests.Ingest;
 
-/// <summary>The span, borrowed-memory and sequence sources (§5.6 L450-452).</summary>
+/// <summary>The span, borrowed-memory and sequence sources (§5.6).</summary>
 [TestClass]
 public sealed class PayloadReaderMemoryTests
 {

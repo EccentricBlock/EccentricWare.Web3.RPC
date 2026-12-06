@@ -524,7 +524,7 @@ public sealed class RpcEventHub
     /// Configures and builds an <see cref="RpcEventHub"/>. A builder is not thread-safe; the hub it builds is.
     /// <see cref="Build()"/> copies the configuration, so later changes do not affect hubs already built.
     /// </summary>
-    [SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "Spec §4.2 and p1-plan name RpcEventHub.Builder.")]
+    [SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "Nested builder, as RpcOptions.Builder (§4.6).")]
     public sealed class Builder
     {
         internal List<IRpcEventSink> Sinks { get; } = [];

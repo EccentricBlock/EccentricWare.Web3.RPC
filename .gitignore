@@ -58,7 +58,6 @@ nunit-*.xml
 
 # Closed-source reference code (never commit)
 ChainDall-Pro
-docs/implementation-context.md
-docs/design-spec.md
-docs/p1-plan.md
-docs/benchmarks/p0-baselines.md
+
+# Private working documents: the design specification and plans are maintained privately (never commit)
+docs/

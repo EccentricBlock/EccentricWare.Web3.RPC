@@ -14,8 +14,8 @@ namespace EccentricWare.Web3.RPC.Parsing;
 /// <see cref="RpcFlagSets.RawForwardingUnsafe"/>. A profile never relaxes an invariant.
 /// </para>
 /// <para>
-/// Notifications (§6.5 L621) are not a row: every profile allows and flags them, and consumers block them through
-/// dispositions (§6.7 L652).
+/// Notifications (§6.5 notification row) are not a row: every profile allows and flags them, and consumers block them through
+/// dispositions (§6.7, §20 DR8).
 /// </para>
 /// <para>
 /// The method-level rows of §6.5 (fold-variant methods, object <c>params</c> for positional protocols, parameter
@@ -80,7 +80,7 @@ public sealed record RpcProfile
     public bool AllowScalarParams { get; init; }
 
     /// <summary>
-    /// A batch item that is not an object, or is <c>null</c> (§6.5 L619). The item is a message with
+    /// A batch item that is not an object, or is <c>null</c> (§6.5 non-object batch item row). The item is a message with
     /// <c>NotAnObject</c> either way. False rejects the whole payload with <c>InvalidItem</c>; true rejects only that
     /// item and parses the others. The same choice applies to an item that fails any other check (§6.8: Strict makes
     /// the envelope <c>InvalidItem</c>, the other profiles leave the failure on the item). The envelope keeps every
@@ -103,9 +103,9 @@ public sealed record RpcProfile
 
     /// <summary>
     /// Two keys in an opaque region that fold to the same name, which Go would resolve last-wins (§6.1). The parser
-    /// sets <c>OpaqueFoldDuplicate</c> in every profile, Strict included (p1-plan §4); this row decides only whether the
-    /// message is also rejected with <c>DuplicateKey</c> (false) or accepted (true). Not a §6.5 table row: §6.1 gives
-    /// the per-profile rule.
+    /// sets <c>OpaqueFoldDuplicate</c> in every profile, Strict included, so <c>InspectionIncomplete</c> always reports
+    /// it; this row decides only whether the message is also rejected with <c>DuplicateKey</c> (false, §20 DR11) or accepted
+    /// (true). Not a §6.5 table row: §6.1 gives the per-profile rule.
     /// </summary>
     public bool AllowOpaqueFoldDuplicates { get; init; }
 }

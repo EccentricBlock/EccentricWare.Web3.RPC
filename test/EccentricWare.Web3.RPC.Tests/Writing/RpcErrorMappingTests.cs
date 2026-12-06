@@ -11,7 +11,7 @@ public sealed class RpcErrorMappingTests
     private const string MemberNameContext = "InvalidEscape (in a member name)";
     private const string ValueContext = "InvalidEscape (in a value)";
 
-    // §7.4 (design-spec.md L767-776), transcribed by hand. Keys are enum member names so a renamed or added member fails
+    // §7.4 table, transcribed by hand. Keys are enum member names so a renamed or added member fails
     // the exhaustiveness tests. PayloadTooLong takes 413: the row reads "413 for payload size, otherwise 200", and
     // PayloadTooLarge and PayloadTooLong are the two payload-size statuses in it; BatchTooLarge counts items, so 200.
     private static readonly Dictionary<string, (int Code, string Message, int Http)> ParseTable = new()
@@ -129,8 +129,8 @@ public sealed class RpcErrorMappingTests
     [TestMethod]
     public void InvalidEscape_ContextSelectsTheRow()
     {
-        // §7.4 applied literally (orchestrator decision): a member name is -32600 (L768); any value, the method value
-        // included, is -32602 (L770).
+        // §7.4 applied literally (orchestrator decision): a member name is -32600; any value, the method value
+        // included, is -32602.
         Assert.AreEqual(-32600, RpcErrorMapping.GetCode(RpcMessageStatus.InvalidEscape, inMemberName: true));
         Assert.AreEqual("Invalid Request", Encoding.UTF8.GetString(RpcErrorMapping.Default.GetMessageUtf8(RpcMessageStatus.InvalidEscape, inMemberName: true)));
         Assert.AreEqual(-32602, RpcErrorMapping.GetCode(RpcMessageStatus.InvalidEscape, inMemberName: false));
@@ -152,7 +152,7 @@ public sealed class RpcErrorMappingTests
     public void CodeAndHttpLookups_AreStatic_SoNoMappingCanChangeThem()
     {
         // WithMessages returns an instance; codes and HTTP statuses are reachable only through static members, which no
-        // instance can alter (§7.4 L763). This fails if any public code or HTTP lookup becomes an instance member.
+        // instance can alter (§7.4). This fails if any public code or HTTP lookup becomes an instance member.
         System.Reflection.MethodInfo[] lookups = typeof(RpcErrorMapping).GetMethods()
             .Where(m => m.Name is nameof(RpcErrorMapping.GetCode) or nameof(RpcErrorMapping.GetHttpStatus))
             .ToArray();

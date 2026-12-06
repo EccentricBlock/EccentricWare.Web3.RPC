@@ -3,7 +3,7 @@ using System.Globalization;
 namespace EccentricWare.Web3.RPC.Tests.Tokeniser;
 
 /// <summary>
-/// The conformance corpus against its explicit expectations (p1-plan §2 <c>tokeniser</c>): the tokeniser and the reader
+/// The conformance corpus against its explicit expectations (§20 DR5): the tokeniser and the reader
 /// must each give the stated result for every case, so the two also agree with each other.
 /// </summary>
 [TestClass]

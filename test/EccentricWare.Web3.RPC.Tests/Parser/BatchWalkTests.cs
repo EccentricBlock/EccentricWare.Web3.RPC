@@ -4,8 +4,8 @@ using EccentricWare.Web3.RPC.Parsing;
 namespace EccentricWare.Web3.RPC.Tests.Parser;
 
 /// <summary>
-/// Batches through the public parser: every §6.7 row, the §20 Q2 framing inputs (<c>DuplicateId</c>, <c>MixedBatch</c>),
-/// the item limit, the per-profile rows L619-620, precedence (§6.8) and id stripping after payload failures (§7.1).
+/// Batches through the public parser: every §6.7 row, the §20 DR2 framing inputs (<c>DuplicateId</c>, <c>MixedBatch</c>),
+/// the item limit, the §6.5 batch rows, precedence (§6.8) and id stripping after payload failures (§7.1).
 /// </summary>
 [TestClass]
 public sealed class BatchWalkTests
@@ -48,7 +48,7 @@ public sealed class BatchWalkTests
         }
     }
 
-    // §6.7 row 3 and §6.5 L619: non-object items are NotAnObject items outside Strict.
+    // §6.7 row 3 and the §6.5 non-object row: non-object items are NotAnObject items outside Strict.
     [TestMethod]
     [DataRow("Compatible")]
     [DataRow("Permissive")]
@@ -74,7 +74,7 @@ public sealed class BatchWalkTests
         Assert.AreEqual("7", p.Id(5));
     }
 
-    // §6.5 L619, Strict: a non-object item rejects the payload, and every item stays for the per-item framing.
+    // §6.5 non-object row, Strict: a non-object item rejects the payload, and every item stays for the per-item framing.
     [TestMethod]
     [DataRow("[null]", 0)]
     [DataRow("[" + Call1 + ", 1]", 1)]

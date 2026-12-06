@@ -4,7 +4,7 @@ using EccentricWare.Web3.RPC.Buffers;
 namespace EccentricWare.Web3.RPC.Parsing;
 
 /// <summary>
-/// Finds batch items whose exposed ids are equal (§6.5 L620), under the equivalence of §10.3 L1182: string ids compare
+/// Finds batch items whose exposed ids are equal (§6.5 duplicate-ids row), under the equivalence of §10.3 (§20 DR14): string ids compare
 /// after unescaping, numeric ids by value (<c>1</c>, <c>1.0</c>, <c>1e0</c> and <c>10E-1</c> are equal, and <c>-0</c> is
 /// <c>0</c>), and <c>null</c> equals <c>null</c>. A string never equals a number.
 /// </summary>
@@ -20,7 +20,7 @@ internal static class BatchIds
 {
     /// <summary>
     /// Sets <see cref="RpcMessageFlags.DuplicateIdInBatch"/> on every message whose id equals another message's id, in
-    /// every profile, so writers can frame <c>DuplicateId</c> (§20 Q2). The caller decides the payload status.
+    /// every profile, so writers can frame <c>DuplicateId</c> (§20 DR2). The caller decides the payload status.
     /// </summary>
     /// <param name="state">The state holding the batch's messages.</param>
     /// <param name="scratch">Supplies the hash table.</param>

@@ -206,7 +206,7 @@ internal sealed class Parsed(RpcParseStatus returned, RpcEnvelope envelope, RpcP
         Assert.AreEqual(0, Envelope.Count, "no message, so no id (§7.1)");
     }
 
-    /// <summary>A batch status that keeps every item for per-item framing (§6.7 InvalidItem row, §20 Q2).</summary>
+    /// <summary>A batch status that keeps every item for per-item framing (§6.7 InvalidItem row, §20 DR2).</summary>
     public void AssertBatchStatus(RpcParseStatus status, int messageIndex, int offset, int count)
     {
         Assert.AreEqual(status, Returned);

@@ -8,26 +8,26 @@ public sealed class RpcProfileTests
     private const string Reject = "reject";
     private const string Allow = "allow";
 
-    // The envelope-level rows of §6.5 (spec L602-624), transcribed as Strict / Compatible / Permissive. "allow" covers
+    // The envelope-level rows of §6.5, transcribed as Strict / Compatible / Permissive. "allow" covers
     // every lenient cell ("strip", "allow, flag", "ignore, flag", "unescape, flag", "flag", "absent, flag", "same").
-    // The batch-item row uses "reject" for "reject payload" and "allow" for "item NotAnObject". The last row is §6.1
-    // L519: OpaqueFoldDuplicate is rejected in Strict and flagged in the other profiles. L621 (notifications: "allow,
-    // flag" in every profile) is not a row; notifications are always allowed (orchestrator decision).
+    // The batch-item row uses "reject" for "reject payload" and "allow" for "item NotAnObject". The last row is §6.1:
+    // OpaqueFoldDuplicate is rejected in Strict and flagged in the other profiles. The §6.5 notification row ("allow,
+    // flag" in every profile) is not a row here; notifications are always allowed (§20 DR8).
     private static readonly (string Row, string Strict, string Compatible, string Permissive)[] SpecRows =
     [
-        (nameof(RpcProfile.AllowLeadingBom), Reject, Allow, Allow),               // L602
-        (nameof(RpcProfile.AllowMissingJsonRpc), Reject, Allow, Allow),           // L603
-        (nameof(RpcProfile.AllowNonStandardJsonRpc), Reject, Reject, Allow),      // L604
-        (nameof(RpcProfile.AllowUnknownEnvelopeMembers), Reject, Allow, Allow),   // L605
-        (nameof(RpcProfile.AllowEscapedMethod), Reject, Allow, Allow),            // L606
-        (nameof(RpcProfile.AllowNonAsciiMethod), Reject, Allow, Allow),           // L608
-        (nameof(RpcProfile.AllowNullParams), Reject, Allow, Allow),               // L609
-        (nameof(RpcProfile.AllowScalarParams), Reject, Reject, Allow),            // L610
-        (nameof(RpcProfile.IsolateNonObjectBatchItems), Reject, Allow, Allow),    // L619
-        (nameof(RpcProfile.AllowDuplicateBatchIds), Reject, Allow, Allow),        // L620
-        (nameof(RpcProfile.AllowNullId), Reject, Allow, Allow),                   // L622
-        (nameof(RpcProfile.AllowNonIntegralId), Reject, Allow, Allow),            // L623
-        (nameof(RpcProfile.AllowOpaqueFoldDuplicates), Reject, Allow, Allow),     // L519
+        (nameof(RpcProfile.AllowLeadingBom), Reject, Allow, Allow),               // Leading BOM
+        (nameof(RpcProfile.AllowMissingJsonRpc), Reject, Allow, Allow),           // jsonrpc missing
+        (nameof(RpcProfile.AllowNonStandardJsonRpc), Reject, Reject, Allow),      // jsonrpc not "2.0"
+        (nameof(RpcProfile.AllowUnknownEnvelopeMembers), Reject, Allow, Allow),   // Unknown envelope member
+        (nameof(RpcProfile.AllowEscapedMethod), Reject, Allow, Allow),            // Escaped method
+        (nameof(RpcProfile.AllowNonAsciiMethod), Reject, Allow, Allow),           // Method not printable ASCII
+        (nameof(RpcProfile.AllowNullParams), Reject, Allow, Allow),               // params: null
+        (nameof(RpcProfile.AllowScalarParams), Reject, Reject, Allow),            // params is a scalar
+        (nameof(RpcProfile.IsolateNonObjectBatchItems), Reject, Allow, Allow),    // Non-object or null batch item
+        (nameof(RpcProfile.AllowDuplicateBatchIds), Reject, Allow, Allow),        // Duplicate ids in a batch
+        (nameof(RpcProfile.AllowNullId), Reject, Allow, Allow),                   // id: null
+        (nameof(RpcProfile.AllowNonIntegralId), Reject, Allow, Allow),            // Numeric id with a fraction or exponent
+        (nameof(RpcProfile.AllowOpaqueFoldDuplicates), Reject, Allow, Allow),     // §6.1 opaque fold duplicate
     ];
 
     public static IEnumerable<object[]> Presets =>

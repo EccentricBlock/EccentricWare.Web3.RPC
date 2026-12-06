@@ -17,7 +17,7 @@ public sealed class RpcBatchWriterTests
     /// </summary>
     private readonly record struct Item(string IdToken, RpcMessageStatus Status, bool IsNotification = false, bool Offending = false, bool InMemberName = false);
 
-    // §6.7 row 3 (L646): [1, "a"], non-Strict: two NotAnObject items.
+    // §6.7 row 3: [1, "a"], non-Strict: two NotAnObject items.
     [TestMethod]
     public void NonObjectItems_GiveAnArrayOfIdNullErrors()
     {
@@ -30,7 +30,7 @@ public sealed class RpcBatchWriterTests
         WriterAssert.Golden(expected, Encoding.UTF8.GetBytes(text));
     }
 
-    // §6.7 row 4 (L647): a one-message batch is still an array. P1 has only error entries, so the message is rejected.
+    // §6.7 row 4: a one-message batch is still an array. P1 has only error entries, so the message is rejected.
     [TestMethod]
     public void OneMessageBatch_IsAnArrayWithOneElement()
     {
@@ -40,7 +40,7 @@ public sealed class RpcBatchWriterTests
         WriterAssert.Golden("""[{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"Method not found"}}]""", Encoding.UTF8.GetBytes(text));
     }
 
-    // §6.7 row 5 (L648): only valid notifications: no body at all.
+    // §6.7 row 5: only valid notifications: no body at all.
     [TestMethod]
     public void OnlyValidNotifications_GiveNoBody()
     {
@@ -52,7 +52,7 @@ public sealed class RpcBatchWriterTests
         Assert.AreEqual("", text);
     }
 
-    // §6.7 row 7 (L650): Strict batch with invalid items.
+    // §6.7 row 7: Strict batch with invalid items.
     [TestMethod]
     public void StrictInvalidItem_MatchesGoldenBytes()
     {
@@ -62,7 +62,7 @@ public sealed class RpcBatchWriterTests
             new("", RpcMessageStatus.Success, IsNotification: true),        // valid notification: nothing
             new("\"a\"", RpcMessageStatus.InvalidMethod),                   // invalid, id exposed
             new("", RpcMessageStatus.NotAnObject),                          // invalid, no id
-            new("", RpcMessageStatus.MissingMethod),                        // invalid id-less item: id null (plan §5 item 2)
+            new("", RpcMessageStatus.MissingMethod),                        // invalid id-less item: id null (§6.7 row 7)
             new("3", RpcMessageStatus.TooFewParams),                        // invalid params keep their own code
             new("4", RpcMessageStatus.InvalidEscape),                       // escape in a value, the method included: -32602
             new("5", RpcMessageStatus.InvalidEscape, InMemberName: true),   // escape in a member name: -32600
@@ -84,7 +84,7 @@ public sealed class RpcBatchWriterTests
         WriterAssert.Golden(expected, Encoding.UTF8.GetBytes(text));
     }
 
-    // §20 Q2: DuplicateId uses the Strict InvalidItem framing. Synthetic assumption: both items sharing the id offend.
+    // §20 DR2: DuplicateId uses the Strict InvalidItem framing. Synthetic assumption: both items sharing the id offend.
     [TestMethod]
     public void DuplicateId_UsesTheInvalidItemFraming()
     {
@@ -108,7 +108,7 @@ public sealed class RpcBatchWriterTests
         WriterAssert.Golden(expected, Encoding.UTF8.GetBytes(text));
     }
 
-    // §20 Q2: MixedBatch uses the same framing. The response-shaped item is ForbiddenMember in a request (I12).
+    // §20 DR2: MixedBatch uses the same framing. The response-shaped item is ForbiddenMember in a request (I12).
     [TestMethod]
     public void MixedBatch_UsesTheInvalidItemFraming()
     {
@@ -352,7 +352,7 @@ public sealed class RpcBatchWriterTests
     }
 
     /// <summary>
-    /// Applies the §6.7 and §20 Q2 framing rules to synthetic items with the writer primitives, as the deferred
+    /// Applies the §6.7 and §20 DR2 framing rules to synthetic items with the writer primitives, as the deferred
     /// envelope-driven writer will: notifications get nothing; failing or offending items get their own error;
     /// other valid requests in a rejected Strict batch get -32600 "Batch rejected".
     /// </summary>

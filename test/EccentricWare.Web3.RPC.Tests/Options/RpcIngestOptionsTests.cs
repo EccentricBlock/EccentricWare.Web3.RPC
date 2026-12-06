@@ -10,7 +10,7 @@ public sealed class RpcIngestOptionsTests
     [TestMethod]
     public void Default_MatchesSpec()
     {
-        // §5.6 L456-463: 16 KiB initial, 64 KiB trusted, 30 s read, 4 KiB/s after a 2 s grace period.
+        // §5.6: 16 KiB initial, 64 KiB trusted, 30 s read, 4 KiB/s after a 2 s grace period.
         RpcIngestOptions options = RpcIngestOptions.Default;
 
         Assert.AreEqual(16 * 1024, options.InitialBufferBytes);

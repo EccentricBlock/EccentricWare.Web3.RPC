@@ -2,7 +2,7 @@ using EccentricWare.Web3.RPC.Parsing;
 
 namespace EccentricWare.Web3.RPC.Tests.CoreTypes;
 
-// Spec §15.3 table (L1839-1843), transcribed as flag names. AppendixFEnumTests pins each name's bit.
+// Spec §15.3 table, transcribed as flag names. AppendixFEnumTests pins each name's bit.
 [TestClass]
 public sealed class RpcFlagSetsTests
 {

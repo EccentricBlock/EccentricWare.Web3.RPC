@@ -7,7 +7,7 @@ using EccentricWare.Web3.RPC.Tests.Ingest;
 namespace EccentricWare.Web3.RPC.Tests.Parser;
 
 /// <summary>
-/// §7.1 and §20 Q10: a context with protocol <c>Unknown</c> or an undefined value is a caller error. Every entry point
+/// §7.1 and §20 DR10: a context with protocol <c>Unknown</c> or an undefined value is a caller error. Every entry point
 /// throws <see cref="ArgumentOutOfRangeException"/> synchronously, before it rents, reads or emits anything.
 /// </summary>
 [TestClass]
