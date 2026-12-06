@@ -237,7 +237,8 @@ internal sealed record ParseEvent(
     long Bytes,
     long Count,
     TimeSpan Duration,
-    RpcMessageFlags Flags);
+    RpcMessageFlags Flags,
+    System.Diagnostics.ActivityTraceId TraceId);
 
 /// <summary>Records every event, at every level and category.</summary>
 internal sealed class ParseEventSink : IRpcEventSink
@@ -272,7 +273,7 @@ internal sealed class ParseEventSink : IRpcEventSink
     {
         var copy = new ParseEvent(
             e.Id, e.Level, e.Category, e.ExchangeId, e.ConnectionId, e.MessageIndex, e.MethodId, Encoding.UTF8.GetString(e.MethodName),
-            e.Status, e.StatusKind, e.ErrorCode, e.HttpStatus, e.Bytes, e.Count, e.Duration, e.Flags);
+            e.Status, e.StatusKind, e.ErrorCode, e.HttpStatus, e.Bytes, e.Count, e.Duration, e.Flags, e.TraceId);
         lock (_events)
         {
             _events.Add(copy);

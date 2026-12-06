@@ -12,7 +12,8 @@ public sealed class RpcProfileTests
     // every lenient cell ("strip", "allow, flag", "ignore, flag", "unescape, flag", "flag", "absent, flag", "same").
     // The batch-item row uses "reject" for "reject payload" and "allow" for "item NotAnObject". The last row is §6.1:
     // OpaqueFoldDuplicate is rejected in Strict and flagged in the other profiles. The §6.5 notification row ("allow,
-    // flag" in every profile) is not a row here; notifications are always allowed (§20 DR8).
+    // flag" in every profile) is not a row here; notifications are always allowed (§20 DR8). The §6.8 row is a batch
+    // with a failing object item: "reject" makes the payload InvalidItem, "allow" leaves the failure on the item.
     private static readonly (string Row, string Strict, string Compatible, string Permissive)[] SpecRows =
     [
         (nameof(RpcProfile.AllowLeadingBom), Reject, Allow, Allow),               // Leading BOM
@@ -23,7 +24,9 @@ public sealed class RpcProfileTests
         (nameof(RpcProfile.AllowNonAsciiMethod), Reject, Allow, Allow),           // Method not printable ASCII
         (nameof(RpcProfile.AllowNullParams), Reject, Allow, Allow),               // params: null
         (nameof(RpcProfile.AllowScalarParams), Reject, Reject, Allow),            // params is a scalar
+        (nameof(RpcProfile.AllowObjectParams), Reject, Allow, Allow),             // params is an object (positional-only protocol)
         (nameof(RpcProfile.IsolateNonObjectBatchItems), Reject, Allow, Allow),    // Non-object or null batch item
+        (nameof(RpcProfile.IsolateFailingBatchItems), Reject, Allow, Allow),      // §6.8 Strict batch with a failing item (§20 DR23)
         (nameof(RpcProfile.AllowDuplicateBatchIds), Reject, Allow, Allow),        // Duplicate ids in a batch
         (nameof(RpcProfile.AllowNullId), Reject, Allow, Allow),                   // id: null
         (nameof(RpcProfile.AllowNonIntegralId), Reject, Allow, Allow),            // Numeric id with a fraction or exponent
@@ -125,7 +128,9 @@ public sealed class RpcProfileTests
         nameof(RpcProfile.AllowNonAsciiMethod) => profile.AllowNonAsciiMethod,
         nameof(RpcProfile.AllowNullParams) => profile.AllowNullParams,
         nameof(RpcProfile.AllowScalarParams) => profile.AllowScalarParams,
+        nameof(RpcProfile.AllowObjectParams) => profile.AllowObjectParams,
         nameof(RpcProfile.IsolateNonObjectBatchItems) => profile.IsolateNonObjectBatchItems,
+        nameof(RpcProfile.IsolateFailingBatchItems) => profile.IsolateFailingBatchItems,
         nameof(RpcProfile.AllowDuplicateBatchIds) => profile.AllowDuplicateBatchIds,
         nameof(RpcProfile.AllowNullId) => profile.AllowNullId,
         nameof(RpcProfile.AllowNonIntegralId) => profile.AllowNonIntegralId,
@@ -144,7 +149,9 @@ public sealed class RpcProfileTests
         nameof(RpcProfile.AllowNonAsciiMethod) => profile with { AllowNonAsciiMethod = value },
         nameof(RpcProfile.AllowNullParams) => profile with { AllowNullParams = value },
         nameof(RpcProfile.AllowScalarParams) => profile with { AllowScalarParams = value },
+        nameof(RpcProfile.AllowObjectParams) => profile with { AllowObjectParams = value },
         nameof(RpcProfile.IsolateNonObjectBatchItems) => profile with { IsolateNonObjectBatchItems = value },
+        nameof(RpcProfile.IsolateFailingBatchItems) => profile with { IsolateFailingBatchItems = value },
         nameof(RpcProfile.AllowDuplicateBatchIds) => profile with { AllowDuplicateBatchIds = value },
         nameof(RpcProfile.AllowNullId) => profile with { AllowNullId = value },
         nameof(RpcProfile.AllowNonIntegralId) => profile with { AllowNonIntegralId = value },

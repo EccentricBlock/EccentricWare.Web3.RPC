@@ -74,8 +74,8 @@ public sealed class RequestWalkDeferredAndChainDallTests
             Assert.IsTrue(missing.Flags.HasFlag(RpcMessageFlags.DeferredExtraction));
         }
 
-        using WalkResult notArray = WalkKit.Walk("""{"params":{"a":1},"jsonrpc":"2.0","id":1,"method":"m"}""");
-        notArray.AssertSuccess();
+        using WalkResult notArray = WalkKit.Walk("""{"params":{"a":1},"jsonrpc":"2.0","id":1,"method":"m"}""", WalkKit.StrictObjectParams);
+        notArray.AssertSuccess(RpcMessageFlags.ParamsNotExtracted);
         Assert.AreEqual(RpcMessageFlags.None, notArray.Flags & RpcMessageFlags.DeferredExtraction, "Only arrays are extracted positionally.");
     }
 
@@ -86,10 +86,22 @@ public sealed class RequestWalkDeferredAndChainDallTests
         {
             using WalkResult r = WalkKit.Walk("""{"jsonrpc":"2.0","id":{"method":"eth_call"},"method":"eth_sendRawTransaction","params":["0x02"]}""", options);
             r.AssertMessage(RpcMessageStatus.InvalidId, "{\"method\"");
-            Assert.AreEqual("eth_sendRawTransaction", r.Method);
-            Assert.AreEqual("[\"0x02\"]", r.Text(r.Message.ValueRange));
+
+            // The failed message exposes neither method nor params, so the id's inner "method" cannot surface either.
+            Assert.AreEqual(string.Empty, r.Method);
+            Assert.IsTrue(r.Message.ValueRange.IsEmpty);
             Assert.AreEqual(string.Empty, r.Id);
             Assert.AreEqual(new JsonRange(0, r.Payload.Length), r.Message.Range);
+        }
+
+        // A message that succeeds shows the walk did not desync: an object-valued unknown member holding "method" does
+        // not replace the real method.
+        foreach (RpcParserOptions options in new[] { WalkKit.Compatible, WalkKit.Permissive })
+        {
+            using WalkResult ok = WalkKit.Walk("""{"jsonrpc":"2.0","id":1,"x":{"method":"eth_call"},"method":"eth_sendRawTransaction","params":["0x02"]}""", options);
+            ok.AssertSuccess(RpcMessageFlags.UnknownMembers);
+            Assert.AreEqual("eth_sendRawTransaction", ok.Method);
+            Assert.AreEqual("[\"0x02\"]", ok.Text(ok.Message.ValueRange));
         }
 
         // The batch form walks each item the same way; it never classifies eth_call.
@@ -97,7 +109,7 @@ public sealed class RequestWalkDeferredAndChainDallTests
         Assert.AreEqual(RpcParseStatus.Success, batch.Error.Status);
         Assert.AreEqual(1, batch.Envelope.Count);
         Assert.AreEqual(RpcMessageStatus.InvalidId, batch.Envelope[0].Status);
-        Assert.AreEqual("eth_sendRawTransaction", batch.Text(batch.Envelope[0].MethodRange));
+        Assert.IsTrue(batch.Envelope[0].MethodRange.IsEmpty, "a failed item exposes no method");
         Assert.AreEqual(0, batch.Envelope.GetIdToken(0).Length);
     }
 

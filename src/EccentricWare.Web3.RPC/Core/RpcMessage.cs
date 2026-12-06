@@ -81,13 +81,23 @@ public readonly struct RpcMessage
         _range, _methodRange, _valueRange, _idRange, _fieldPresence, _flags | flags, _fieldStart, _errorCode, _methodFlags, _methodId,
         _fieldCount, _kind, _idKind, _valueKind, _paramsShape, _intent, _cost, _riskLevel, _status);
 
-    /// <summary>The whole message object.</summary>
+    /// <summary>
+    /// The whole message object, as raw bytes. A failed message (<see cref="Status"/> not <c>Success</c>) keeps it, but its
+    /// bytes may hold a decoy (a duplicate or fold-variant <c>method</c> a node would run instead): use it for logs, never
+    /// forward it (§20 DR17).
+    /// </summary>
     public JsonRange Range => _range;
 
-    /// <summary>The unescaped method name. It points into the arena when the name contained an escape.</summary>
+    /// <summary>
+    /// The unescaped method name. It points into the arena when the name contained an escape. Empty for a failed
+    /// message, whatever method it carried (§20 DR17).
+    /// </summary>
     public JsonRange MethodRange => _methodRange;
 
-    /// <summary>The <c>params</c>, <c>result</c> or <c>error</c> token. <see cref="ValueKind"/> says which.</summary>
+    /// <summary>
+    /// The <c>params</c>, <c>result</c> or <c>error</c> token. <see cref="ValueKind"/> says which. Empty for a failed
+    /// message (§20 DR17).
+    /// </summary>
     public JsonRange ValueRange => _valueRange;
 
     /// <summary>The raw <c>id</c> token. Empty when the message has no <c>id</c> or the parser does not expose it (§7.1).</summary>

@@ -27,6 +27,17 @@ namespace EccentricWare.Web3.RPC.Ingest;
 /// </remarks>
 internal static class RpcPayloadReader
 {
+    /// <summary>
+    /// Whether a walk that returned <paramref name="status"/> gives a <c>default</c> envelope, with its state released:
+    /// <see cref="RpcParseStatus.PayloadEmpty"/> (a whitespace-only or BOM-only body) and
+    /// <see cref="RpcParseStatus.ResourceExhausted"/> (the batch id check refused memory), which match the same statuses
+    /// from ingest (§5.5, §7.1).
+    /// </summary>
+    /// <param name="status">The walk's status.</param>
+    /// <returns><see langword="true"/> when no envelope may be issued.</returns>
+    internal static bool ReleasesStateAfterWalk(RpcParseStatus status) =>
+        status is RpcParseStatus.PayloadEmpty or RpcParseStatus.ResourceExhausted;
+
     /// <summary>Copies <paramref name="utf8"/> once into a buffer rented from the options' pool.</summary>
     /// <param name="utf8">The payload.</param>
     /// <param name="options">The options: pool and limits.</param>

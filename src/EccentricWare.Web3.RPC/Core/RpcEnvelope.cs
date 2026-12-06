@@ -450,8 +450,9 @@ public readonly struct RpcEnvelope : IDisposable, IEquatable<RpcEnvelope>
     }
 
     /// <summary>
-    /// Returns message <paramref name="index"/>'s method name, unescaped. Empty when the message has no method.
-    /// The span is invalid after <see cref="Dispose"/>.
+    /// Returns message <paramref name="index"/>'s method name, unescaped. Empty when the message has no method, and for
+    /// every failed message: its params range is empty too, and only its raw <see cref="RpcMessage.Range"/>, which may
+    /// hold a decoy, and a valid id remain (§20 DR17). The span is invalid after <see cref="Dispose"/>.
     /// </summary>
     /// <param name="index">From 0 to <see cref="Count"/> - 1.</param>
     /// <returns>The method name bytes.</returns>
@@ -520,6 +521,22 @@ public readonly struct RpcEnvelope : IDisposable, IEquatable<RpcEnvelope>
 
     /// <summary>Whether this is the <c>default</c> handle, which the parser returns after an ingest failure (§7.1).</summary>
     internal bool IsDefault => _state is null;
+
+    /// <summary>
+    /// The registry that parsed this payload (§4.6), for the <c>RegistryMismatch</c> checks of the correlator and the
+    /// merger (§10.3, §11.5).
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The envelope is disposed or <c>default</c>, or was disposed during the call.</exception>
+    internal Methods.RpcMethodRegistry? Registry
+    {
+        get
+        {
+            EnvelopeState state = Enter();
+            Methods.RpcMethodRegistry? value = state.Registry;
+            Exit(state);
+            return value;
+        }
+    }
 
     /// <summary>
     /// Whether message <paramref name="index"/>'s <see cref="RpcMessageStatus.InvalidEscape"/> came from a member name

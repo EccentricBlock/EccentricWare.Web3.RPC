@@ -81,8 +81,9 @@ public ref struct RpcErrorWriter
     /// <paramref name="output"/> and send a generic error (for example HTTP 500 or 503) or close the connection.</item>
     /// <item><see langword="false"/> (only with <see cref="RpcWriteStatus.Success"/>): nothing was written because at
     /// least one valid message (a request or a notification) survives. That covers a fully successful envelope, and a
-    /// batch whose profile isolates failing items (<c>IsolateNonObjectBatchItems</c>) and keeps its valid ones. Forward
-    /// the valid messages; the batch merger (§11.5) writes the response and answers any failed items.</item>
+    /// batch whose profile isolates failing items (<see cref="Parsing.RpcProfile.IsolateFailingBatchItems"/>,
+    /// <see cref="Parsing.RpcProfile.IsolateNonObjectBatchItems"/>) and keeps failed items beside its valid ones. It
+    /// does <b>not</b> mean the payload is safe to forward as it is; see the remarks.</item>
     /// </list>
     /// </param>
     /// <param name="httpStatus">
@@ -100,6 +101,18 @@ public ref struct RpcErrorWriter
     /// <paramref name="rejected"/> to <see langword="true"/>, so a caller that branches on it alone never forwards.
     /// </returns>
     /// <remarks>
+    /// <para>
+    /// <b>Forwarding after <paramref name="rejected"/> is <see langword="false"/>.</b> Forward the payload's bytes as
+    /// they are (raw) only when <see cref="RpcParseResult.AllMessagesSucceeded"/> is <see langword="true"/> (the
+    /// payload status and every message status are <c>Success</c>) and no message carries a flag in
+    /// <see cref="RpcFlagSets.RawForwardingUnsafe"/> for the node's dialect. A payload that holds a failed message must
+    /// never be forwarded raw: the node would run the failed message too, possibly as something other than what the
+    /// library inspected (a duplicate <c>method</c> member, for example). Reject every message that carries a
+    /// <see cref="RpcFlagSets.RawForwardingUnsafe"/> flag: only canonical forwarding makes it safe, and 0.1.0 has no
+    /// canonicaliser, forward builder or batch merger (§11.4 to §11.6); they arrive in a later version. To drop failed
+    /// items, build a new body from the <see cref="RpcMessage.Range"/> slices of the remaining
+    /// <see cref="RpcMessageStatus.Success"/> messages and answer the others yourself, or reject the payload (§20 DR27).
+    /// </para>
     /// <para>What gets written:</para>
     /// <list type="bullet">
     /// <item>A payload-level failure with no messages (syntax errors, <c>TrailingContent</c>, <c>EmptyBatch</c>,
@@ -114,6 +127,10 @@ public ref struct RpcErrorWriter
     /// <item>A <c>Success</c> envelope whose messages all failed: each message's own error, as one object for a single
     /// message or an array for a batch.</item>
     /// </list>
+    /// <para>
+    /// A <c>Success</c> envelope with at least one valid message writes nothing, even when other items failed: their
+    /// errors are the caller's to write until the batch merger arrives.
+    /// </para>
     /// <para>
     /// A message is a notification only when it is a valid request with no id; a failing id-less item gets an error with
     /// <c>id: null</c> (§6.7, §11.5). An <see cref="RpcMessageStatus.InvalidEscape"/> maps to -32600 when the parser found
@@ -187,8 +204,8 @@ public ref struct RpcErrorWriter
                 : TryWritePayloadError(status, mapping, output, out rejected, out httpStatus);
         }
 
-        // A Success envelope is a rejection only when every message failed: a valid message is forwarded, and a valid
-        // notification is executed upstream even though it gets no reply (§6.7).
+        // A Success envelope is a whole rejection only when every message failed: a valid message may still go upstream
+        // (re-framed when any item failed), and a valid notification runs there even though it gets no reply (§6.7).
         if (count == 0)
         {
             // No parse produces a Success envelope without messages; refuse it rather than answer "forward".

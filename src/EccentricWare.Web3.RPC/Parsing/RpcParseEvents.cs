@@ -19,6 +19,12 @@ namespace EccentricWare.Web3.RPC.Parsing;
 /// it (§13.5).
 /// </para>
 /// <para>
+/// <b>Method names.</b> 2001 fires only for a message whose method was decoded, which means a successful message: a
+/// failed message exposes no method (see <see cref="RpcRequestWalk"/>). So 1002 never carries a method name or id, and
+/// neither does 1003 for a failed message: the recorded method of a failed message may be a decoy that a node would
+/// not run (a duplicate or fold-variant member, F10), and naming it would mislead whoever reads the log.
+/// </para>
+/// <para>
 /// <b>1006</b> fires once per payload whenever memory was refused, even if the reported statuses hide it. An ingest
 /// refusal is the payload status itself (<c>ResourceExhausted</c>), which nothing outranks. A refusal in the walk
 /// (duplicate sets, arena, batch id check) sets <see cref="EnvelopeState.BudgetRefused"/>. A walk-level
@@ -29,11 +35,13 @@ namespace EccentricWare.Web3.RPC.Parsing;
 /// </para>
 /// <para>
 /// A parse that ends in an exception before its outcome is known emits nothing: the caller's cancellation of
-/// <c>ParseRequestAsync</c>, a body stream that throws anything other than <see cref="IOException"/> or
+/// <c>ParseRequestAsync</c>, a body stream that throws anything other than <see cref="IOException"/>,
+/// <see cref="InvalidDataException"/>, an <see cref="AggregateException"/> of only those, or
 /// <see cref="OperationCanceledException"/>, or a faulting clock, pool or library bug during ingest or the walk. No
 /// <see cref="RpcParseStatus"/> describes those outcomes, and the caller already sees the exception, so "every payload"
 /// above means every parse that reaches a status. The one exception to the rule: a supplied pool whose <c>Return</c>
-/// throws while a state with no envelope (an ingest failure, <c>PayloadEmpty</c>) goes back surfaces after the events.
+/// throws while a state with no envelope (an ingest failure, <c>PayloadEmpty</c>, a walk's <c>ResourceExhausted</c>) goes
+/// back surfaces after the events.
 /// </para>
 /// </remarks>
 internal static class RpcParseEvents
@@ -61,7 +69,9 @@ internal static class RpcParseEvents
             for (int i = 0; i < count; i++)
             {
                 RpcMessage message = state.GetMessageRef(i);
-                if (unlisted && (message.MethodFlags & RpcMethodFlags.Unlisted) != 0)
+                // 2001 only for a decoded method: a failed message exposes none (no lookup ran), and a NotAnObject
+                // item or a message with no method has nothing to classify.
+                if (unlisted && !message.MethodRange.IsEmpty && (message.MethodFlags & RpcMethodFlags.Unlisted) != 0)
                 {
                     hub.Publish(new RpcEvent(RpcEventId.UnlistedMethod, unlistedLevel, RpcEventCategory.Classification)
                     {

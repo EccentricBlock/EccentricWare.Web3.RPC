@@ -54,15 +54,24 @@ public sealed class StreamTimeLimitTests
     }
 
     [TestMethod]
-    public async Task DataRate_IsTheAverageSinceTheStart()
+    public async Task DataRate_IsTheAverageSinceTheStart_WhenTheWindowIsSatisfied()
     {
-        // 12 KiB at 4 KiB/s keeps the average above the minimum until 3 s.
+        // 4 KiB at 0 s, then 8 KiB at 1 s: every 2 s window that closes by 3 s holds at least 8 KiB (minimum × 2 s),
+        // so the average, 12 KiB at 4 KiB/s, is what ends the read, at 3 s.
         FakeTimeProvider time = new();
-        ScriptedStream stream = new(Body(12_288)) { StallAt = 1 };
+        ScriptedStream stream = new(Body(12_288), chunk: 4_096) { StallAt = 3 };
+        stream.BeforeRead = i =>
+        {
+            if (i == 1)
+            {
+                time.Advance(TimeSpan.FromSeconds(1));
+            }
+        };
 
         ValueTask<RpcParseResult> read = Read(stream, null, NewOptions(NewPool(), time: time), new StubParseStep());
-        time.Advance(TimeSpan.FromSeconds(2.5));
-        Assert.IsFalse(read.IsCompleted, "at 2.5 s the average is 4.8 KiB/s");
+        Assert.IsFalse(read.IsCompleted);
+        time.Advance(TimeSpan.FromSeconds(1.5));
+        Assert.IsFalse(read.IsCompleted, "at 2.5 s the average is 4.8 KiB/s and the window still holds the 3 KiB");
         time.Advance(TimeSpan.FromSeconds(0.45));
         Assert.IsFalse(read.IsCompleted, "at 2.95 s the average is still above 4 KiB/s");
         time.Advance(TimeSpan.FromSeconds(0.1));
@@ -191,19 +200,22 @@ public sealed class StreamTimeLimitTests
     }
 
     [TestMethod]
-    public async Task CallerCancellation_AfterTheDeadline_StillThrows()
+    public async Task CallerCancellation_BeforeTheDeadline_WinsWhenTheStreamIgnoresBoth()
     {
-        // Both fired before the read returned: the caller's action takes precedence over the input's timeout.
+        // Both fired before the read returned: the caller's action takes precedence over the input's timeout. The
+        // stream ignores both, so the deadline is what completes the operation (§5.6).
         FakeTimeProvider time = new();
         using CancellationTokenSource caller = new();
         ScriptedStream stream = new(Body(10)) { StallAt = 1, IgnoreCancellation = true };
 
         ValueTask<RpcParseResult> read = Read(stream, null, NewOptions(NewPool(), ingest: DurationOnly, time: time), new StubParseStep(), caller.Token);
-        time.Advance(TimeSpan.FromSeconds(31));
         await caller.CancelAsync();
-        stream.Held!.SetResult(0);
+        Assert.IsFalse(read.IsCompleted, "the stream ignores the caller's cancellation too");
+        time.Advance(TimeSpan.FromSeconds(30));
 
-        await Assert.ThrowsExactlyAsync<OperationCanceledException>(async () => await Complete(read));
+        OperationCanceledException thrown = await Assert.ThrowsExactlyAsync<OperationCanceledException>(async () => await Complete(read));
+        Assert.AreEqual(caller.Token, thrown.CancellationToken);
+        stream.Held!.SetResult(0);
     }
 
     [TestMethod]

@@ -18,9 +18,9 @@ namespace EccentricWare.Web3.RPC.Parsing;
 /// dispositions (§6.7, §20 DR8).
 /// </para>
 /// <para>
-/// The method-level rows of §6.5 (fold-variant methods, object <c>params</c> for positional protocols, parameter
-/// counts, validated objects, grammars, typed-data numbers and the <c>0X</c> prefix) arrive with the registry and
-/// extraction in P2 and P3.
+/// The method-level rows of §6.5 (fold-variant methods, parameter counts, validated objects, grammars, typed-data
+/// numbers and the <c>0X</c> prefix) arrive with the registry and extraction in P2 and P3. The object-<c>params</c> row
+/// (<see cref="AllowObjectParams"/>) depends only on the protocol, so it applies from 0.1.0.
 /// </para>
 /// </remarks>
 public sealed record RpcProfile
@@ -41,14 +41,16 @@ public sealed record RpcProfile
         AllowEscapedMethod = true,
         AllowNonAsciiMethod = true,
         AllowNullParams = true,
+        AllowObjectParams = true,
         IsolateNonObjectBatchItems = true,
+        IsolateFailingBatchItems = true,
         AllowDuplicateBatchIds = true,
         AllowNullId = true,
         AllowNonIntegralId = true,
         AllowOpaqueFoldDuplicates = true,
     };
 
-    /// <summary>Allows and flags every row.</summary>
+    /// <summary>Allows and flags every row, and isolates every failing batch item.</summary>
     public static RpcProfile Permissive { get; } = Compatible with
     {
         AllowNonStandardJsonRpc = true,
@@ -80,13 +82,28 @@ public sealed record RpcProfile
     public bool AllowScalarParams { get; init; }
 
     /// <summary>
-    /// A batch item that is not an object, or is <c>null</c> (§6.5 non-object batch item row). The item is a message with
-    /// <c>NotAnObject</c> either way. False rejects the whole payload with <c>InvalidItem</c>; true rejects only that
-    /// item and parses the others. The same choice applies to an item that fails any other check (§6.8: Strict makes
-    /// the envelope <c>InvalidItem</c>, the other profiles leave the failure on the item). The envelope keeps every
-    /// item, so writers answer each one (§6.7).
+    /// <c>params</c> that is an object, for a protocol whose methods take positional parameters only (§6.5 object-params
+    /// row): EVM, whose node reads params positionally (F11). False gives <c>InvalidParamsShape</c>; true accepts the
+    /// message without extracting anything and sets <c>ParamsNotExtracted</c> (part of
+    /// <see cref="RpcFlagSets.InspectionIncomplete"/>). Other protocols are not affected.
+    /// </summary>
+    public bool AllowObjectParams { get; init; }
+
+    /// <summary>
+    /// A batch item that is not an object, or is <c>null</c> (§6.5 non-object batch item row). The item is a message
+    /// with <c>NotAnObject</c> either way. False rejects the whole payload with <c>InvalidItem</c>; true leaves the
+    /// failure on that item and parses the others. Items that fail any other check follow
+    /// <see cref="IsolateFailingBatchItems"/> (§20 DR23). The envelope keeps every item, so writers answer each one (§6.7).
     /// </summary>
     public bool IsolateNonObjectBatchItems { get; init; }
+
+    /// <summary>
+    /// A batch item that is an object but fails any message check (§6.8). False rejects the whole payload with
+    /// <c>InvalidItem</c>, as <c>Strict</c> requires; true leaves the failure on that item, so the payload status can
+    /// stay <c>Success</c> beside failed items (<c>Compatible</c> and <c>Permissive</c>). Non-object items follow
+    /// <see cref="IsolateNonObjectBatchItems"/>. The envelope keeps every item, so writers answer each one (§6.7).
+    /// </summary>
+    public bool IsolateFailingBatchItems { get; init; }
 
     /// <summary>
     /// Two items in one batch with equal ids under §10.3 (strings after unescaping, numbers by value). Every such item

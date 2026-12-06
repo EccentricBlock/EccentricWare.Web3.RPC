@@ -72,10 +72,14 @@ public readonly record struct RpcParserLimits
     /// <summary>
     /// The upper bound for depth raised by a result schema, from 1 to 4,096. Requests do not read it. Read
     /// <see cref="EffectiveDepthCeiling"/>, which also covers a <see cref="MaxDepth"/> set above this value.
+    /// Not enforced in 0.1.0; enforced from P5, with the response parser (§6.1).
     /// </summary>
     public int MaxDepthCeiling { get; init; }
 
-    /// <summary>The depth bound a reader may raise to: the larger of <see cref="MaxDepth"/> and <see cref="MaxDepthCeiling"/>.</summary>
+    /// <summary>
+    /// The depth bound a reader may raise to: the larger of <see cref="MaxDepth"/> and <see cref="MaxDepthCeiling"/>.
+    /// Not enforced in 0.1.0; enforced from P5, with the response parser (§6.1).
+    /// </summary>
     public int EffectiveDepthCeiling => Math.Max(MaxDepth, MaxDepthCeiling);
 
     /// <summary>The most items in a batch. The walk stops at item <see cref="MaxBatchItems"/> + 1.</summary>
@@ -84,13 +88,22 @@ public readonly record struct RpcParserLimits
     /// <summary>The most members in any object, opaque regions included. Exceeding it gives <c>TooManyMembers</c>.</summary>
     public int MaxMembersPerObject { get; init; }
 
-    /// <summary>The most entries in an address- or slot-keyed map. Exceeding it gives <c>NestedLimitExceeded</c>.</summary>
+    /// <summary>
+    /// The most entries in an address- or slot-keyed map. Exceeding it gives <c>NestedLimitExceeded</c>.
+    /// Not enforced in 0.1.0; enforced from P3, with EVM extraction and deep validation (§9.4).
+    /// </summary>
     public int MaxMapEntries { get; init; }
 
-    /// <summary>The most nested typed-data documents in one payload. 0 allows none.</summary>
+    /// <summary>
+    /// The most nested typed-data documents in one payload. 0 allows none.
+    /// Not enforced in 0.1.0; enforced from P4, with EIP-712 parsing (§9.11).
+    /// </summary>
     public int MaxNestedDocuments { get; init; }
 
-    /// <summary>The largest JSON supplied through a disposition or response action (§7.2), in bytes.</summary>
+    /// <summary>
+    /// The largest JSON supplied through a disposition or response action (§7.2), in bytes.
+    /// Not enforced in 0.1.0; enforced from P5, with dispositions and response actions (§11.3, §12.3).
+    /// </summary>
     public int MaxInjectedJsonBytes { get; init; }
 
     /// <summary>The longest raw <c>id</c> token, in bytes.</summary>
@@ -102,7 +115,10 @@ public readonly record struct RpcParserLimits
     /// <summary>The most <c>params</c> array elements for any method. Exceeding it gives <c>ParamsLimitExceeded</c>.</summary>
     public int MaxParams { get; init; }
 
-    /// <summary>The most extracted fields per message.</summary>
+    /// <summary>
+    /// The most extracted fields per message.
+    /// Not enforced in 0.1.0, which extracts no fields; enforced from P3, with EVM extraction (§9.4).
+    /// </summary>
     public int MaxFieldsPerMessage { get; init; }
 
     /// <summary>The longest raw member name, in bytes. Exceeding it gives <c>KeyTooLong</c>.</summary>

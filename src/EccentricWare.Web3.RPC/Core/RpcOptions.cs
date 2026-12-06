@@ -39,7 +39,10 @@ public sealed class RpcOptions
     /// <summary>The request parser settings (§6).</summary>
     public RpcParserOptions Request { get; }
 
-    /// <summary>The response parser settings (§10).</summary>
+    /// <summary>
+    /// The response parser settings (§10). Not enforced in 0.1.0, which parses requests only; enforced from P5, with the
+    /// response parser. 0.1.0 validates them, including the batch-size rule against <see cref="Request"/>.
+    /// </summary>
     public RpcParserOptions Response { get; }
 
     /// <summary>The body-stream settings (§5.6).</summary>
@@ -91,7 +94,10 @@ public sealed class RpcOptions
             return this;
         }
 
-        /// <summary>Sets the response parser settings. The default is <see cref="RpcParserOptions.ResponseDefault"/>.</summary>
+        /// <summary>
+        /// Sets the response parser settings. The default is <see cref="RpcParserOptions.ResponseDefault"/>. Not enforced
+        /// in 0.1.0; enforced from P5, with the response parser.
+        /// </summary>
         /// <param name="response">The settings.</param>
         /// <returns>This builder.</returns>
         public Builder UseResponse(RpcParserOptions response)

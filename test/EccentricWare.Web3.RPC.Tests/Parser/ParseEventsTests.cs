@@ -62,16 +62,17 @@ public sealed class ParseEventsTests
         using (Parsed p = ParserKit.Parse(compatible, payload))
         {
             Assert.AreEqual(RpcParseStatus.Success, p.Status);
-            AssertIds(sink, (2001, 0), (2001, 1), (1002, 1), (2001, 2), (1003, 2), (1004, -1));
-            ParseEvent rejected = sink.Events[2];
+            // 2001 only for a decoded method (§13.4): item 1's method is not a string, so it has none.
+            AssertIds(sink, (2001, 0), (1002, 1), (2001, 2), (1003, 2), (1004, -1));
+            ParseEvent rejected = sink.Events[1];
             Assert.AreEqual((int)RpcMessageStatus.InvalidMethod, rejected.Status);
             Assert.AreEqual(RpcStatusKind.Message, rejected.StatusKind);
             Assert.AreEqual(-32600, rejected.ErrorCode);
             Assert.AreEqual(RpcEventLevel.Information, rejected.Level);
-            ParseEvent suspicious = sink.Events[4];
+            ParseEvent suspicious = sink.Events[3];
             Assert.AreEqual(RpcEventLevel.Warning, suspicious.Level);
             Assert.AreEqual(RpcMessageFlags.MethodEscaped, suspicious.Flags & RpcMessageFlags.MethodEscaped);
-            Assert.AreEqual(3, sink.Events[5].Count);
+            Assert.AreEqual(3, sink.Events[4].Count);
         }
 
         sink.Clear();
@@ -79,8 +80,9 @@ public sealed class ParseEventsTests
         using (Parsed p = ParserKit.Parse(strict, payload))
         {
             Assert.AreEqual(RpcParseStatus.InvalidItem, p.Status);
-            AssertIds(sink, (2001, 0), (2001, 1), (1002, 1), (2001, 2), (1002, 2), (1001, -1), (1004, -1));
-            ParseEvent payloadRejected = sink.Events[5];
+            // Item 2 fails in Strict (MethodEscaped), so it exposes no method and raises no 2001.
+            AssertIds(sink, (2001, 0), (1002, 1), (1002, 2), (1001, -1), (1004, -1));
+            ParseEvent payloadRejected = sink.Events[3];
             Assert.AreEqual(RpcEventCategory.Ingest, payloadRejected.Category);
             Assert.AreEqual(RpcEventLevel.Warning, payloadRejected.Level);
             Assert.AreEqual((int)RpcParseStatus.InvalidItem, payloadRejected.Status);
@@ -180,12 +182,16 @@ public sealed class ParseEventsTests
         byte[] payload = ParserKit.Utf8("""[{"jsonrpc":"2.0","id":1,"method":"a"},{"jsonrpc":"2.0","id":1,"method":"b"}]""");
         using (Parsed p = ParserKit.Parse(parser, payload))
         {
-            p.AssertSingleErrorObject(RpcParseStatus.ResourceExhausted, 0);
-            Assert.IsTrue(p.Envelope.IsValid, "ingest succeeded, so the envelope is valid");
+            // §5.5: treated like an ingest refusal, so no envelope and the state is already released.
+            Assert.AreEqual(RpcParseStatus.ResourceExhausted, p.Returned);
+            Assert.AreEqual(new RpcParseError(RpcParseStatus.ResourceExhausted, 0, -1), p.Error);
+            Assert.AreEqual(default, p.Envelope);
+            Assert.AreEqual(0, pool.OutstandingBytes, "the payload and the state went back before the parser returned");
         }
 
-        Assert.AreEqual(0, pool.OutstandingBytes);
         AssertIds(sink, (1006, -1), (1001, -1), (1004, -1));
+        Assert.AreEqual((int)RpcParseStatus.ResourceExhausted, sink.Events[0].Status);
+        Assert.AreEqual(RpcStatusKind.Parse, sink.Events[0].StatusKind);
 
         // With room for the buffer, the same payload is a DuplicateId batch.
         using Parsed roomy = ParserKit.Parse(ParserKit.Parser(pool: EnvelopeTestKit.NewPool(budget: 1024)), payload);
@@ -246,7 +252,7 @@ public sealed class ParseEventsTests
             string actual = string.Join(",", sink.Events.Select(e => $"{e.Id.Value}@{e.MessageIndex}"));
             expected ??= actual;
             Assert.AreEqual(expected, actual, entry.ToString());
-            Assert.AreEqual("2001@0,2001@1,1002@1,2001@2,1002@2,1004@-1", actual);
+            Assert.AreEqual("2001@0,1002@1,1002@2,1004@-1", actual, "no 2001 for an item without a decoded method or for a non-object item");
             Assert.IsTrue(sink.Events.All(e => e.ExchangeId == p.Envelope.ExchangeId && e.ExchangeId > 0), "events carry the allocated exchange id");
         }
     }
@@ -276,8 +282,8 @@ public sealed class ParseEventsTests
             Assert.AreEqual(RpcMessageStatus.DuplicateMember, p[0].Status, "DuplicateMember (5) outranks ArenaExhausted (32)");
         }
 
-        AssertIds(sink, (2001, 0), (1002, 0), (1003, 0), (1006, 0), (1004, -1));
-        ParseEvent resources = sink.Events[3];
+        AssertIds(sink, (1002, 0), (1003, 0), (1006, 0), (1004, -1));
+        ParseEvent resources = sink.Events[2];
         Assert.AreEqual((int)RpcMessageStatus.ArenaExhausted, resources.Status);
         Assert.AreEqual(RpcStatusKind.Message, resources.StatusKind);
         Assert.AreEqual(1, resources.Count);

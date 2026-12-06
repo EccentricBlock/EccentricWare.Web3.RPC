@@ -90,7 +90,10 @@ public readonly ref struct RpcEvent
     /// <summary>Message flags, or <see cref="RpcMessageFlags.None"/>.</summary>
     public RpcMessageFlags Flags { get; init; }
 
-    /// <summary>The trace id of the current activity, or the default id.</summary>
+    /// <summary>
+    /// The trace id (§13.2). When an emitter leaves it at the default, the hub fills it from <see cref="Activity.Current"/>
+    /// at delivery, if there is one. The event has no span id, as §13.2 specifies.
+    /// </summary>
     public ActivityTraceId TraceId { get; init; }
 
     /// <summary>A redacted payload excerpt (§13.5). The hub currently clears it on every event.</summary>

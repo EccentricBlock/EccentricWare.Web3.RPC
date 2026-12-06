@@ -30,11 +30,22 @@ namespace EccentricWare.Web3.RPC.Parsing;
 /// The walk stops at item <c>MaxBatchItems + 1</c>: once item <c>MaxBatchItems</c> has closed, a following <c>,</c>
 /// gives <see cref="RpcParseStatus.BatchTooLarge"/> and nothing after it is tokenised. An item that is not an object
 /// becomes a message with <see cref="RpcMessageStatus.NotAnObject"/>. After the trailing-content check come the batch
-/// checks: <see cref="RpcParseStatus.InvalidItem"/> when an item fails and the profile does not isolate failing items
-/// (§6.5 non-object row, §6.8), <see cref="RpcParseStatus.MixedBatch"/> when an item carries <c>result</c> or <c>error</c> (I10,
-/// recorded alongside I12), and <see cref="RpcParseStatus.DuplicateId"/> when two exposed ids are equal under §10.3
-/// and the profile rejects it (§6.5 duplicate-ids row). The lowest of these wins, and the envelope keeps its messages so writers can
-/// frame one entry per item (§20 DR2).
+/// checks: <see cref="RpcParseStatus.InvalidItem"/> when an item fails and the profile does not isolate it
+/// (<see cref="RpcProfile.IsolateNonObjectBatchItems"/> for <c>NotAnObject</c>, the §6.5 non-object row;
+/// <see cref="RpcProfile.IsolateFailingBatchItems"/> for every other failure, §6.8),
+/// <see cref="RpcParseStatus.MixedBatch"/> when the batch holds both a request-shaped item (a <c>method</c> member
+/// and neither <c>result</c> nor <c>error</c>) and a response-shaped item (a <c>result</c> or <c>error</c> member) (I10,
+/// recorded alongside I12; a batch of response-shaped items only is not mixed, and its items fail on their own), and
+/// <see cref="RpcParseStatus.DuplicateId"/> when two exposed ids are equal under §10.3 and the profile rejects it
+/// (§6.5 duplicate-ids row). The lowest of these wins, and the envelope keeps its messages so writers can frame one
+/// entry per item (§20 DR2). I10 shapes follow §20 DR24, the split isolation options §20 DR23, and hiding a failed
+/// message's method and params §20 DR17.
+/// </para>
+/// <para>
+/// <b>Failed messages hide their method and params.</b> A message whose status is not <c>Success</c> keeps only its
+/// whole-object range, its flags and its id (when its own token is valid, §7.1). Its method range, value range, params
+/// shape and classification are cleared, and no registry lookup runs for it: a duplicate or fold-variant member can
+/// make the recorded method a decoy that a node would never execute (geth takes the last duplicate, F10).
 /// </para>
 /// <para>
 /// When <c>params</c> precedes <c>method</c>, the main reader still walks it (depth, duplicates), and once the message
@@ -76,6 +87,8 @@ internal static class RpcRequestWalk
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(registry);
 
+        // §4.6: recorded before any outcome, so every envelope the walk produces names its registry.
+        state.Registry = registry;
         RpcParserLimits limits = options.Limits;
         if (!state.TryResolve(new JsonRange(0, state.PayloadLength), out ReadOnlySpan<byte> payload))
         {
@@ -193,6 +206,7 @@ internal static class RpcRequestWalk
         int root = reader.TokenStart;
         int maxItems = options.Limits.MaxBatchItems;
         int items = 0;
+        bool requestItem = false;
         int responseItem = -1;
         int responseOffset = 0;
         while (reader.Read())
@@ -224,10 +238,19 @@ internal static class RpcRequestWalk
                         break;
                     }
 
-                    if (walk.ResponseMemberOffset >= 0 && responseItem < 0)
+                    // I10 shapes: an item with result or error is response-shaped (I12 fails it too); one with a method
+                    // and neither is request-shaped. Items with neither shape (no method, not an object) mix nothing.
+                    if (walk.ResponseMemberOffset >= 0)
                     {
-                        responseItem = state.MessageCount;
-                        responseOffset = walk.ResponseMemberOffset;
+                        if (responseItem < 0)
+                        {
+                            responseItem = state.MessageCount;
+                            responseOffset = walk.ResponseMemberOffset;
+                        }
+                    }
+                    else if (walk.HasMethodMember)
+                    {
+                        requestItem = true;
                     }
 
                     if (!TryAddMessage(state, registry, scratch, options.Limits.MaxDepth, ref walk, out RpcParseError failure))
@@ -292,10 +315,11 @@ internal static class RpcRequestWalk
             return Fail(state, RpcParseStatus.TrailingContent, start + consumed + trailing);
         }
 
-        return CheckBatch(state, options, scratch, responseItem, responseOffset);
+        return CheckBatch(state, options, scratch, requestItem ? responseItem : -1, responseOffset);
     }
 
-    // The batch checks (§6.4 I10, the §6.5 batch rows, §6.8). The lowest applicable status wins.
+    // The batch checks (§6.4 I10, the §6.5 batch rows, §6.8; §20 DR23, DR24). The lowest applicable status wins.
+    // responseItem is the first response-shaped item when the batch also holds a request-shaped one, otherwise -1.
     private static RpcParseError CheckBatch(EnvelopeState state, RpcParserOptions options, RequestWalkScratch scratch, int responseItem, int responseOffset)
     {
         RpcParseError result = new(RpcParseStatus.Success, 0, -1);
@@ -319,16 +343,16 @@ internal static class RpcRequestWalk
             result = new RpcParseError(RpcParseStatus.MixedBatch, responseOffset, responseItem);
         }
 
-        if (!options.Profile.IsolateNonObjectBatchItems)
+        RpcProfile profile = options.Profile;
+        int count = state.MessageCount;
+        for (int i = 0; i < count; i++)
         {
-            int count = state.MessageCount;
-            for (int i = 0; i < count; i++)
+            RpcMessageStatus status = state.GetMessageRef(i).Status;
+            bool isolated = status == RpcMessageStatus.NotAnObject ? profile.IsolateNonObjectBatchItems : profile.IsolateFailingBatchItems;
+            if (status != RpcMessageStatus.Success && !isolated)
             {
-                if (state.GetMessageRef(i).Status != RpcMessageStatus.Success)
-                {
-                    result = new RpcParseError(RpcParseStatus.InvalidItem, state.ReadErrorOffset(i), i);
-                    break;
-                }
+                result = new RpcParseError(RpcParseStatus.InvalidItem, state.ReadErrorOffset(i), i);
+                break;
             }
         }
 
@@ -414,7 +438,7 @@ internal static class RpcRequestWalk
             idRange: default,
             fieldPresence: 0,
             flags: unmatched.MessageFlags,
-            fieldStart: state.FieldCount,
+            fieldStart: 0,
             errorCode: 0,
             methodFlags: unmatched.MethodFlags,
             methodId: unmatched.Id,
@@ -535,6 +559,7 @@ internal static class RpcRequestWalk
         private readonly RpcProfile _profile;
         private readonly RpcParserLimits _limits;
         private readonly bool _acceptGoFoldKeyBytes;
+        private readonly bool _positionalOnly;
         private readonly int _objectDepth;
         private readonly int _start;
         private int _end;
@@ -573,6 +598,9 @@ internal static class RpcRequestWalk
             _profile = options.Profile;
             _limits = options.Limits;
             _acceptGoFoldKeyBytes = RpcDialectInfo.For(options.Dialect).AcceptsGoFoldKeyBytes;
+
+            // F11: geth's params are positional only. Solana is a placeholder until its methods land.
+            _positionalOnly = state.Protocol == RpcProtocol.Evm;
             _objectDepth = objectDepth;
             _start = objectStart;
             _end = objectStart;
@@ -592,6 +620,9 @@ internal static class RpcRequestWalk
 
         /// <summary>The offset of the first <c>result</c> or <c>error</c> member name (I12), or -1 when there is none.</summary>
         public readonly int ResponseMemberOffset => _responseMemberOffset;
+
+        /// <summary>Whether the object has a <c>method</c> member, whatever its value; with no <c>result</c> or <c>error</c>, the I10 request shape.</summary>
+        public readonly bool HasMethodMember => _hasMethod;
 
         /// <summary>Whether this message's walk was refused memory, whatever status it reports.</summary>
         public readonly bool BudgetRefused => _budgetRefused;
@@ -708,9 +739,12 @@ internal static class RpcRequestWalk
                 }
             }
 
-            // §8.3, row (none): a miss is Unlisted, and OpaqueParams because no schema checks its params.
+            // §8.3, row (none): a miss is Unlisted, and OpaqueParams because no schema checks its params. A failed
+            // message is never looked up, so it gets the same unmatched classification (§20 DR17).
+            bool failed = _status != RpcMessageStatus.Success;
             RpcMethodMatch match = RpcMethodMatch.Unmatched;
-            if (_methodLookup
+            if (!failed
+                && _methodLookup
                 && _state.TryResolve(_methodRange, out ReadOnlySpan<byte> name)
                 && registry.TryLookup(name, out RpcMethodMatch found))
             {
@@ -721,7 +755,7 @@ internal static class RpcRequestWalk
 
             // Only a valid id-less request is a Notification, which never gets a reply (§6.7); failures are Invalid,
             // and writers answer them with the exposed id or null (§6.7).
-            RpcMessageKind kind = _status != RpcMessageStatus.Success
+            RpcMessageKind kind = failed
                 ? RpcMessageKind.Invalid
                 : _hasId ? RpcMessageKind.Request : RpcMessageKind.Notification;
             if (kind == RpcMessageKind.Notification)
@@ -733,22 +767,28 @@ internal static class RpcRequestWalk
 
             errorOffset = _errorOffset;
             errorInMemberName = _errorInMemberName && _status == RpcMessageStatus.InvalidEscape;
+
+            // Fail closed: a failed message exposes no method and no params, only its id (§7.1). The recorded method or
+            // params may be a decoy: a duplicate member, a fold variant, or a member after the member limit can make a
+            // node run something else (F10). Its classification is the constant unmatched one (Unlisted, never a
+            // descriptor's), and it owns no fields.
+            bool exposeParams = !failed && _hasParams;
             return new RpcMessage(
                 range: new JsonRange(_start, _end - _start),
-                methodRange: _methodRange,
-                valueRange: _hasParams ? _paramsRange : default,
+                methodRange: failed ? default : _methodRange,
+                valueRange: exposeParams ? _paramsRange : default,
                 idRange: _idRange,
                 fieldPresence: 0,
                 flags: _flags,
-                fieldStart: _state.FieldCount,
+                fieldStart: failed ? 0 : _state.FieldCount,
                 errorCode: 0,
                 methodFlags: match.MethodFlags,
                 methodId: match.Id,
                 fieldCount: 0,
                 kind: kind,
                 idKind: _idKind,
-                valueKind: _hasParams ? RpcValueKind.Params : RpcValueKind.None,
-                paramsShape: _hasParams ? _paramsShape : RpcParamsShape.Absent,
+                valueKind: exposeParams ? RpcValueKind.Params : RpcValueKind.None,
+                paramsShape: exposeParams ? _paramsShape : RpcParamsShape.Absent,
                 intent: match.Intent,
                 cost: match.Cost,
                 riskLevel: match.RiskLevel,
@@ -874,12 +914,19 @@ internal static class RpcRequestWalk
             }
         }
 
-        // Every key goes through the duplicate set, over-long ones included, so its escapes are validated (I8).
+        // Every key goes through the duplicate set, so its escapes are validated (I8), until the message records
+        // KeyTooLong. Then no later key is stored or compared: nothing the set finds can outrank KeyTooLong (§6.8), and
+        // storing long fold-equal keys would make the comparisons quadratic in the key length (§6.2 bounds this work).
         private DuplicateKeyKind AddKey(ReadOnlySpan<byte> raw, int offset, int objectDepth)
         {
             if (raw.Length > _limits.MaxKeyBytes)
             {
                 Record(RpcMessageStatus.KeyTooLong, offset);
+            }
+
+            if (_status is RpcMessageStatus.KeyTooLong or RpcMessageStatus.TooManyMembers)
+            {
+                return DuplicateKeyKind.None;
             }
 
             switch (_scratch.SetAt(objectDepth).Add(raw, out DuplicateKeyKind duplicate))
@@ -1205,6 +1252,18 @@ internal static class RpcRequestWalk
                 if (_profile.AllowScalarParams)
                 {
                     _flags |= RpcMessageFlags.ParamsScalar;
+                }
+                else
+                {
+                    Record(RpcMessageStatus.InvalidParamsShape, range.Offset);
+                }
+            }
+            else if (shape == RpcParamsShape.Object && _positionalOnly)
+            {
+                // §6.5 object-params row: a positional-only protocol has no by-name parameters, so nothing can be extracted.
+                if (_profile.AllowObjectParams)
+                {
+                    _flags |= RpcMessageFlags.ParamsNotExtracted;
                 }
                 else
                 {

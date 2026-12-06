@@ -44,7 +44,12 @@ public sealed class RequestWalkDuplicateAndDialectTests
     {
         using WalkResult r = WalkKit.Walk("""{"jsonrpc":"2.0","id":1,"method":"eth_call","params":["0x01"],"params":["0x02","x"]}""", WalkKit.Permissive);
         r.AssertMessage(RpcMessageStatus.DuplicateMember, "\"params\"", 1);
-        Assert.AreEqual("[\"0x01\"]", r.Text(r.Message.ValueRange), "Ranges never accumulate across duplicates.");
+
+        // geth takes the last duplicate (F10), so neither params may be exposed; nor the method of a failed message.
+        Assert.IsTrue(r.Message.ValueRange.IsEmpty, "a failed message exposes no params");
+        Assert.AreEqual(RpcParamsShape.Absent, r.Message.ParamsShape);
+        Assert.AreEqual(string.Empty, r.Method);
+        Assert.AreEqual("1", r.Id, "a valid id is still exposed for the error reply (§7.1)");
     }
 
     [TestMethod]
@@ -57,7 +62,7 @@ public sealed class RequestWalkDuplicateAndDialectTests
             string inner = depth < 31 ? "{\"a\":1,\"b\":{\"a\":0},\"a\":2}" : "{\"a\":1,\"b\":0,\"a\":2}";
             string value = string.Concat(Enumerable.Repeat("[", depth - 1)) + inner + string.Concat(Enumerable.Repeat("]", depth - 1));
             string json = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\",\"params\":" + value + "}";
-            foreach (RpcParserOptions options in new[] { WalkKit.Strict, WalkKit.Permissive })
+            foreach (RpcParserOptions options in new[] { WalkKit.StrictObjectParams, WalkKit.Permissive })
             {
                 using WalkResult r = WalkKit.Walk(json, options);
                 Assert.AreEqual(RpcParseStatus.Success, r.Error.Status, $"depth {depth}");
@@ -75,7 +80,7 @@ public sealed class RequestWalkDuplicateAndDialectTests
             string open = string.Concat(Enumerable.Repeat("{\"x\":", depth - 1));
             string close = new('}', depth - 1);
             string json = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\",\"params\":" + open + "{\"x\":1,\"a\":1,\"a\":2}" + close + "}";
-            using WalkResult r = WalkKit.Walk(json);
+            using WalkResult r = WalkKit.Walk(json, WalkKit.StrictObjectParams);
             r.AssertMessage(RpcMessageStatus.DuplicateKey, "\"a\"", 1);
         }
     }

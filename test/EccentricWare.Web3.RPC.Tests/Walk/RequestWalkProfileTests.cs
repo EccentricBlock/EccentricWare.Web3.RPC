@@ -4,10 +4,10 @@ using EccentricWare.Web3.RPC.Parsing;
 namespace EccentricWare.Web3.RPC.Tests.Walk;
 
 /// <summary>
-/// §6.5 envelope-level rows (leading BOM to scalar params, notifications, null and non-integral ids, plus the §6.1 opaque
-/// fold duplicate rule) for each preset, and each row's override. Method-level rows (method folding, object params,
-/// param counts, validated objects and values, grammar, typed data, 0X prefix) and the batch rows belong to later
-/// packages.
+/// §6.5 envelope-level rows (leading BOM to object params, notifications, null and non-integral ids, plus the §6.1
+/// opaque fold duplicate rule) for each preset, and each row's override. Method-level rows (method folding, param
+/// counts, validated objects and values, grammar, typed data, 0X prefix) and the batch rows belong to later packages. A
+/// row that rejects leaves a failed message, which exposes no method and no params (§20 DR17).
 /// </summary>
 [TestClass]
 public sealed class RequestWalkProfileTests
@@ -70,7 +70,7 @@ public sealed class RequestWalkProfileTests
         const string Json = """{"jsonrpc":"2.0","id":1,"method":"eth_call","extra":{"method":"eth_sendRawTransaction"}}""";
         AssertRow(Json, profile, expected, RpcMessageFlags.UnknownMembers, offset: WalkKit.OffsetOf(WalkKit.Utf8(Json), "\"extra\""));
         using WalkResult r = WalkKit.Walk(Json, WalkKit.Profile(profile));
-        Assert.AreEqual("eth_call", r.Method, "An unknown member's contents never reach the envelope.");
+        Assert.AreEqual(expected == RpcMessageStatus.Success ? "eth_call" : string.Empty, r.Method, "An unknown member's contents never reach the envelope.");
         Assert.AreNotEqual(RpcMessageFlags.None, RpcFlagSets.RawForwardingUnsafe() & RpcMessageFlags.UnknownMembers);
     }
 
@@ -83,6 +83,12 @@ public sealed class RequestWalkProfileTests
         const string Json = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_s\\u0065ndRawTransaction\"}";
         AssertRow(Json, profile, expected, RpcMessageFlags.MethodEscaped, offset: WalkKit.OffsetOf(WalkKit.Utf8(Json), "\"eth_s"));
         using WalkResult r = WalkKit.Walk(Json, WalkKit.Profile(profile));
+        if (expected != RpcMessageStatus.Success)
+        {
+            Assert.IsTrue(r.Message.MethodRange.IsEmpty, "a failed message exposes no method");
+            return;
+        }
+
         Assert.AreEqual("eth_sendRawTransaction", r.Method);
         Assert.IsGreaterThanOrEqualTo(r.Envelope.PayloadLength, r.Message.MethodRange.Offset, "The unescaped name lives in the arena (§5.4).");
     }
@@ -111,7 +117,7 @@ public sealed class RequestWalkProfileTests
         const string Json = """{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":null}""";
         AssertRow(Json, profile, expected, RpcMessageFlags.ParamsNull, offset: WalkKit.OffsetOf(WalkKit.Utf8(Json), "null"));
         using WalkResult r = WalkKit.Walk(Json, WalkKit.Profile(profile));
-        Assert.AreEqual(RpcParamsShape.Null, r.Message.ParamsShape);
+        Assert.AreEqual(expected == RpcMessageStatus.Success ? RpcParamsShape.Null : RpcParamsShape.Absent, r.Message.ParamsShape);
     }
 
     [TestMethod]
@@ -124,8 +130,56 @@ public sealed class RequestWalkProfileTests
         string json = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\",\"params\":" + value + "}";
         AssertRow(json, profile, expected, RpcMessageFlags.ParamsScalar, offset: WalkKit.OffsetOf(WalkKit.Utf8(json), value));
         using WalkResult r = WalkKit.Walk(json, WalkKit.Profile(profile));
-        Assert.AreEqual(RpcParamsShape.Scalar, r.Message.ParamsShape);
+        Assert.AreEqual(expected == RpcMessageStatus.Success ? RpcParamsShape.Scalar : RpcParamsShape.Absent, r.Message.ParamsShape);
         Assert.AreNotEqual(RpcMessageFlags.None, RpcFlagSets.InspectionIncomplete & RpcMessageFlags.ParamsScalar);
+    }
+
+    [TestMethod]
+    [DataRow("Strict", "{\"to\":\"0x01\"}", RpcMessageStatus.InvalidParamsShape)]
+    [DataRow("Compatible", "{\"to\":\"0x01\"}", RpcMessageStatus.Success)]
+    [DataRow("Permissive", "{\"to\":\"0x01\"}", RpcMessageStatus.Success)]
+    [DataRow("Strict", "{}", RpcMessageStatus.InvalidParamsShape)]
+    [DataRow("Compatible", "{}", RpcMessageStatus.Success)]
+    public void ObjectParams_ForEvm(string profile, string value, RpcMessageStatus expected)
+    {
+        // EVM methods take positional params only (F11): Strict rejects by-name params; the others accept the message
+        // without extracting anything and flag it as not fully inspected.
+        string json = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\",\"params\":" + value + "}";
+        AssertRow(json, profile, expected, RpcMessageFlags.ParamsNotExtracted, offset: WalkKit.OffsetOf(WalkKit.Utf8(json), value));
+        using WalkResult r = WalkKit.Walk(json, WalkKit.Profile(profile));
+        Assert.AreEqual(expected == RpcMessageStatus.Success ? RpcParamsShape.Object : RpcParamsShape.Absent, r.Message.ParamsShape);
+        Assert.AreEqual(expected == RpcMessageStatus.Success ? value : string.Empty, r.Text(r.Message.ValueRange));
+        Assert.AreNotEqual(RpcMessageFlags.None, RpcFlagSets.InspectionIncomplete & RpcMessageFlags.ParamsNotExtracted);
+    }
+
+    [TestMethod]
+    public void ObjectParams_InABatchAndAfterADeferredMethod()
+    {
+        // The rule follows params wherever the message sits: a batch item, and params before method.
+        using WalkResult batch = WalkKit.Walk("""[{"jsonrpc":"2.0","id":1,"method":"a","params":[1]},{"params":{"a":1},"jsonrpc":"2.0","id":2,"method":"b"}]""", WalkKit.Compatible);
+        Assert.AreEqual(RpcParseStatus.Success, batch.Error.Status);
+        Assert.AreEqual(RpcMessageFlags.None, batch.Envelope[0].Flags & RpcMessageFlags.ParamsNotExtracted);
+        Assert.AreEqual(RpcMessageFlags.ParamsNotExtracted, batch.Envelope[1].Flags & RpcMessageFlags.ParamsNotExtracted);
+
+        using WalkResult strict = WalkKit.Walk("""[{"jsonrpc":"2.0","id":1,"method":"a","params":[1]},{"params":{"a":1},"jsonrpc":"2.0","id":2,"method":"b"}]""");
+        Assert.AreEqual(RpcParseStatus.InvalidItem, strict.Error.Status);
+        Assert.AreEqual(1, strict.Error.MessageIndex);
+        Assert.AreEqual(RpcMessageStatus.InvalidParamsShape, strict.Envelope[1].Status);
+    }
+
+    [TestMethod]
+    public void ObjectParams_DoNotApplyToOtherProtocols()
+    {
+        // Only EVM is positional-only (F11); Solana is a placeholder protocol in 0.1.0 and keeps object params.
+        byte[] payload = WalkKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"getAccountInfo","params":{"a":1}}""");
+        global::EccentricWare.Web3.RPC.Buffers.RpcBufferPool pool = Envelope.EnvelopeTestKit.NewPool();
+        global::EccentricWare.Web3.RPC.Buffers.EnvelopeState state = global::EccentricWare.Web3.RPC.Buffers.EnvelopeState.Rent(pool, RpcDirection.ClientToServer, new RpcParseContext(RpcProtocol.Solana, RpcTransportKind.Http), WalkKit.Strict.Limits.MaxArenaBytes);
+        state.AttachBorrowedPayload(payload, 0, payload.Length);
+        RpcRequestWalk.Walk(state, WalkKit.Strict, WalkKit.Registry);
+        using WalkResult r = new(state, state.CreateEnvelope(), new RpcParseError(state.Status, 0, -1), payload);
+        r.AssertSuccess();
+        Assert.AreEqual(RpcMessageFlags.None, r.Flags & RpcMessageFlags.ParamsNotExtracted);
+        Assert.AreEqual(RpcParamsShape.Object, r.Message.ParamsShape);
     }
 
     [TestMethod]
@@ -204,6 +258,7 @@ public sealed class RequestWalkProfileTests
             ("""{"jsonrpc":"2.0","id":1,"method":"a b"}""", p => p with { AllowNonAsciiMethod = true }, RpcMessageFlags.MethodNotAscii),
             ("""{"jsonrpc":"2.0","id":1,"method":"a","params":null}""", p => p with { AllowNullParams = true }, RpcMessageFlags.ParamsNull),
             ("""{"jsonrpc":"2.0","id":1,"method":"a","params":1}""", p => p with { AllowScalarParams = true }, RpcMessageFlags.ParamsScalar),
+            ("""{"jsonrpc":"2.0","id":1,"method":"a","params":{"k":1}}""", p => p with { AllowObjectParams = true }, RpcMessageFlags.ParamsNotExtracted),
             ("""{"jsonrpc":"2.0","id":null,"method":"a"}""", p => p with { AllowNullId = true }, RpcMessageFlags.IdNull),
             ("""{"jsonrpc":"2.0","id":1.5,"method":"a"}""", p => p with { AllowNonIntegralId = true }, RpcMessageFlags.IdNotIntegral),
             ("""{"jsonrpc":"2.0","id":1,"method":"a","params":[{"k":1,"K":2}]}""", p => p with { AllowOpaqueFoldDuplicates = true }, RpcMessageFlags.OpaqueFoldDuplicate),
@@ -245,6 +300,7 @@ public sealed class RequestWalkProfileTests
             AllowNonAsciiMethod = p.AllowNonAsciiMethod && !only.AllowNonAsciiMethod,
             AllowNullParams = p.AllowNullParams && !only.AllowNullParams,
             AllowScalarParams = p.AllowScalarParams && !only.AllowScalarParams,
+            AllowObjectParams = p.AllowObjectParams && !only.AllowObjectParams,
             AllowNullId = p.AllowNullId && !only.AllowNullId,
             AllowNonIntegralId = p.AllowNonIntegralId && !only.AllowNonIntegralId,
             AllowOpaqueFoldDuplicates = p.AllowOpaqueFoldDuplicates && !only.AllowOpaqueFoldDuplicates,

@@ -221,6 +221,15 @@ internal static class RequestParserTarget
                     CheckWithin(message.MethodRange, message.Range, $"{at} MethodRange");
                 }
             }
+            else
+            {
+                // §20 DR17: a failed message exposes no method and no params, whatever decoy it carried.
+                FuzzPropertyException.Check(
+                    message.MethodRange.IsEmpty && message.ValueRange.IsEmpty && message.ValueKind == RpcValueKind.None
+                        && message.ParamsShape == RpcParamsShape.Absent && message.MethodId == RpcMethodId.None
+                        && message.FieldCount == 0 && envelope.GetMethodName(i).IsEmpty && !envelope.TryGetParam(i, 0, out _),
+                    $"{at}: failed message ({message.Status}) exposes a method or params.");
+            }
 
             (RpcMessageStatus status, int offset) = envelope.GetMessageError(i);
             FuzzPropertyException.Check(status == message.Status, $"{at}: GetMessageError status {status}, message status {message.Status}.");

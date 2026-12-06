@@ -277,7 +277,7 @@ public sealed class ParserAllocationTests
         }
 
         RpcParseResult result = read.Result;
-        if (!result.IsSuccess)
+        if (!result.IsPayloadSuccess)
         {
             throw new InvalidOperationException($"Unexpected result {result.Status}.");
         }

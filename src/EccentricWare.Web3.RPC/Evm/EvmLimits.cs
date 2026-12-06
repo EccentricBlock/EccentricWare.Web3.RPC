@@ -4,6 +4,8 @@ namespace EccentricWare.Web3.RPC.Evm;
 /// Limits on the nested lists inside EVM parameters (§6.2). Exceeding any of them gives <c>NestedLimitExceeded</c>.
 /// Change single limits with a <see langword="with"/> expression on <see cref="Default"/>.
 /// <c>default(EvmLimits)</c> is all zeros and fails <see cref="IsValid"/>.
+/// Not enforced in 0.1.0, which extracts no parameters; enforced from P3, with EVM extraction and deep validation
+/// (§9.4, §9.5). 0.1.0 checks only that each limit is valid.
 /// </summary>
 public readonly record struct EvmLimits
 {

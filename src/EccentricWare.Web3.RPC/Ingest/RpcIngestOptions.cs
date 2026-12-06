@@ -30,8 +30,13 @@ public sealed record RpcIngestOptions
     public TimeSpan MaxReadDuration { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// The slowest average data rate allowed after <see cref="DataRateGracePeriod"/>, in bytes per second. Defaults to
-    /// 4 KiB/s. A slower body gives <c>PayloadTimeout</c>; 0 turns the check off.
+    /// The slowest data rate allowed after <see cref="DataRateGracePeriod"/>, in bytes per second. Defaults to 4 KiB/s.
+    /// It applies to the average since the start of the read and to every sliding 2 s window that closes after the
+    /// grace period (measured in 250 ms steps), so a body that sends a burst and then stalls breaches it about 2 s after
+    /// its last bytes. The window moves in 250 ms steps and ignores the step in progress, so a sender can stay up to about
+    /// 11% under the nominal rate for a moment without breaching it. A bursty sender whose bytes over any 2 s window fall
+    /// below the rate is rejected, even when its average since the start is above it (§20 DR18). A slower body gives
+    /// <c>PayloadTimeout</c>; 0 turns the check off.
     /// </summary>
     public int MinDataRateBytesPerSecond { get; init; } = 4 * 1024;
 

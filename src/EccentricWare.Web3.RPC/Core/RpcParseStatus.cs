@@ -27,7 +27,12 @@ public enum RpcParseStatus : byte
     /// <summary>The buffer pool refused a rent because the outstanding-bytes budget is spent.</summary>
     ResourceExhausted = 6,
 
-    /// <summary>The body stream threw an <see cref="System.IO.IOException"/>, for example because the client aborted.</summary>
+    /// <summary>
+    /// The body stream broke off: it threw an <see cref="System.IO.IOException"/> (for example because the client
+    /// aborted), an <see cref="System.IO.InvalidDataException"/> (for example a corrupt gzip or Brotli body), an
+    /// <see cref="AggregateException"/> holding only those or cancellations, or an <see cref="OperationCanceledException"/> that neither
+    /// the caller nor the deadline caused.
+    /// </summary>
     PayloadAborted = 7,
 
     /// <summary>The payload starts with a UTF-8 byte-order mark and the profile rejects it.</summary>

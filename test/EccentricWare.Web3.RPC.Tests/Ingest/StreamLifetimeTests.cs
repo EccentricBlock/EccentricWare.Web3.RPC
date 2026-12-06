@@ -53,7 +53,7 @@ public sealed class StreamLifetimeTests
 
         RpcParseResult result = await Complete(Read(stream, null, NewOptions(pool), new StubParseStep()));
 
-        Assert.IsTrue(result.IsSuccess);
+        Assert.IsTrue(result.IsPayloadSuccess);
         Assert.AreEqual(0, pool.EnvelopeStates.Count);
         result.Envelope.Dispose();
         Assert.AreEqual(1, pool.EnvelopeStates.Count);

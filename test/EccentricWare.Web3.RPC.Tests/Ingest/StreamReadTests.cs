@@ -65,7 +65,7 @@ public sealed class StreamReadTests
             else
             {
                 Assert.AreEqual(default, result.Envelope, "ingest failure gives a default envelope (§7.1)");
-                Assert.IsFalse(result.IsSuccess);
+                Assert.IsFalse(result.IsPayloadSuccess);
                 Assert.AreEqual(1, step.FailureCount);
                 Assert.AreEqual(new RpcParseError(expected, Limit, -1), step.LastFailure);
             }

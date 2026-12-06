@@ -17,8 +17,8 @@ namespace EccentricWare.Web3.RPC.Buffers;
 /// winner calls <see cref="ReleaseAndReturn"/>. A full pool drops the state and suppresses its finaliser.
 /// </para>
 /// <para>
-/// <b>Finaliser.</b> A rented state that becomes unreachable (a leaked envelope) returns its buffers and budget from
-/// the finaliser. The finaliser does not put the state back in the pool: resurrecting it would need
+/// <b>Finaliser.</b> A rented state that becomes unreachable (a leaked envelope, or a stream read abandoned at its
+/// deadline whose stream never completed it) returns its buffers and budget from the finaliser. The finaliser does not put the state back in the pool: resurrecting it would need
 /// <see cref="GC.ReRegisterForFinalize"/> and would hand the pool an object that the finaliser thread touched last.
 /// A leak is a bug, so it costs one state allocation on a later pool miss instead. Pooled states are reachable from the
 /// pool, so their finaliser never runs in steady state; if the whole pool dies, it finds nothing to release.
@@ -82,16 +82,27 @@ internal sealed class EnvelopeState
         // state never matches a live generation.
         Interlocked.Increment(ref Generation);
         Interlocked.Increment(ref _pool.FinalisedEnvelopeStates);
+#pragma warning disable CA1031 // An exception escaping a finaliser ends the process; a supplied pool's Return may throw.
+        try
+        {
+            // A stream read the operation gave up on (a stream that ignored cancellation) may still hold its buffer.
+            // The stream is unreachable too, since its pending read references this state, so nothing writes into it.
+            StreamRead?.ReleaseAbandonedBuffer();
+        }
+        catch (Exception)
+        {
+            // As below: the budget is settled in a finally block.
+        }
+
         try
         {
             ReleaseResources();
         }
-#pragma warning disable CA1031 // An exception escaping a finaliser ends the process; a supplied pool's Return may throw.
         catch (Exception)
-#pragma warning restore CA1031
         {
             // RpcBufferPool.Return releases the budget charge in a finally block, so the budget is still settled.
         }
+#pragma warning restore CA1031
     }
 
     /// <summary>The pool that supplied this state and its buffers.</summary>
@@ -152,6 +163,13 @@ internal sealed class EnvelopeState
 
     /// <summary>The connection id, from the parse context; the parser's events carry it (§13.2).</summary>
     internal long ConnectionId { get; private set; }
+
+    /// <summary>
+    /// The registry the walk classified this payload with (§4.6). Method ids are local to a registry, so the correlator
+    /// and the merger compare it to reject mixed registries (<c>RegistryMismatch</c>, §10.3). <see langword="null"/>
+    /// until a walk runs.
+    /// </summary>
+    internal Methods.RpcMethodRegistry? Registry { get; set; }
 
     /// <summary>
     /// The state's stream-read operation (§5.7): the <see cref="System.Threading.Tasks.Sources.IValueTaskSource{TResult}"/>
@@ -637,6 +655,7 @@ internal sealed class EnvelopeState
         Transport = default;
         ExchangeId = 0;
         ConnectionId = 0;
+        Registry = null;
         _maxArenaBytes = 0;
         if (first is not null)
         {

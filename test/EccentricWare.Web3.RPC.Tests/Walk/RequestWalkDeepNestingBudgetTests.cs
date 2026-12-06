@@ -20,7 +20,8 @@ public sealed class RequestWalkDeepNestingBudgetTests
     // The bound the finding asks for, as a literal: 8 baselines of 2,944 bytes.
     private const long FixedBaselineBytes = 8 * 2_944;
 
-    private static readonly RpcParserOptions DeepStrict = WalkKit.With(WalkKit.Strict, l => l with { MaxDepth = 4_096, MaxDepthCeiling = 4_096 });
+    // Object params (§6.5 object-params row) allowed, so the nesting under params is all these tests exercise.
+    private static readonly RpcParserOptions DeepStrict = WalkKit.With(WalkKit.StrictObjectParams, l => l with { MaxDepth = 4_096, MaxDepthCeiling = 4_096 });
 
     private static readonly RpcParserOptions DeepCompatible = WalkKit.With(WalkKit.Compatible, l => l with { MaxDepth = 4_096, MaxDepthCeiling = 4_096 });
 

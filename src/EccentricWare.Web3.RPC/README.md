@@ -24,7 +24,8 @@ using EccentricWare.Web3.RPC.Parsing;
 using EccentricWare.Web3.RPC.Writing;
 
 // Build once and reuse: a parser is safe to share across threads.
-RpcParser parser = new(RpcOptions.Default, new RpcMethodRegistryBuilder().Build());
+RpcOptions options = RpcOptions.Default;
+RpcParser parser = new(options, new RpcMethodRegistryBuilder().Build());
 RpcParseContext context = new(RpcProtocol.Evm, RpcTransportKind.Http);
 
 byte[] body = """{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}"""u8.ToArray();
@@ -49,23 +50,53 @@ using (envelope)
         return;
     }
 
-    // Otherwise read the messages. Act only on those whose Status is Success; see the consumer contract.
+    // Otherwise at least one message is valid. 0.1.0 has no canonical forwarding, so a message with a
+    // RawForwardingUnsafe flag is rejected; failed items are dropped by re-framing (see the consumer contract).
+    RpcMessageFlags rawUnsafe = RpcFlagSets.RawForwardingUnsafe(options.Request.Dialect);
+    bool forwardRaw = status == RpcParseStatus.Success;
     for (int i = 0; i < envelope.Count; i++)
     {
-        if (envelope[i].Status == RpcMessageStatus.Success)
+        RpcMessage message = envelope[i];
+        if (message.Status != RpcMessageStatus.Success || (message.Flags & rawUnsafe) != 0)
         {
-            ReadOnlySpan<byte> method = envelope.GetMethodName(i);
-            ReadOnlySpan<byte> id = envelope.GetIdToken(i);
+            // Never forwarded: answer it with an error (a failed message keeps its id for that).
+            forwardRaw = false;
+            continue;
         }
+
+        ReadOnlySpan<byte> method = envelope.GetMethodName(i);
+        ReadOnlySpan<byte> item = envelope.Slice(message.Range); // what a re-framed body is built from
     }
+
+    // forwardRaw: the body may go upstream exactly as received. With ParseRequestAsync, start from
+    // result.AllMessagesSucceeded instead of the status.
 }
 ```
 
 ## Consumer contract
 
-<!-- CONSUMER-CONTRACT-PLACEHOLDER: replace this whole section body, this comment included. scripts/publish.sh refuses to release a package whose README still contains this marker. -->
-> **Placeholder.** The consumer contract text is inserted here before release. Do not publish this README while this
-> placeholder remains.
+Version 0.1.0 parses requests and writes error responses. It has no forward builder, canonicaliser or batch merger;
+those arrive in a later version. Until then:
+
+1. **Forward only messages whose `Status` is `Success`, from payloads whose status is `Success`.** A failed message
+   exposes no method and no params, only a valid id for the error reply. Never forward its bytes.
+2. **Forward the payload's bytes as they are (raw) only when `RpcParseResult.AllMessagesSucceeded` is true** (for the
+   synchronous overloads: the payload status and every message status are `Success`) **and no message has a flag in
+   `RpcFlagSets.RawForwardingUnsafe(dialect)`**, where `dialect` is the `Dialect` of the parser options you parsed with.
+   A `Compatible` or `Permissive` batch forwarded raw would carry its failed items to the node.
+3. **Reject every message that carries a `RawForwardingUnsafe` flag.** 0.1.0 has no canonical forwarding, which is the
+   only safe way to forward such a message; it arrives in a later version.
+4. **To drop failed items, re-frame:** build a new body from the `Range` slices of the remaining `Success` messages (a
+   single object, or an array for a batch) and answer the others yourself, or reject the payload. A `Range` slice is the
+   message's raw bytes, so re-framing removes failed items but never makes a flagged message safe.
+5. `RpcErrorWriter.TryWriteRejection` returning `rejected == false` means a valid message survives. It does not mean the
+   payload is safe to forward raw: apply rules 2 to 4.
+6. Reject messages whose `MethodFlags` contain `Unlisted` unless you allow them explicitly. In 0.1.0 every method is
+   unlisted.
+7. Reject, or handle specially, messages with any flag in `RpcFlagSets.InspectionIncomplete`, such as `OpaqueParams` or
+   `ParamsNotExtracted`.
+8. Compare flags and enum values for equality; never rely on enum order.
+9. Keep a borrowed payload unmodified until the envelope is disposed.
 
 ## Dependency warning: EF Core arrives transitively
 

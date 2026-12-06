@@ -11,10 +11,12 @@ namespace EccentricWare.Web3.RPC.Tests.Writing;
 /// §17.1 "JSON-RPC 2.0 examples": the request examples of the JSON-RPC 2.0 specification, section 7
 /// (https://www.jsonrpc.org/specification), copied with their whitespace, parsed through every entry point and answered
 /// with <see cref="RpcErrorWriter.TryWriteRejection"/>. Where the specification answers -32700 or -32600, the codec
-/// writes the same code and <c>id</c>. Three differences are deliberate: the <c>foobar</c> call with id "1" is forwarded,
+/// writes the same code and <c>id</c>. Four differences are deliberate: the <c>foobar</c> call with id "1" is forwarded,
 /// because -32601 needs the method registry (P2, §7.4); a Strict batch with an invalid item is rejected whole (§6.7);
-/// and a Compatible or Permissive batch with valid items is forwarded, with the invalid items answered when the
-/// response is merged (P5, §11.5).
+/// a Compatible or Permissive batch with valid items is forwarded, with the invalid items answered when the response is
+/// merged (P5, §11.5); and the parse context is EVM, whose methods take positional params only (F11), so by-name
+/// params are rejected in Strict with -32602 and accepted unextracted, with <c>ParamsNotExtracted</c>, otherwise (§6.5
+/// object-params row).
 /// </summary>
 [TestClass]
 public sealed class JsonRpcSpecExamplesTests
@@ -36,8 +38,6 @@ public sealed class JsonRpcSpecExamplesTests
     [TestMethod]
     [DataRow("""{"jsonrpc": "2.0", "method": "subtract", "params": [42, 23], "id": 1}""", "subtract", "1", RpcParamsShape.Array)]
     [DataRow("""{"jsonrpc": "2.0", "method": "subtract", "params": [23, 42], "id": 2}""", "subtract", "2", RpcParamsShape.Array)]
-    [DataRow("""{"jsonrpc": "2.0", "method": "subtract", "params": {"subtrahend": 23, "minuend": 42}, "id": 3}""", "subtract", "3", RpcParamsShape.Object)]
-    [DataRow("""{"jsonrpc": "2.0", "method": "subtract", "params": {"minuend": 42, "subtrahend": 23}, "id": 4}""", "subtract", "4", RpcParamsShape.Object)]
     [DataRow("""{"jsonrpc": "2.0", "method": "foobar", "id": "1"}""", "foobar", "\"1\"", RpcParamsShape.Absent)]
     public void Calls_AreValidRequests_AndNotRejected(string json, string method, string id, RpcParamsShape shape)
     {
@@ -57,6 +57,38 @@ public sealed class JsonRpcSpecExamplesTests
                 Assert.AreEqual(id, parsed.Id(0));
                 Assert.AreEqual(shape, parsed[0].ParamsShape);
                 Assert.AreEqual(RpcMethodFlags.Unlisted, parsed[0].MethodFlags, "empty registry in P1");
+                Assert.AreEqual(new Rejection(RpcWriteStatus.Success, string.Empty, false, 0), Write(parsed));
+            }
+        }
+    }
+
+    [TestMethod]
+    [DataRow("""{"jsonrpc": "2.0", "method": "subtract", "params": {"subtrahend": 23, "minuend": 42}, "id": 3}""", "3")]
+    [DataRow("""{"jsonrpc": "2.0", "method": "subtract", "params": {"minuend": 42, "subtrahend": 23}, "id": 4}""", "4")]
+    public void NamedParams_UnderEvm_AreRejectedInStrict_AndFlaggedOtherwise(string json, string id)
+    {
+        foreach ((string profile, RpcParser parser) in Parsers())
+        {
+            foreach (Entry entry in ParserKit.AllEntries)
+            {
+                using Parsed parsed = ParserKit.Parse(parser, ParserKit.Utf8(json), entry);
+                string context = $"{profile} via {entry}";
+                Assert.AreEqual(RpcParseStatus.Success, parsed.Status, context);
+                if (profile == "Strict")
+                {
+                    Assert.AreEqual(RpcMessageStatus.InvalidParamsShape, parsed[0].Status, context);
+                    Assert.AreEqual(string.Empty, parsed.Method(0), "a failed message exposes no method");
+                    Assert.AreEqual(id, parsed.Id(0), "its valid id is still exposed (§7.1)");
+                    Rejection rejection = Write(parsed);
+                    WriterAssert.Golden(E(id, -32602, "Invalid params"), Encoding.UTF8.GetBytes(rejection.Body));
+                    AssertConsistent(parsed, rejection, context);
+                    continue;
+                }
+
+                Assert.AreEqual(RpcMessageStatus.Success, parsed[0].Status, context);
+                Assert.AreEqual("subtract", parsed.Method(0));
+                Assert.AreEqual(RpcParamsShape.Object, parsed[0].ParamsShape);
+                Assert.AreEqual(RpcMessageFlags.ParamsNotExtracted, parsed[0].Flags & RpcMessageFlags.ParamsNotExtracted);
                 Assert.AreEqual(new Rejection(RpcWriteStatus.Success, string.Empty, false, 0), Write(parsed));
             }
         }
@@ -153,7 +185,7 @@ public sealed class JsonRpcSpecExamplesTests
             E("\"1\"", -32600, "Batch rejected") + "," +
             E("\"2\"", -32600, "Batch rejected") + "," +
             NullInvalidRequest + "," +
-            E("\"5\"", -32600, "Batch rejected") + "," +
+            E("\"5\"", -32602, "Invalid params") + "," +
             E("\"9\"", -32600, "Batch rejected") + "]";
         RpcParser parser = ParserKit.Parser(ParserKit.Strict);
         foreach (Entry entry in ParserKit.AllEntries)
@@ -161,6 +193,7 @@ public sealed class JsonRpcSpecExamplesTests
             using Parsed parsed = ParserKit.Parse(parser, ParserKit.Utf8(MixedBatch), entry);
             Assert.AreEqual(RpcParseStatus.InvalidItem, parsed.Status);
             Assert.AreEqual(3, parsed.Error.MessageIndex, "the {\"foo\": \"boo\"} item");
+            Assert.AreEqual(RpcMessageStatus.InvalidParamsShape, parsed[4].Status, "foo.get's by-name params under EVM (§6.5 object-params row)");
             Rejection rejection = Write(parsed);
             Assert.AreEqual(200, rejection.HttpStatus);
             WriterAssert.Golden(expected, Encoding.UTF8.GetBytes(rejection.Body));
@@ -189,6 +222,7 @@ public sealed class JsonRpcSpecExamplesTests
             }
 
             Assert.AreEqual(-32600, RpcErrorMapping.GetCode(parsed[3].Status, inMemberName: false), "{\"foo\": \"boo\"} is an invalid request");
+            Assert.AreEqual(RpcMessageFlags.ParamsNotExtracted, parsed[4].Flags & RpcMessageFlags.ParamsNotExtracted, "foo.get's by-name params are accepted unextracted");
             Assert.AreEqual(new Rejection(RpcWriteStatus.Success, string.Empty, false, 0), Write(parsed), "valid items survive and are forwarded");
         }
     }

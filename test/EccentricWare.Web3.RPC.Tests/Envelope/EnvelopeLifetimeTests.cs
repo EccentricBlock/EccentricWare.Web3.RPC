@@ -301,7 +301,7 @@ public sealed class EnvelopeLifetimeTests
     }
 
     [TestMethod]
-    public void ParseResult_IsSuccess_NeedsSuccessAndAValidEnvelope()
+    public void ParseResult_IsPayloadSuccess_NeedsSuccessAndAValidEnvelope()
     {
         RpcBufferPool pool = NewPool();
         RpcEnvelope envelope = CreateSingle(pool);
@@ -310,12 +310,12 @@ public sealed class EnvelopeLifetimeTests
         RpcParseResult ingestFailure = new(default, new RpcParseError(RpcParseStatus.PayloadTooLarge, 0, -1));
         RpcParseResult forged = new(default, default);
 
-        Assert.IsTrue(success.IsSuccess);
-        Assert.IsFalse(failure.IsSuccess);
-        Assert.IsFalse(ingestFailure.IsSuccess);
-        Assert.IsFalse(forged.IsSuccess, "Success with no envelope must not read as success");
+        Assert.IsTrue(success.IsPayloadSuccess);
+        Assert.IsFalse(failure.IsPayloadSuccess);
+        Assert.IsFalse(ingestFailure.IsPayloadSuccess);
+        Assert.IsFalse(forged.IsPayloadSuccess, "Success with no envelope must not read as success");
         envelope.Dispose();
-        Assert.IsFalse(success.IsSuccess, "a disposed envelope is not a success");
+        Assert.IsFalse(success.IsPayloadSuccess, "a disposed envelope is not a success");
     }
 
     [TestMethod]
@@ -323,8 +323,8 @@ public sealed class EnvelopeLifetimeTests
     {
         RpcParseResult result = default;
 
-        Assert.AreEqual(RpcParseStatus.Success, result.Status, "the fail-open value IsSuccess guards against");
-        Assert.IsFalse(result.IsSuccess);
+        Assert.AreEqual(RpcParseStatus.Success, result.Status, "the fail-open value IsPayloadSuccess guards against");
+        Assert.IsFalse(result.IsPayloadSuccess);
         Assert.IsFalse(result.Envelope.IsValid);
         Assert.ThrowsExactly<ObjectDisposedException>(() => _ = result.Envelope.Count);
     }

@@ -235,8 +235,8 @@ public sealed class ParserConcurrencyAllocationTests
             RpcParseResult result = await workload.Parser.ParseRequestAsync(stream, null, Context, CancellationToken.None);
             bool expected = workload.Payload switch
             {
-                Payload.Call => result.IsSuccess && result.Envelope.Count == 1 && result.Envelope[0].Status == RpcMessageStatus.Success,
-                Payload.BatchOf100 => result.IsSuccess && result.Envelope.IsBatch && result.Envelope.Count == 100,
+                Payload.Call => result.IsPayloadSuccess && result.Envelope.Count == 1 && result.Envelope[0].Status == RpcMessageStatus.Success,
+                Payload.BatchOf100 => result.IsPayloadSuccess && result.Envelope.IsBatch && result.Envelope.Count == 100,
                 _ => result.Status == RpcParseStatus.InvalidJson,
             };
             if (!expected)

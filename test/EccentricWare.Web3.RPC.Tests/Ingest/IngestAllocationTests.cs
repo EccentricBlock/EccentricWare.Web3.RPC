@@ -207,7 +207,7 @@ public sealed class IngestAllocationTests
         {
             stream.Reset();
             RpcParseResult result = await RpcPayloadReader.ReadAsync(stream, null, workload.Options, RpcDirection.ClientToServer, Context, workload.Step, token);
-            if (!result.IsSuccess || result.Envelope.PayloadLength != workload.BodyLength)
+            if (!result.IsPayloadSuccess || result.Envelope.PayloadLength != workload.BodyLength)
             {
                 throw new InvalidOperationException($"Unexpected result {result.Status}.");
             }

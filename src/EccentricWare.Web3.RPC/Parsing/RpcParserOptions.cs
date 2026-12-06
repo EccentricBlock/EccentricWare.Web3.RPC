@@ -30,7 +30,10 @@ public sealed record RpcParserOptions
     /// <summary>The size and count limits (§6.2). Defaults to <see cref="RpcParserLimits.Default"/>.</summary>
     public RpcParserLimits Limits { get; init; } = RpcParserLimits.Default;
 
-    /// <summary>The EVM nested-list limits (§6.2). Defaults to <see cref="EvmLimits.Default"/>.</summary>
+    /// <summary>
+    /// The EVM nested-list limits (§6.2). Defaults to <see cref="EvmLimits.Default"/>.
+    /// Not enforced in 0.1.0; enforced from P3 (§9.4).
+    /// </summary>
     public EvmLimits Evm { get; init; } = EvmLimits.Default;
 
     /// <summary>Whether the profile is set, the dialect is defined, and both sets of limits are valid. Allocates nothing.</summary>

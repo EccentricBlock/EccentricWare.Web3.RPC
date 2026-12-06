@@ -20,6 +20,12 @@ internal static class WalkKit
 
     public static readonly RpcParserOptions Permissive = RpcParserOptions.Default with { Profile = RpcProfile.Permissive };
 
+    /// <summary>
+    /// Strict with object <c>params</c> allowed (§6.5 object-params row), for tests about nested objects that sit straight under
+    /// <c>params</c>; the walk's context is EVM, whose Strict profile rejects object params.
+    /// </summary>
+    public static readonly RpcParserOptions StrictObjectParams = RpcParserOptions.Default with { Profile = RpcProfile.Strict with { AllowObjectParams = true } };
+
     public static RpcParserOptions Profile(string name) => name switch
     {
         "Strict" => Strict,

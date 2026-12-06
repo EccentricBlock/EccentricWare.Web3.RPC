@@ -33,20 +33,52 @@ namespace EccentricWare.Web3.RPC.Ingest;
 /// </para>
 /// <para>
 /// <b>Time limits.</b> One timer per operation, created once per <see cref="TimeProvider"/>, fires when the read would breach
-/// <c>MaxReadDuration</c> or, after the grace period, the minimum average data rate, if no more bytes arrived. Its callback
-/// re-checks the elapsed time and byte count under <see cref="_gate"/>, so a stale firing re-arms instead of cancelling.
-/// The read loop checks the same limits after every read that returns data, which covers streams that never yield.
+/// a limit if no more bytes arrived: <c>MaxReadDuration</c>, or, after the grace period, the minimum data rate. The rate
+/// is checked two ways. The average since the start must stay at or above the minimum, and so must the rate over a
+/// sliding window of <see cref="RateWindowTicks"/> (2 s), measured in <see cref="RateBucketTicks"/> (250 ms) steps: each
+/// window that closes after the grace period must hold at least <c>minimum × 2 s</c> bytes. The window catches a body
+/// that sends a burst and then stalls, which the average alone would let hold its buffer until <c>MaxReadDuration</c>.
+/// The timer's callback re-checks under <see cref="_gate"/>, so a stale firing re-arms instead of cancelling. The read
+/// loop checks the same limits after every read that returns data, which covers streams that never yield.
+/// </para>
+/// <para>
+/// <b>Streams that ignore cancellation.</b> When the deadline fires and the stream's read is still outstanding after the
+/// cancellation, the operation completes at once with <c>PayloadTimeout</c> (or the caller's cancellation, if that came
+/// first) and quarantines what the stream can still write into: the buffer stays rented and charged to the budget, and
+/// the state stays out of the pool. When the read finally completes, its result is discarded, the buffer goes back
+/// (cleared), and the state returns to the pool once the caller has also taken the result. If the read never completes,
+/// the state's finaliser returns the buffer once the stream is unreachable. No buffer reaches another tenant while a
+/// stream can still write into it.
+/// </para>
+/// <para>
+/// <b>Callbacks and reuse.</b> A pooled state serves one operation after another, and a callback can outlive the
+/// operation it was armed for. Each acts only on its own: the timer and the caller's registration act only while
+/// <see cref="_active"/> holds under <see cref="_gate"/>, and the timer abandons only the read it cancelled
+/// (<see cref="_readSequence"/>); a cancelled token source is never reused; the caller's registration is disposed before
+/// the state can be reused; and a quarantined state returns to the pool only after both its caller and its late read
+/// have let go.
 /// </para>
 /// <para>
 /// <b>Outcomes.</b> Cancellation of the caller's token throws <see cref="OperationCanceledException"/>. Otherwise an
-/// <see cref="OperationCanceledException"/> or <see cref="IOException"/> from the stream gives <c>PayloadTimeout</c> when the
-/// deadline fired and <c>PayloadAborted</c> when it did not (§20 DR1). Any other exception is a caller or stream bug
-/// and reaches the awaiting caller unchanged. Every outcome returns every buffer the read rented.
+/// <see cref="OperationCanceledException"/>, an <see cref="IOException"/>, an <see cref="InvalidDataException"/> (for
+/// example a corrupt gzip or Brotli body), or a non-empty <see cref="AggregateException"/> that holds only those
+/// exceptions, from the stream gives <c>PayloadTimeout</c> when the deadline fired and <c>PayloadAborted</c> when it did
+/// not (§20 DR1, DR20). Any other exception is a caller or stream bug and reaches the awaiting caller unchanged. Every
+/// outcome returns every buffer the read rented, at once or, for a quarantined read, when the stream lets go of it.
 /// </para>
 /// </remarks>
 [SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "Pooled with its EnvelopeState for the process lifetime; a dropped operation's timer is idle and its token source has nothing to release.")]
 internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
 {
+    /// <summary>The step of the sliding rate window: 250 ms.</summary>
+    internal const long RateBucketTicks = 250 * TimeSpan.TicksPerMillisecond;
+
+    /// <summary>The steps in the sliding rate window.</summary>
+    internal const int RateBuckets = 8;
+
+    /// <summary>The sliding rate window: 2 s.</summary>
+    internal const long RateWindowTicks = RateBucketTicks * RateBuckets;
+
     private static readonly TimerCallback OnTimerCallback = static state => ((StreamReadOperation)state!).OnTimer();
     private static readonly Action<object?> OnCallerCancelledCallback = static state => ((StreamReadOperation)state!).OnCallerCancelled();
 
@@ -90,10 +122,26 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
     private Exception? _exception;
     private bool _recycleOnResult;
 
+    // Bytes received per 250 ms step, for the sliding rate window; slot (step % RateBuckets). Guarded by _gate.
+    private readonly long[] _rateBuckets = new long[RateBuckets];
+    private long _rateHead;
+
     // Guarded by _gate.
     private bool _active;
     private bool _deadlineFired;
     private bool _callerFired;
+    private bool _readPending;
+
+    // Numbers every read that goes pending, across operations on this pooled state, and never resets. A timer callback
+    // that cancels one read may resume after that operation ended and the state served another, so it acts only on the
+    // read it saw (§20 DR19).
+    private long _readSequence;
+    private bool _quarantined;
+
+    // A quarantined read is released by two parties: the caller's GetResult and the stream's late completion. The
+    // last of them returns the state to the pool.
+    private int _quarantineHolds;
+    private bool _releaseOnResult;
 
     /// <summary>Creates the operation for <paramref name="state"/>. It lives as long as the state.</summary>
     /// <param name="state">The owning state.</param>
@@ -146,6 +194,7 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
         _outcome = RpcParseStatus.Success;
         _exception = null;
         _recycleOnResult = false;
+        _releaseOnResult = false;
         _maxReadTicks = ingest.MaxReadDuration.Ticks;
         _graceTicks = ingest.DataRateGracePeriod.Ticks;
         _minRate = ingest.MinDataRateBytesPerSecond;
@@ -209,7 +258,9 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
         }
 
         bool recycle = _recycleOnResult;
+        bool release = _releaseOnResult;
         _recycleOnResult = false;
+        _releaseOnResult = false;
         try
         {
             return _core.GetResult(token);
@@ -221,11 +272,35 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
             {
                 RecycleState();
             }
+            else if (release)
+            {
+                ReleaseQuarantineHold();
+            }
         }
     }
 
+    /// <summary>
+    /// Returns the buffer a read still held when its state became unreachable: a stream that never completed a read
+    /// the operation gave up on. Only the state's finaliser calls it; the stream is unreachable too, so nothing can
+    /// write into the buffer any more.
+    /// </summary>
+    internal void ReleaseAbandonedBuffer() => ReturnBuffer();
+
     private void OnReadCompleted()
     {
+        bool late;
+        lock (_gate)
+        {
+            late = _quarantined;
+            _readPending = false;
+        }
+
+        if (late)
+        {
+            ReleaseQuarantinedRead();
+            return;
+        }
+
         if (!Drive(resume: true))
         {
             return;
@@ -267,12 +342,41 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
                 ValueTask<int> read = IssueRead();
                 if (!read.IsCompleted)
                 {
-                    // Once registered, the continuation can run on another thread at once: touch nothing after this.
-                    // A read that completes between IsCompleted and registration makes the runtime queue the
-                    // continuation. The window is a few instructions wide.
+                    // A deadline that fired before this read was issued has already cancelled its token. A stream that
+                    // ignores the token would never complete it, and no timer is left to notice, so give up on it now
+                    // (§20 DR19).
+                    bool abandon;
+                    lock (_gate)
+                    {
+                        // Under the lock, so the timer reads a whole value when it checks whether the read completed.
+                        _pendingRead = read;
+                        _readSequence++;
+                        abandon = _deadlineFired;
+                        _readPending = !abandon;
+                        if (abandon)
+                        {
+                            Quarantine();
+                        }
+                    }
+
+                    RpcParseResult result = default;
+                    Exception? exception = null;
+                    if (abandon)
+                    {
+                        result = ConcludeAbandoned(out exception);
+                    }
+
+                    // Once registered, the continuation can run on another thread at once: touch nothing after this,
+                    // except completing an abandoned read, which the quarantine holds keep safe. A read that completes
+                    // between IsCompleted and registration makes the runtime queue the continuation. The window is a few
+                    // instructions wide.
                     // shortcut: that race costs one small allocation, close it if allocation profiles catch it under load.
-                    _pendingRead = read;
                     read.ConfigureAwait(false).GetAwaiter().UnsafeOnCompleted(_onReadCompleted);
+                    if (abandon)
+                    {
+                        CompleteAbandoned(result, exception);
+                    }
+
                     return false;
                 }
 
@@ -354,7 +458,16 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
 
         long total = _bytesRead + count;
         Volatile.Write(ref _bytesRead, total);
-        if (DeadlineFired() || _time!.GetElapsedTime(_startTimestamp).Ticks >= BreachTicks(total))
+        long elapsed = _time!.GetElapsedTime(_startTimestamp).Ticks;
+        bool breached;
+        lock (_gate)
+        {
+            // Windows that closed before these bytes arrived are judged without them.
+            breached = _deadlineFired || elapsed >= WindowBreachTicks();
+            RecordRate(elapsed, count);
+        }
+
+        if (breached || elapsed >= BreachTicks(total))
         {
             _outcome = RpcParseStatus.PayloadTimeout;
             return true;
@@ -421,7 +534,7 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
         {
             _exception = new OperationCanceledException("The caller cancelled the body read.", ex, _callerToken);
         }
-        else if (ex is OperationCanceledException or IOException)
+        else if (ex is OperationCanceledException || IsAbortException(ex))
         {
             _outcome = DeadlineFired() ? RpcParseStatus.PayloadTimeout : RpcParseStatus.PayloadAborted;
         }
@@ -429,6 +542,32 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
         {
             _exception = ex;
         }
+    }
+
+    // A body that broke off (IOException) or arrived corrupt, as a decompressing stream reports it (InvalidDataException),
+    // possibly wrapped by a stream that aggregates its faults. Input, not a bug, so it maps to a status (G5).
+    private static bool IsAbortException(Exception ex)
+    {
+        if (ex is IOException or InvalidDataException)
+        {
+            return true;
+        }
+
+        if (ex is not AggregateException aggregate || aggregate.InnerExceptions.Count == 0)
+        {
+            return false;
+        }
+
+        // An aggregate maps as its parts would one by one, cancellations included; any other part is a bug, so it propagates.
+        foreach (Exception inner in aggregate.InnerExceptions)
+        {
+            if (inner is not OperationCanceledException && !IsAbortException(inner))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -458,10 +597,10 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
                 RpcParseError error = parseStep.Parse(_state);
                 _state.Status = error.Status;
                 exception = null;
-                if (error.Status == RpcParseStatus.PayloadEmpty)
+                if (RpcPayloadReader.ReleasesStateAfterWalk(error.Status))
                 {
-                    // A whitespace-only or BOM-only body: PayloadEmpty never comes with an envelope (§7.1), so the
-                    // state goes back like an ingest failure's. The parse step has already emitted its events.
+                    // PayloadEmpty and a walk's ResourceExhausted never come with an envelope (§7.1), so the state goes
+                    // back like an ingest failure's. The parse step has already emitted its events.
                     recycle = true;
                     return new RpcParseResult(default, error);
                 }
@@ -495,6 +634,120 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
         return result;
     }
 
+    /// <summary>
+    /// Ends a read whose stream still holds the buffer: stops the time limits and reports <c>PayloadTimeout</c>, or the
+    /// caller's cancellation, without touching the buffer or recycling the state (see the class remarks).
+    /// </summary>
+    /// <param name="exception">The exception for the awaiting caller, or <see langword="null"/>.</param>
+    /// <returns>The result when <paramref name="exception"/> is <see langword="null"/>.</returns>
+    private RpcParseResult ConcludeAbandoned(out Exception? exception)
+    {
+        EndTimeLimits();
+        IRpcPayloadParseStep parseStep = _parseStep!;
+        CancellationToken callerToken = _callerToken;
+        _stream = null;
+        _parseStep = null;
+        _time = null;
+        _callerToken = default;
+
+        // A clock fault from EndTimeLimits comes first, then the caller's cancellation (only the caller's action
+        // throws, §20 DR1), then the deadline (§20 DR19).
+        exception = _exception;
+        _exception = null;
+        if (exception is null && callerToken.IsCancellationRequested)
+        {
+            exception = new OperationCanceledException("The caller cancelled the body read.", callerToken);
+        }
+
+        if (exception is not null)
+        {
+            return default;
+        }
+
+        RpcParseError error = new(RpcParseStatus.PayloadTimeout, _written, -1);
+#pragma warning disable CA1031 // A failing parse step reaches the awaiting caller as an exception, as in Conclude.
+        try
+        {
+            parseStep.OnIngestFailed(_context, error);
+        }
+        catch (Exception ex)
+        {
+            exception = ex;
+            return default;
+        }
+#pragma warning restore CA1031
+
+        return new RpcParseResult(default, error);
+    }
+
+    // Last touch for the abandoning thread: the caller may take the result inline and release its hold.
+    private void CompleteAbandoned(RpcParseResult result, Exception? exception)
+    {
+        _releaseOnResult = true;
+        if (exception is null)
+        {
+            _core.SetResult(result);
+        }
+        else
+        {
+            _core.SetException(exception);
+        }
+    }
+
+    // Under _gate. The caller and the late completion each hold the state once.
+    private void Quarantine()
+    {
+        _quarantined = true;
+        Volatile.Write(ref _quarantineHolds, 2);
+    }
+
+    // The late completion of an abandoned read: the stream has let go of the buffer, so it can go back.
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Runs as a stream continuation; an escaping exception would end the process.")]
+    private void ReleaseQuarantinedRead()
+    {
+        ValueTask<int> pending = _pendingRead;
+        _pendingRead = default;
+        try
+        {
+            // Consumed exactly once, as a pooled value-task source requires; the outcome no longer matters.
+            _ = pending.Result;
+        }
+        catch (Exception)
+        {
+            // The read was abandoned; its fault has no caller left to report to.
+        }
+
+        _probe[0] = 0;
+        try
+        {
+            ReturnBuffer();
+        }
+        catch (Exception)
+        {
+            // A supplied pool's Return settles the budget in a finally block; nobody is left to report to.
+        }
+
+        ReleaseQuarantineHold();
+    }
+
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "May run as a stream continuation; an escaping exception would end the process.")]
+    private void ReleaseQuarantineHold()
+    {
+        if (Interlocked.Decrement(ref _quarantineHolds) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            RecycleState();
+        }
+        catch (Exception)
+        {
+            // A supplied pool that throws on Return; the state's buffers are already settled.
+        }
+    }
+
     private void ReturnBuffer()
     {
         byte[]? buffer = _buffer;
@@ -520,6 +773,10 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
             _active = true;
             _deadlineFired = false;
             _callerFired = false;
+            _readPending = false;
+            _quarantined = false;
+            Array.Clear(_rateBuckets);
+            _rateHead = 0;
         }
 
         _cts ??= new CancellationTokenSource();
@@ -534,7 +791,13 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
             _timerTime = time;
         }
 
-        _timer!.Change(DueTime(BreachTicks(0)), Timeout.InfiniteTimeSpan);
+        long firstBreach;
+        lock (_gate)
+        {
+            firstBreach = Math.Min(BreachTicks(0), WindowBreachTicks());
+        }
+
+        _timer!.Change(DueTime(firstBreach), Timeout.InfiniteTimeSpan);
         if (_callerToken.CanBeCanceled)
         {
             // Runs inline if the token is already cancelled; _active is set, so the first read sees a cancelled token.
@@ -614,6 +877,7 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
     private void OnTimer()
     {
         CancellationTokenSource? cancel = null;
+        long armedRead;
         lock (_gate)
         {
             if (!_active)
@@ -621,8 +885,10 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
                 return;
             }
 
+            armedRead = _readSequence;
+
             long elapsed = _time!.GetElapsedTime(_startTimestamp).Ticks;
-            long breach = BreachTicks(Volatile.Read(ref _bytesRead));
+            long breach = Math.Min(BreachTicks(Volatile.Read(ref _bytesRead)), WindowBreachTicks());
             if (elapsed >= breach)
             {
                 _deadlineFired = true;
@@ -642,6 +908,33 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
         catch (AggregateException)
         {
             // A stream's cancellation callback threw. Its read still ends; letting this escape a timer thread would end the process.
+        }
+
+        if (cancel is null)
+        {
+            return;
+        }
+
+        // A read still outstanding after its cancellation belongs to a stream that ignores the token. Complete now with
+        // PayloadTimeout and quarantine the buffer until the stream lets go. A read the cancellation completed, whose
+        // continuation is merely queued, finishes the normal way.
+        // Only the read this firing cancelled may be abandoned: a stream that completes inside Cancel() can end this
+        // operation, let its caller recycle the state and let another operation start a read, all before this resumes.
+        bool abandon;
+        lock (_gate)
+        {
+            abandon = _active && _readPending && _readSequence == armedRead && !_pendingRead.IsCompleted;
+            if (abandon)
+            {
+                _readPending = false;
+                Quarantine();
+            }
+        }
+
+        if (abandon)
+        {
+            RpcParseResult result = ConcludeAbandoned(out Exception? exception);
+            CompleteAbandoned(result, exception);
         }
     }
 
@@ -693,6 +986,52 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
         }
 
         return breach;
+    }
+
+    /// <summary>
+    /// Under <see cref="_gate"/>: the elapsed time, in ticks, at which the sliding rate window breaches if no more bytes
+    /// arrive. Window <c>j</c> covers the steps <c>j - 8</c> to <c>j - 1</c> and closes at <c>j × 250 ms</c>; it is
+    /// checked when it closes at or after the grace period (and after the first full window), and breaches when it holds
+    /// fewer than <c>minimum × 2 s</c> bytes. Windows up to the latest step with data were checked as they closed.
+    /// </summary>
+    /// <returns>The breach time from the start of the read, or <see cref="long.MaxValue"/> when the rate is not checked.</returns>
+    private long WindowBreachTicks()
+    {
+        if (_minRate <= 0)
+        {
+            return long.MaxValue;
+        }
+
+        long required = (long)_minRate * RateWindowTicks / TimeSpan.TicksPerSecond;
+        long firstWindow = Math.Max(RateBuckets, (_graceTicks + RateBucketTicks - 1) / RateBucketTicks);
+        for (long window = Math.Max(_rateHead + 1, firstWindow); ; window++)
+        {
+            // Steps after _rateHead hold nothing yet, so the window's bytes are those from its first step to _rateHead.
+            long bytes = 0;
+            for (long step = window - RateBuckets; step <= _rateHead; step++)
+            {
+                bytes += _rateBuckets[step % RateBuckets];
+            }
+
+            if (bytes < required)
+            {
+                return window * RateBucketTicks;
+            }
+        }
+    }
+
+    /// <summary>Under <see cref="_gate"/>: adds <paramref name="count"/> bytes to the step that holds <paramref name="elapsed"/>.</summary>
+    private void RecordRate(long elapsed, int count)
+    {
+        long step = Math.Max(elapsed / RateBucketTicks, _rateHead);
+        long cleared = Math.Min(step - _rateHead, RateBuckets);
+        for (long i = 1; i <= cleared; i++)
+        {
+            _rateBuckets[(_rateHead + i) % RateBuckets] = 0;
+        }
+
+        _rateHead = step;
+        _rateBuckets[step % RateBuckets] += count;
     }
 
     // At least 1 ms, so a timer that fires a little early cannot spin.

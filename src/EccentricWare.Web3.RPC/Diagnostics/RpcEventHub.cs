@@ -379,20 +379,28 @@ public sealed class RpcEventHub
 
     private void Deliver(in RpcEvent e, DateTimeOffset now)
     {
-        if (e.Timestamp != default && e.Excerpt.IsEmpty && (e.MethodName.IsEmpty || e.MethodId != RpcMethodId.None))
+        // §13.2: an event the emitter left without a trace id gets the current activity's. Reading Activity.Current is
+        // an async-local read, so an event with no activity allocates nothing.
+        ActivityTraceId traceId = e.TraceId;
+        if (traceId == default && Activity.Current is { } activity)
+        {
+            traceId = activity.TraceId;
+        }
+
+        if (e.Timestamp != default && traceId == e.TraceId && e.Excerpt.IsEmpty && (e.MethodName.IsEmpty || e.MethodId != RpcMethodId.None))
         {
             DeliverToSinks(in e, skipSink: -1);
         }
         else
         {
-            DeliverSanitised(in e, now);
+            DeliverSanitised(in e, now, traceId);
         }
     }
 
-    // Stamps the time, applies the unlisted-name rule and clears the excerpt (§13.5), then delivers the copy.
+    // Stamps the time and trace id, applies the unlisted-name rule and clears the excerpt (§13.5), then delivers the copy.
     // shortcut: Excerpt is always cleared, add IncludeExcerpts and MaxExcerptBytes with RpcRedactor in P5.
     [SkipLocalsInit]
-    private void DeliverSanitised(in RpcEvent e, DateTimeOffset now)
+    private void DeliverSanitised(in RpcEvent e, DateTimeOffset now, ActivityTraceId traceId)
     {
         Span<byte> nameBuffer = stackalloc byte[MaxUnlistedMethodNameBytes];
         scoped ReadOnlySpan<byte> name = e.MethodName;
@@ -404,6 +412,7 @@ public sealed class RpcEventHub
         RpcEvent sanitised = e with
         {
             Timestamp = e.Timestamp != default ? e.Timestamp : now,
+            TraceId = traceId,
             MethodName = name,
             Excerpt = default,
         };
@@ -492,6 +501,7 @@ public sealed class RpcEventHub
             MessageIndex = faulted.MessageIndex,
             RelatedId = faulted.Id,
             Count = count,
+            TraceId = faulted.TraceId,
             Exception = exception,
         };
         DeliverToSinks(in faultEvent, skipSink: sink);

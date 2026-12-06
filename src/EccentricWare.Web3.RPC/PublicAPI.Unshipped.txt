@@ -506,6 +506,8 @@ EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowNullId.get -> bool
 EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowNullId.init -> void
 EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowNullParams.get -> bool
 EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowNullParams.init -> void
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowObjectParams.get -> bool
+EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowObjectParams.init -> void
 EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowOpaqueFoldDuplicates.get -> bool
 EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowOpaqueFoldDuplicates.init -> void
 EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowScalarParams.get -> bool
@@ -513,6 +515,8 @@ EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowScalarParams.init -> void
 EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowUnknownEnvelopeMembers.get -> bool
 EccentricWare.Web3.RPC.Parsing.RpcProfile.AllowUnknownEnvelopeMembers.init -> void
 EccentricWare.Web3.RPC.Parsing.RpcProfile.Equals(EccentricWare.Web3.RPC.Parsing.RpcProfile? other) -> bool
+EccentricWare.Web3.RPC.Parsing.RpcProfile.IsolateFailingBatchItems.get -> bool
+EccentricWare.Web3.RPC.Parsing.RpcProfile.IsolateFailingBatchItems.init -> void
 EccentricWare.Web3.RPC.Parsing.RpcProfile.IsolateNonObjectBatchItems.get -> bool
 EccentricWare.Web3.RPC.Parsing.RpcProfile.IsolateNonObjectBatchItems.init -> void
 EccentricWare.Web3.RPC.Pipeline.RpcInterceptorFailurePolicy
@@ -739,10 +743,11 @@ EccentricWare.Web3.RPC.RpcParseError.RpcParseError(EccentricWare.Web3.RPC.RpcPar
 EccentricWare.Web3.RPC.RpcParseError.Status.get -> EccentricWare.Web3.RPC.RpcParseStatus
 EccentricWare.Web3.RPC.RpcParseError.Status.init -> void
 EccentricWare.Web3.RPC.RpcParseResult
+EccentricWare.Web3.RPC.RpcParseResult.AllMessagesSucceeded.get -> bool
 EccentricWare.Web3.RPC.RpcParseResult.Deconstruct(out EccentricWare.Web3.RPC.RpcParseStatus status, out EccentricWare.Web3.RPC.RpcEnvelope envelope, out EccentricWare.Web3.RPC.RpcParseError error) -> void
 EccentricWare.Web3.RPC.RpcParseResult.Envelope.get -> EccentricWare.Web3.RPC.RpcEnvelope
 EccentricWare.Web3.RPC.RpcParseResult.Error.get -> EccentricWare.Web3.RPC.RpcParseError
-EccentricWare.Web3.RPC.RpcParseResult.IsSuccess.get -> bool
+EccentricWare.Web3.RPC.RpcParseResult.IsPayloadSuccess.get -> bool
 EccentricWare.Web3.RPC.RpcParseResult.RpcParseResult() -> void
 EccentricWare.Web3.RPC.RpcParseResult.Status.get -> EccentricWare.Web3.RPC.RpcParseStatus
 EccentricWare.Web3.RPC.RpcParseStatus
