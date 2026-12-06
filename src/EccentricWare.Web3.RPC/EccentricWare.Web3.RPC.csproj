@@ -38,6 +38,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="EccentricWare.Web3.RPC.Tests" />
+    <!-- The fuzz harnesses call internal types (JsonUnescaper) in this assembly, the one scripts/fuzz.sh instruments. -->
+    <InternalsVisibleTo Include="EccentricWare.Web3.RPC.FuzzTests" />
   </ItemGroup>
 
   <ItemGroup>

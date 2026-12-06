@@ -1,0 +1,2 @@
+# Fuzz and test corpora are byte-exact inputs (CRLF, invalid UTF-8, BOMs): never convert line endings.
+test/corpus/** -text

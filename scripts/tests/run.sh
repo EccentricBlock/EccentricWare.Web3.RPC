@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for scripts/publish.sh and scripts/check-dependencies.sh. Plain bash; needs jq, zip, unzip
+# Tests for scripts/publish.sh, scripts/check-dependencies.sh and the argument checks of scripts/fuzz.sh. Plain bash; needs jq, zip, unzip
 # and sha256sum, and Linux /proc for the key-visibility checks.
 # Usage: scripts/tests/run.sh
 #
@@ -13,6 +13,7 @@ repo_root="$(cd "$here/../.." && pwd)"
 fixtures="$here/fixtures"
 publish="$repo_root/scripts/publish.sh"
 check="$repo_root/scripts/check-dependencies.sh"
+fuzz="$repo_root/scripts/fuzz.sh"
 fake_key="fake-key-for-tests-7c1d"
 
 for tool in jq zip unzip sha256sum; do
@@ -398,6 +399,27 @@ run "$check" --nuspec "$nuspec_ok" --deps-json "$deps_real"
 check_result "partial fixture arguments are a setup error" 2 "go together"
 run check_with "$nuspec_ok" "$deps_real" "$rc_ok" --strict --allow-known
 check_result "two modes are a setup error" 2 "at most one"
+
+# --- fuzz.sh argument checks -------------------------------------------------------------
+# Each case fails before anything is fetched, built or published.
+
+run "$fuzz"
+check_result "fuzz.sh without a target prints usage" 2 "Usage: scripts/fuzz.sh"
+run "$fuzz" parser
+check_result "fuzz.sh rejects an unknown target" 2 "unknown target 'parser'"
+for value in 0 -5 abc 1.5; do
+  run "$fuzz" request --seconds "$value"
+  check_result "fuzz.sh rejects --seconds $value" 2 "--seconds must be a positive integer"
+done
+run "$fuzz" request --seconds
+check_result "fuzz.sh rejects --seconds without a value" 2 "--seconds needs a value"
+run "$fuzz" unescaper --corpus
+check_result "fuzz.sh rejects --corpus without a value" 2 "--corpus needs a directory"
+run "$fuzz" unescaper --jobs 4
+check_result "fuzz.sh rejects an unknown option" 2 "unknown option '--jobs'"
+# Not `env CC=...`: some machines shadow env with a PATH shim.
+run bash -c 'CC=/nonexistent/clang "$0" unescaper --seconds 1' "$fuzz"
+check_result "fuzz.sh reports a missing compiler" 2 "/nonexistent/clang is not installed"
 
 echo
 echo "$passed passed, $failed failed"

@@ -16,6 +16,8 @@
     <!-- Tests and benchmarks -->
     <PackageVersion Include="MSTest" Version="4.0.1" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+    <!-- Fuzz harnesses (spec §17.5). 2.3.0 is the first release that supports .NET 10; keep it equal to the sharpfuzz tool in .config/dotnet-tools.json. -->
+    <PackageVersion Include="SharpFuzz" Version="2.3.0" />
   </ItemGroup>
 
 </Project>

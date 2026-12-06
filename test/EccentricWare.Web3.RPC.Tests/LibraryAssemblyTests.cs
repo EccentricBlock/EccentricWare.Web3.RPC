@@ -32,17 +32,20 @@ public sealed class LibraryAssemblyTests
     }
 
     [TestMethod]
-    public void LibraryAssembly_GrantsInternalsVisibleTo_TestAssembly()
+    public void LibraryAssembly_GrantsInternalsVisibleTo_TestAndFuzzAssembliesOnly()
     {
         Assembly library = LoadLibrary();
         string testAssemblyName = typeof(LibraryAssemblyTests).Assembly.GetName().Name!;
 
         string[] grantees = library.GetCustomAttributes<InternalsVisibleToAttribute>()
             .Select(attribute => attribute.AssemblyName)
+            .Order(StringComparer.Ordinal)
             .ToArray();
 
-        CollectionAssert.Contains(grantees, testAssemblyName);
-        Assert.HasCount(1, grantees, "Only the test assembly may see internals.");
+        // The fuzz harness (spec §17.5) must call JsonUnescaper inside this assembly, because scripts/fuzz.sh instruments
+        // this DLL; a linked copy of the source would fuzz uninstrumented or duplicated code. Neither grantee is packed.
+        string[] expected = [.. new[] { testAssemblyName, "EccentricWare.Web3.RPC.FuzzTests" }.Order(StringComparer.Ordinal)];
+        CollectionAssert.AreEqual(expected, grantees, "Only the test and fuzz assemblies may see internals.");
     }
 
     [TestMethod]
