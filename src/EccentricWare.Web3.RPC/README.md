@@ -64,13 +64,26 @@ using (envelope)
             continue;
         }
 
+        // Rules 6 and 7: forward only methods you allow, and only the inspection gaps you accept. In 0.1.0 every
+        // method is Unlisted and every message carries OpaqueParams, so the allowlist is what admits a message.
         ReadOnlySpan<byte> method = envelope.GetMethodName(i);
+        RpcMessageFlags notAccepted = (RpcFlagSets.InspectionIncomplete & ~RpcMessageFlags.OpaqueParams) | RpcFlagSets.Suspicious;
+        if (!IsAllowed(method) || (message.Flags & notAccepted) != 0)
+        {
+            forwardRaw = false;
+            continue;
+        }
+
         ReadOnlySpan<byte> item = envelope.Slice(message.Range); // what a re-framed body is built from
     }
 
     // forwardRaw: the body may go upstream exactly as received. With ParseRequestAsync, start from
     // result.AllMessagesSucceeded instead of the status.
 }
+
+// Your policy: an exact allowlist of method names.
+static bool IsAllowed(ReadOnlySpan<byte> method) =>
+    method.SequenceEqual("eth_blockNumber"u8) || method.SequenceEqual("eth_chainId"u8);
 ```
 
 ## Consumer contract
