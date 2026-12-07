@@ -27,7 +27,7 @@ public sealed class EnvelopePayloadTests
     {
         foreach (string json in new[] { Single, BatchWithFailedItem, """{"jsonrpc":"2.0","id":1,"method":""" })
         {
-            byte[] payload = ParserKit.Utf8(json);
+            byte[] payload = TestPayloads.Utf8(json);
             using Parsed parsed = ParserKit.Parse(ParserKit.Parser(), payload, entry);
             ReadOnlySpan<byte> bytes = parsed.Envelope.GetPayload();
 
@@ -41,7 +41,7 @@ public sealed class EnvelopePayloadTests
     [DynamicData(nameof(Entries))]
     public void MessageRanges_LieInsideThePayload(Entry entry)
     {
-        byte[] payload = ParserKit.Utf8(BatchWithFailedItem);
+        byte[] payload = TestPayloads.Utf8(BatchWithFailedItem);
         using Parsed parsed = ParserKit.Parse(ParserKit.Parser(), payload, entry);
         ReadOnlySpan<byte> bytes = parsed.Envelope.GetPayload();
 
@@ -56,9 +56,9 @@ public sealed class EnvelopePayloadTests
     [TestMethod]
     public void ByteOrderMark_IsPartOfThePayload()
     {
-        byte[] payload = [0xEF, 0xBB, 0xBF, .. ParserKit.Utf8(Single)];
+        byte[] payload = [0xEF, 0xBB, 0xBF, .. TestPayloads.Utf8(Single)];
         using Parsed strict = ParserKit.Parse(ParserKit.Parser(), payload);
-        using Parsed compatible = ParserKit.Parse(ParserKit.Parser(ParserKit.Compatible), payload);
+        using Parsed compatible = ParserKit.Parse(ParserKit.Parser(TestProfiles.Compatible), payload);
 
         Assert.AreEqual(RpcParseStatus.BomNotAllowed, strict.Status);
         Assert.IsTrue(strict.Envelope.GetPayload().SequenceEqual(payload));
@@ -69,7 +69,7 @@ public sealed class EnvelopePayloadTests
     [TestMethod]
     public void BorrowedArraySegment_ReturnsOnlyTheSegment()
     {
-        byte[] payload = ParserKit.Utf8(Single);
+        byte[] payload = TestPayloads.Utf8(Single);
         byte[] surrounded = [.. "garbage"u8, .. payload, .. "trailing"u8];
         ReadOnlyMemory<byte> segment = surrounded.AsMemory(7, payload.Length);
         RpcParser parser = ParserKit.Parser();
@@ -86,7 +86,7 @@ public sealed class EnvelopePayloadTests
     [TestMethod]
     public void BorrowedMemoryWithoutAnArray_ReturnsTheManagersSpan()
     {
-        byte[] payload = ParserKit.Utf8(BatchWithFailedItem);
+        byte[] payload = TestPayloads.Utf8(BatchWithFailedItem);
         using NativeMemory memory = new([.. payload]);
         RpcParser parser = ParserKit.Parser();
 
@@ -104,7 +104,7 @@ public sealed class EnvelopePayloadTests
     [TestMethod]
     public void StreamWithDeclaredLength_ReturnsThePayloadOnly()
     {
-        byte[] payload = ParserKit.Utf8(Single);
+        byte[] payload = TestPayloads.Utf8(Single);
         RpcParser parser = ParserKit.Parser();
         ScriptedStream stream = new(payload, chunk: 5);
 
@@ -121,7 +121,7 @@ public sealed class EnvelopePayloadTests
     [DynamicData(nameof(Entries))]
     public void AfterDispose_Throws(Entry entry)
     {
-        Parsed parsed = ParserKit.Parse(ParserKit.Parser(), ParserKit.Utf8(Single), entry);
+        Parsed parsed = ParserKit.Parse(ParserKit.Parser(), TestPayloads.Utf8(Single), entry);
         RpcEnvelope envelope = parsed.Envelope;
         RpcEnvelope copy = envelope;
         parsed.Dispose();
@@ -133,15 +133,15 @@ public sealed class EnvelopePayloadTests
     [TestMethod]
     public void AfterTheStateIsReused_TheOldHandleStillThrows()
     {
-        RpcBufferPool pool = EnvelopeTestKit.NewPool(capacity: 1);
+        RpcBufferPool pool = NewPool(capacity: 1);
         RpcParser parser = ParserKit.Parser(pool: pool);
-        Parsed first = ParserKit.Parse(parser, ParserKit.Utf8(Single));
+        Parsed first = ParserKit.Parse(parser, TestPayloads.Utf8(Single));
         RpcEnvelope stale = first.Envelope;
         first.Dispose();
-        using Parsed second = ParserKit.Parse(parser, ParserKit.Utf8(BatchWithFailedItem));
+        using Parsed second = ParserKit.Parse(parser, TestPayloads.Utf8(BatchWithFailedItem));
 
         Assert.ThrowsExactly<ObjectDisposedException>(() => { _ = stale.GetPayload().Length; }, "a stale handle never reads the next payload");
-        Assert.IsTrue(second.Envelope.GetPayload().SequenceEqual(ParserKit.Utf8(BatchWithFailedItem)));
+        Assert.IsTrue(second.Envelope.GetPayload().SequenceEqual(TestPayloads.Utf8(BatchWithFailedItem)));
     }
 
     [TestMethod]
@@ -168,7 +168,7 @@ public sealed class EnvelopePayloadTests
     public void BorrowedMemoryDisposedTooEarly_ThrowsInsteadOfReturningNothing()
     {
         // Rule 9 broken: an empty span here would read as an empty body, so the accessor fails closed.
-        NativeMemory memory = new(ParserKit.Utf8(Single));
+        NativeMemory memory = new(TestPayloads.Utf8(Single));
         ParserKit.Parser().TryParseRequestBorrowed(memory.Memory, ParserKit.Context, out RpcEnvelope envelope, out _);
         using (envelope)
         {
@@ -184,7 +184,7 @@ public sealed class EnvelopePayloadTests
     {
         // The memory manager is caller code; if its GetSpan disposes the envelope, the second generation check throws
         // instead of returning bytes from a state that may already serve another payload (§5.3).
-        using NativeMemory memory = new(ParserKit.Utf8(Single));
+        using NativeMemory memory = new(TestPayloads.Utf8(Single));
         ParserKit.Parser().TryParseRequestBorrowed(memory.Memory, ParserKit.Context, out RpcEnvelope envelope, out _);
         memory.OnGetSpan = () => envelope.Dispose();
 
@@ -222,31 +222,33 @@ public sealed class EnvelopePayloadTests
 
 /// <summary>
 /// <see cref="RpcEnvelope.GetPayload"/> allocates nothing, on a live envelope and across warm parse cycles (§5.7).
-/// Measured on the current thread; the class runs alone.
+/// Measured on the current thread in GC-free windows; the class runs alone.
 /// </summary>
 [TestClass]
 [DoNotParallelize]
 public sealed class EnvelopePayloadAllocationTests
 {
-    private static readonly byte[] Payload = ParserKit.Utf8("""[{"jsonrpc":"2.0","id":1,"method":"eth_chainId"},{"jsonrpc":"2.0","id":2,"method":"eth_blockNumber"}]""");
+    private static readonly byte[] Payload = TestPayloads.Utf8("""[{"jsonrpc":"2.0","id":1,"method":"eth_chainId"},{"jsonrpc":"2.0","id":2,"method":"eth_blockNumber"}]""");
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     [DataRow(Entry.Span)]
     [DataRow(Entry.Borrowed)]
     public void ParseAndReadThePayload_AllocatesNothingAfterWarmUp(Entry entry)
     {
-        RpcBufferPool pool = EnvelopeTestKit.NewPool(smallPool: ArrayPool<byte>.Create(), capacity: 4);
+        RpcBufferPool pool = NewPool(smallPool: ArrayPool<byte>.Create(), capacity: 4);
         RpcParser parser = ParserKit.Parser(pool: pool);
         long sum = Cycle(parser, entry, 100);
 
-        long allocated = LeastOfThree(() => sum += Cycle(parser, entry, 5_000));
+        long allocated = Allocations.OnThisThread(() => sum += Cycle(parser, entry, 5_000));
 
-        Assert.AreEqual(0, allocated);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
         Assert.AreEqual(0, pool.OutstandingBytes);
         Assert.IsGreaterThan(0, sum);
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void RepeatedReadsOfALiveEnvelope_AllocateNothing()
     {
         RpcParser parser = ParserKit.Parser();
@@ -254,7 +256,7 @@ public sealed class EnvelopePayloadAllocationTests
         using (envelope)
         {
             long sum = envelope.GetPayload().Length;
-            long allocated = LeastOfThree(() =>
+            long allocated = Allocations.OnThisThread(() =>
             {
                 for (int i = 0; i < 10_000; i++)
                 {
@@ -262,7 +264,7 @@ public sealed class EnvelopePayloadAllocationTests
                 }
             });
 
-            Assert.AreEqual(0, allocated);
+            Allocations.Check(() => Assert.AreEqual(0, allocated));
             Assert.IsGreaterThan(0, sum);
         }
     }
@@ -288,20 +290,5 @@ public sealed class EnvelopePayloadAllocationTests
         }
 
         return sum;
-    }
-
-    // The smallest of three runs, as the other allocation tests measure: a one-off runtime allocation on the test thread
-    // does not repeat, a steady-state allocation does.
-    private static long LeastOfThree(Action action)
-    {
-        long least = long.MaxValue;
-        for (int attempt = 0; attempt < 3 && least != 0; attempt++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            action();
-            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
-        }
-
-        return least;
     }
 }

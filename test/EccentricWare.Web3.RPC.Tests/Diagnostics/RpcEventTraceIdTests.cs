@@ -17,7 +17,7 @@ public sealed class RpcEventTraceIdTests
         RpcParser parser = ParserKit.Parser(events: ParseEventSink.Hub(sink));
         using Activity activity = new Activity("trace-test").SetIdFormat(ActivityIdFormat.W3C).Start();
 
-        using (ParserKit.Parse(parser, ParserKit.Utf8("""[{"jsonrpc":"2.0","id":1,"method":"a"},1]""")))
+        using (ParserKit.Parse(parser, TestPayloads.Utf8("""[{"jsonrpc":"2.0","id":1,"method":"a"},1]""")))
         {
         }
 
@@ -31,7 +31,7 @@ public sealed class RpcEventTraceIdTests
         Assert.IsNull(Activity.Current);
         var sink = new ParseEventSink();
         RpcParser parser = ParserKit.Parser(events: ParseEventSink.Hub(sink));
-        using (ParserKit.Parse(parser, ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"}""")))
+        using (ParserKit.Parse(parser, TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"}""")))
         {
         }
 
@@ -54,6 +54,7 @@ public sealed class RpcEventTraceIdTests
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void Stamping_AllocatesNothing_WithOrWithoutAnActivity()
     {
         RpcEventHub hub = new RpcEventHub.Builder().AddSink(new CountingSink()).SetRateLimit(0).Build();
@@ -66,13 +67,15 @@ public sealed class RpcEventTraceIdTests
     private static void AssertNoAllocation(Action emit)
     {
         emit();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1_000; i++)
+        long allocated = Allocations.OnThisThread(() =>
         {
-            emit();
-        }
+            for (int i = 0; i < 1_000; i++)
+            {
+                emit();
+            }
+        });
 
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
     }
 
     private sealed class TraceSink : IRpcEventSink

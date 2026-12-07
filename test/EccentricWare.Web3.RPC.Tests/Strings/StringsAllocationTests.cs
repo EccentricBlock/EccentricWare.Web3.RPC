@@ -1,6 +1,7 @@
 using EccentricWare.Web3.RPC.Buffers;
 using EccentricWare.Web3.RPC.Parsing;
 using static EccentricWare.Web3.RPC.Tests.Strings.StringsTestData;
+using static EccentricWare.Web3.RPC.Tests.TestSupport.TestPayloads;
 
 namespace EccentricWare.Web3.RPC.Tests.Strings;
 
@@ -18,18 +19,21 @@ public sealed class StringsAllocationTests
     ];
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void Unescaper_AllocatesNothing()
     {
         byte[] destination = new byte[512];
         Unescape(destination);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < Rounds; i++)
+        long allocated = Allocations.OnThisThread(() =>
         {
-            Unescape(destination);
-        }
+            for (int i = 0; i < Rounds; i++)
+            {
+                Unescape(destination);
+            }
+        });
 
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
     }
 
     private static void Unescape(byte[] destination)
@@ -42,18 +46,21 @@ public sealed class StringsAllocationTests
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void GoFold_AllocatesNothing()
     {
         byte[] destination = new byte[512];
         Fold(destination);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < Rounds; i++)
+        long allocated = Allocations.OnThisThread(() =>
         {
-            Fold(destination);
-        }
+            for (int i = 0; i < Rounds; i++)
+            {
+                Fold(destination);
+            }
+        });
 
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
     }
 
     private static void Fold(byte[] destination)
@@ -66,19 +73,22 @@ public sealed class StringsAllocationTests
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void KeyMatcher_AllocatesNothing()
     {
         JsonKeyMatcher matcher = new(StringsTestData.CallObject);
         byte[] scratch = new byte[JsonKeyMatcher.MaxScratchLength];
         Match(matcher, scratch);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < Rounds; i++)
+        long allocated = Allocations.OnThisThread(() =>
         {
-            Match(matcher, scratch);
-        }
+            for (int i = 0; i < Rounds; i++)
+            {
+                Match(matcher, scratch);
+            }
+        });
 
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
     }
 
     private static void Match(JsonKeyMatcher matcher, byte[] scratch)
@@ -90,6 +100,7 @@ public sealed class StringsAllocationTests
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void DuplicateKeySet_AllocatesNothingAfterWarmUp()
     {
         byte[][] members = new byte[200][];
@@ -101,13 +112,15 @@ public sealed class StringsAllocationTests
         DuplicateKeySet set = new(RpcBufferPool.Shared);
         UseSet(set, members);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++)
+        long allocated = Allocations.OnThisThread(() =>
         {
-            UseSet(set, members);
-        }
+            for (int i = 0; i < 100; i++)
+            {
+                UseSet(set, members);
+            }
+        });
 
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
     }
 
     // A large hashed object, then a small linear one, with duplicates and an invalid escape in each.

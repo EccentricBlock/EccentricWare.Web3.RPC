@@ -16,7 +16,7 @@ public sealed class PayloadReaderMemoryTests
     [TestMethod]
     public void Span_IsCopiedOnceIntoOneRentedBuffer()
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small);
         byte[] body = Body(300);
 
@@ -44,7 +44,7 @@ public sealed class PayloadReaderMemoryTests
     [DataRow(0, RpcParseStatus.PayloadEmpty)]
     public void Span_Boundaries(int length, RpcParseStatus expected)
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small);
 
         RpcParseStatus status = RpcPayloadReader.Read(Body(length), NewOptions(pool, Limit), RpcDirection.ClientToServer, Context, out EnvelopeState? state);
@@ -98,7 +98,7 @@ public sealed class PayloadReaderMemoryTests
     [TestMethod]
     public void Borrowed_ArrayBackedMemory_IsReadInPlace()
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small, budget: 1);
         byte[] backing = Body(400);
         ReadOnlyMemory<byte> memory = backing.AsMemory(7, 300);
@@ -114,7 +114,7 @@ public sealed class PayloadReaderMemoryTests
 
         envelope.Dispose();
         CollectionAssert.AreEqual(Body(400), backing, "disposal neither clears nor returns borrowed memory");
-        Assert.IsEmpty(small.Returned);
+        Assert.IsEmpty(small.Returns);
     }
 
     [TestMethod]
@@ -174,7 +174,7 @@ public sealed class PayloadReaderMemoryTests
     [TestMethod]
     public void Sequence_SingleSegment_IsCopiedOnce()
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small);
         byte[] body = Body(500);
 
@@ -191,10 +191,10 @@ public sealed class PayloadReaderMemoryTests
     [TestMethod]
     public void Sequence_MultiSegment_IsJoinedInOrder()
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small);
         byte[] body = Body(Limit);
-        ReadOnlySequence<byte> sequence = Segments(body, 1, 999, 0, 2000, Limit - 3000);
+        ReadOnlySequence<byte> sequence = Sequences.OfLengths(body, 1, 999, 0, 2000, Limit - 3000);
         Assert.IsFalse(sequence.IsSingleSegment);
 
         RpcParseStatus status = RpcPayloadReader.Read(sequence, NewOptions(pool, Limit), RpcDirection.ClientToServer, Context, out EnvelopeState? state);
@@ -211,37 +211,37 @@ public sealed class PayloadReaderMemoryTests
     [TestMethod]
     public void Sequence_Refusals()
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcOptions options = NewOptions(NewPool(small), Limit);
         byte[] body = Body(Limit + 1);
 
-        Assert.AreEqual(RpcParseStatus.PayloadTooLarge, RpcPayloadReader.Read(Segments(body, 10, Limit - 9), options, RpcDirection.ClientToServer, Context, out EnvelopeState? tooLarge));
+        Assert.AreEqual(RpcParseStatus.PayloadTooLarge, RpcPayloadReader.Read(Sequences.OfLengths(body, 10, Limit - 9), options, RpcDirection.ClientToServer, Context, out EnvelopeState? tooLarge));
         Assert.AreEqual(RpcParseStatus.PayloadEmpty, RpcPayloadReader.Read(ReadOnlySequence<byte>.Empty, options, RpcDirection.ClientToServer, Context, out EnvelopeState? empty));
-        Assert.AreEqual(RpcParseStatus.PayloadEmpty, RpcPayloadReader.Read(Segments([], 0, 0), options, RpcDirection.ClientToServer, Context, out _));
+        Assert.AreEqual(RpcParseStatus.PayloadEmpty, RpcPayloadReader.Read(Sequences.OfLengths([], 0, 0), options, RpcDirection.ClientToServer, Context, out _));
         Assert.IsNull(tooLarge);
         Assert.IsNull(empty);
         Assert.IsEmpty(small.Requested);
 
         RpcBufferPool tight = NewPool(budget: 100);
-        Assert.AreEqual(RpcParseStatus.ResourceExhausted, RpcPayloadReader.Read(Segments(Body(300), 100, 200), NewOptions(tight), RpcDirection.ClientToServer, Context, out EnvelopeState? refused));
+        Assert.AreEqual(RpcParseStatus.ResourceExhausted, RpcPayloadReader.Read(Sequences.OfLengths(Body(300), 100, 200), NewOptions(tight), RpcDirection.ClientToServer, Context, out EnvelopeState? refused));
         Assert.IsNull(refused);
         Assert.AreEqual(0, tight.OutstandingBytes);
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
+    [DoNotParallelize]
     public void SpanSource_AllocatesNothingAfterWarmUp()
     {
         RpcBufferPool pool = NewPool(ArrayPool<byte>.Create(), capacity: 4);
         RpcOptions options = NewOptions(pool);
         byte[] body = Body(200);
-        ReadOnlySequence<byte> sequence = Segments(body, 50, 150);
+        ReadOnlySequence<byte> sequence = Sequences.OfLengths(body, 50, 150);
         Cycle(options, body, sequence, 100);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Cycle(options, body, sequence, 1000);
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        long allocated = Allocations.OnThisThread(() => Cycle(options, body, sequence, 1000));
 
-        Assert.AreEqual(0, allocated);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
         Assert.AreEqual(0, pool.OutstandingBytes);
     }
 
@@ -259,38 +259,6 @@ public sealed class PayloadReaderMemoryTests
             a!.CreateEnvelope().Dispose();
             b!.CreateEnvelope().Dispose();
             c!.CreateEnvelope().Dispose();
-        }
-    }
-
-    /// <summary>Splits <paramref name="body"/> into segments of the given lengths, which must sum to its length.</summary>
-    internal static ReadOnlySequence<byte> Segments(byte[] body, params int[] lengths)
-    {
-        Assert.AreEqual(body.Length, lengths.Sum());
-        Segment first = new(body.AsMemory(0, lengths[0]), 0);
-        Segment last = first;
-        int offset = lengths[0];
-        foreach (int length in lengths.Skip(1))
-        {
-            last = last.Append(body.AsMemory(offset, length));
-            offset += length;
-        }
-
-        return new ReadOnlySequence<byte>(first, 0, last, last.Memory.Length);
-    }
-
-    private sealed class Segment : ReadOnlySequenceSegment<byte>
-    {
-        public Segment(ReadOnlyMemory<byte> memory, long runningIndex)
-        {
-            Memory = memory;
-            RunningIndex = runningIndex;
-        }
-
-        public Segment Append(ReadOnlyMemory<byte> memory)
-        {
-            Segment next = new(memory, RunningIndex + Memory.Length);
-            Next = next;
-            return next;
         }
     }
 

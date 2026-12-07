@@ -1,5 +1,4 @@
 using EccentricWare.Web3.RPC.Buffers;
-using EccentricWare.Web3.RPC.Tests.Envelope;
 
 namespace EccentricWare.Web3.RPC.Tests.Walk;
 
@@ -33,10 +32,10 @@ public sealed class KeyTooLongBoundTests
     [TestMethod]
     public void LongKeysAfterKeyTooLong_AreNeitherStoredNorCharged()
     {
-        byte[] payload = WalkKit.Utf8(FoldEqualLongKeys(60, 2_048));
-        RpcBufferPool pool = EnvelopeTestKit.NewPool(budget: 16 * 1_024);
+        byte[] payload = TestPayloads.Utf8(FoldEqualLongKeys(60, 2_048));
+        RpcBufferPool pool = NewPool(budget: 16 * 1_024);
 
-        using WalkResult r = WalkKit.Walk(payload, WalkKit.Compatible, pool, borrowed: true);
+        using WalkResult r = WalkKit.Walk(payload, TestProfiles.Compatible, pool, borrowed: true);
 
         r.AssertMessage(RpcMessageStatus.KeyTooLong, "\"aaaa");
         Assert.IsFalse(r.State.BudgetRefused, "storing 60 long keys would have needed far more than the budget");
@@ -48,20 +47,20 @@ public sealed class KeyTooLongBoundTests
     {
         // A later exact duplicate is not looked for; the message still fails, with the higher-precedence KeyTooLong.
         string longKey = new('k', 1_025);
-        using (WalkResult r = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\",\"params\":[{\"" + longKey + "\":1,\"a\":1,\"a\":2}]}", WalkKit.Permissive))
+        using (WalkResult r = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\",\"params\":[{\"" + longKey + "\":1,\"a\":1,\"a\":2}]}", TestProfiles.Permissive))
         {
             r.AssertMessage(RpcMessageStatus.KeyTooLong, "\"kkk");
         }
 
         // Members are still counted, so TooManyMembers, which outranks KeyTooLong, is still found.
         string many = string.Join(",", Enumerable.Range(0, 70).Select(i => $"\"k{i}\":{i}"));
-        using (WalkResult r = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\",\"params\":[{\"" + longKey + "\":0," + many + "}]}", WalkKit.Permissive))
+        using (WalkResult r = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\",\"params\":[{\"" + longKey + "\":0," + many + "}]}", TestProfiles.Permissive))
         {
             r.AssertMessage(RpcMessageStatus.TooManyMembers, "\"k63\"");
         }
 
         // The envelope members are still interpreted after the stop, and the message stays failed and hidden.
-        using (WalkResult r = WalkKit.Walk("{\"" + longKey + "\":1,\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"method\":\"b\"}", WalkKit.Permissive))
+        using (WalkResult r = WalkKit.Walk("{\"" + longKey + "\":1,\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"method\":\"b\"}", TestProfiles.Permissive))
         {
             r.AssertMessage(RpcMessageStatus.KeyTooLong, 1);
             Assert.AreEqual(string.Empty, r.Method);

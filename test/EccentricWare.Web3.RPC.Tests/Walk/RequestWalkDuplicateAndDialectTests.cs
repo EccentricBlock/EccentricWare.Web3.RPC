@@ -14,7 +14,7 @@ public sealed class RequestWalkDuplicateAndDialectTests
     public void EnvelopeDuplicate_OfEachKnownMember_IsDuplicateMember(string member, string value)
     {
         string json = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\",\"params\":[]," + "\"" + member + "\":" + value + "}";
-        foreach (RpcParserOptions options in new[] { WalkKit.Strict, WalkKit.Compatible, WalkKit.Permissive })
+        foreach (RpcParserOptions options in new[] { TestProfiles.Strict, TestProfiles.Compatible, TestProfiles.Permissive })
         {
             using WalkResult r = WalkKit.Walk(json, options);
             r.AssertMessage(RpcMessageStatus.DuplicateMember, "\"" + member + "\"", 1);
@@ -24,14 +24,14 @@ public sealed class RequestWalkDuplicateAndDialectTests
     [TestMethod]
     public void EnvelopeDuplicate_OfAnUnknownMember_IsDuplicateMemberEvenWhenUnknownMembersAreAllowed()
     {
-        using WalkResult r = WalkKit.Walk("""{"jsonrpc":"2.0","id":1,"method":"a","x":1,"x":2}""", WalkKit.Permissive);
+        using WalkResult r = WalkKit.Walk("""{"jsonrpc":"2.0","id":1,"method":"a","x":1,"x":2}""", TestProfiles.Permissive);
         r.AssertMessage(RpcMessageStatus.DuplicateMember, "\"x\"", 1);
     }
 
     [TestMethod]
     public void F10_NullDuplicateOfMethod_IsDuplicateMember()
     {
-        foreach (RpcParserOptions options in new[] { WalkKit.Strict, WalkKit.Compatible, WalkKit.Permissive })
+        foreach (RpcParserOptions options in new[] { TestProfiles.Strict, TestProfiles.Compatible, TestProfiles.Permissive })
         {
             using WalkResult r = WalkKit.Walk("""{"method":"eth_sendRawTransaction","method":null}""", options);
             r.AssertMessage(RpcMessageStatus.DuplicateMember, "\"method\"", 1);
@@ -42,7 +42,7 @@ public sealed class RequestWalkDuplicateAndDialectTests
     [TestMethod]
     public void F10_DuplicateParams_IsDuplicateMemberAndKeepsOneRange()
     {
-        using WalkResult r = WalkKit.Walk("""{"jsonrpc":"2.0","id":1,"method":"eth_call","params":["0x01"],"params":["0x02","x"]}""", WalkKit.Permissive);
+        using WalkResult r = WalkKit.Walk("""{"jsonrpc":"2.0","id":1,"method":"eth_call","params":["0x01"],"params":["0x02","x"]}""", TestProfiles.Permissive);
         r.AssertMessage(RpcMessageStatus.DuplicateMember, "\"params\"", 1);
 
         // geth takes the last duplicate (F10), so neither params may be exposed; nor the method of a failed message.
@@ -62,7 +62,7 @@ public sealed class RequestWalkDuplicateAndDialectTests
             string inner = depth < 31 ? "{\"a\":1,\"b\":{\"a\":0},\"a\":2}" : "{\"a\":1,\"b\":0,\"a\":2}";
             string value = string.Concat(Enumerable.Repeat("[", depth - 1)) + inner + string.Concat(Enumerable.Repeat("]", depth - 1));
             string json = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\",\"params\":" + value + "}";
-            foreach (RpcParserOptions options in new[] { WalkKit.StrictObjectParams, WalkKit.Permissive })
+            foreach (RpcParserOptions options in new[] { WalkKit.StrictObjectParams, TestProfiles.Permissive })
             {
                 using WalkResult r = WalkKit.Walk(json, options);
                 Assert.AreEqual(RpcParseStatus.Success, r.Error.Status, $"depth {depth}");
@@ -110,7 +110,7 @@ public sealed class RequestWalkDuplicateAndDialectTests
         using WalkResult r = WalkKit.Walk(json);
         r.AssertMessage(RpcMessageStatus.DuplicateKey, "\"k20\"", 1);
 
-        using WalkResult fold = WalkKit.Walk(json.Replace(",\"k20\":0", ",\"K20\":0", StringComparison.Ordinal), WalkKit.Compatible);
+        using WalkResult fold = WalkKit.Walk(json.Replace(",\"k20\":0", ",\"K20\":0", StringComparison.Ordinal), TestProfiles.Compatible);
         fold.AssertSuccess(RpcMessageFlags.OpaqueFoldDuplicate);
     }
 
@@ -121,7 +121,7 @@ public sealed class RequestWalkDuplicateAndDialectTests
     public void DuplicatesInsideOtherOpaqueRegions_AreDetected(string member, string profile)
     {
         string json = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"" + member + "\":{\"q\":[{\"z\":1,\"z\":2}]}}";
-        using WalkResult r = WalkKit.Walk(json, WalkKit.Profile(profile));
+        using WalkResult r = WalkKit.Walk(json, TestProfiles.ByName(profile));
         r.AssertMessage(RpcMessageStatus.DuplicateKey, "\"z\"", 1);
     }
 
@@ -142,12 +142,12 @@ public sealed class RequestWalkDuplicateAndDialectTests
         // Built at run time: editors normalise U+212A KELVIN SIGN to an ASCII K.
         key = key.Replace("<KELVIN>", "\u212A", StringComparison.Ordinal);
         string json = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"" + key + "\":1}";
-        using (WalkResult unknown = WalkKit.Walk(json, WalkKit.Compatible))
+        using (WalkResult unknown = WalkKit.Walk(json, TestProfiles.Compatible))
         {
             unknown.AssertMessage(RpcMessageStatus.NonAsciiKey, "\"" + key + "\"");
         }
 
-        using WalkResult geth = WalkKit.Walk(json, WalkKit.Compatible with { Dialect = RpcDialect.Geth });
+        using WalkResult geth = WalkKit.Walk(json, TestProfiles.Compatible with { Dialect = RpcDialect.Geth });
         geth.AssertSuccess(RpcMessageFlags.UnknownMembers);
     }
 
@@ -162,7 +162,7 @@ public sealed class RequestWalkDuplicateAndDialectTests
         string json = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"" + key + "\":1}";
         foreach (RpcDialect dialect in Enum.GetValues<RpcDialect>())
         {
-            using WalkResult r = WalkKit.Walk(json, WalkKit.Compatible with { Dialect = dialect });
+            using WalkResult r = WalkKit.Walk(json, TestProfiles.Compatible with { Dialect = dialect });
             r.AssertMessage(RpcMessageStatus.NonAsciiKey, "\"" + key + "\"");
         }
     }
@@ -180,10 +180,10 @@ public sealed class RequestWalkDuplicateAndDialectTests
 
         foreach (string json in vectors)
         {
-            using WalkResult baseline = WalkKit.Walk(json, WalkKit.Permissive);
+            using WalkResult baseline = WalkKit.Walk(json, TestProfiles.Permissive);
             foreach (RpcDialect dialect in Enum.GetValues<RpcDialect>())
             {
-                using WalkResult r = WalkKit.Walk(json, WalkKit.Permissive with { Dialect = dialect });
+                using WalkResult r = WalkKit.Walk(json, TestProfiles.Permissive with { Dialect = dialect });
                 Assert.AreEqual(baseline.Status, r.Status, $"{dialect}: {json}");
                 Assert.AreNotEqual(RpcMessageStatus.Success, r.Status);
             }

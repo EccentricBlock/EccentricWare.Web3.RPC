@@ -59,7 +59,7 @@ public sealed class RejectionContractTests
     [TestMethod]
     public void ResponseEnvelope_IsInvalidArgument()
     {
-        RpcBufferPool pool = EnvelopeTestKit.NewPool();
+        RpcBufferPool pool = NewPool();
         EnvelopeState state = EnvelopeState.Rent(pool, RpcDirection.ServerToClient, EnvelopeTestKit.Context, 1 << 16);
         state.Status = RpcParseStatus.InvalidJson;
         using RpcEnvelope envelope = state.CreateEnvelope();
@@ -78,7 +78,7 @@ public sealed class RejectionContractTests
     [TestMethod]
     public void SuccessWithNoMessages_IsInvalidArgument()
     {
-        RpcBufferPool pool = EnvelopeTestKit.NewPool();
+        RpcBufferPool pool = NewPool();
         using RpcEnvelope envelope = EnvelopeTestKit.Rent(pool, Payload).CreateEnvelope();
 
         AssertNothingWritten(RpcWriteStatus.InvalidArgument, envelope, RpcParseStatus.Success);
@@ -219,11 +219,11 @@ public sealed class RejectionContractTests
             """[{"jsonrpc":"2.0","method":"m"}]""",
         ];
         int notRejected = 0;
-        foreach (RpcParserOptions options in new[] { ParserKit.Strict, ParserKit.Compatible })
+        foreach (RpcParserOptions options in new[] { TestProfiles.Strict, TestProfiles.Compatible })
         {
             foreach (string json in payloads)
             {
-                using Parsed parsed = ParserKit.Parse(ParserKit.Parser(options), ParserKit.Utf8(json));
+                using Parsed parsed = ParserKit.Parse(ParserKit.Parser(options), TestPayloads.Utf8(json));
                 foreach (long budget in new[] { 16L, long.MaxValue })
                 {
                     using PooledBufferWriter output = new(WriterAssert.BudgetPool(budget));
@@ -260,7 +260,7 @@ public sealed class RejectionContractTests
 
     private static RpcEnvelope StateWithOneRequest(RpcParseStatus status, bool isBatch)
     {
-        RpcBufferPool pool = EnvelopeTestKit.NewPool();
+        RpcBufferPool pool = NewPool();
         EnvelopeState state = EnvelopeTestKit.Rent(pool, Payload);
         state.AddMessage(EnvelopeTestKit.Message(
             range: EnvelopeTestKit.RangeOf(Payload, """{"jsonrpc":"2.0","id":1,"method":"m"}"""),
@@ -274,7 +274,7 @@ public sealed class RejectionContractTests
 
     private static RpcEnvelope StateWith(RpcParseStatus status, bool isBatch, params RpcMessage[] messages)
     {
-        RpcBufferPool pool = EnvelopeTestKit.NewPool();
+        RpcBufferPool pool = NewPool();
         EnvelopeState state = EnvelopeTestKit.Rent(pool, Payload);
         foreach (RpcMessage message in messages)
         {

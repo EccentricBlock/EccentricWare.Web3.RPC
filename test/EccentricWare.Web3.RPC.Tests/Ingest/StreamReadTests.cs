@@ -15,7 +15,7 @@ public sealed class StreamReadTests
     [DataRow(true)]
     public async Task Stream_ReadsTheBody_AndRunsTheParseStep(bool yieldEachRead)
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small);
         StubParseStep step = new() { CapturePayload = true, ParseStatus = RpcParseStatus.InvalidJson };
         byte[] body = Body(1000);
@@ -47,7 +47,7 @@ public sealed class StreamReadTests
     {
         foreach (int chunk in (int[])[1000, 4999, int.MaxValue])
         {
-            IngestRecordingPool small = new();
+            RecordingArrayPool<byte> small = new(recordRents: true);
             RpcBufferPool pool = NewPool(small);
             StubParseStep step = new();
             ScriptedStream stream = new(Body(length), chunk);
@@ -79,7 +79,7 @@ public sealed class StreamReadTests
     [TestMethod]
     public async Task Stream_DeclaredLengthOverTheLimit_IsRefusedBeforeAnyRead()
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small, capacity: 1);
         StubParseStep step = new();
         ScriptedStream stream = new(Body(Limit + 1));
@@ -114,7 +114,7 @@ public sealed class StreamReadTests
     [DataRow(100, 100, RpcParseStatus.Success, 100)]
     public async Task Stream_DeclaredLength_Mismatches(int declared, int sent, RpcParseStatus expected, int accepted)
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small);
         StubParseStep step = new();
 
@@ -150,7 +150,7 @@ public sealed class StreamReadTests
     [TestMethod]
     public async Task Growth_StartsAtTheInitialSize_AndDoublesAsBytesArrive()
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small);
         ScriptedStream stream = new(Body(300_000), chunk: 10_000);
 
@@ -158,7 +158,7 @@ public sealed class StreamReadTests
 
         Assert.AreEqual(RpcParseStatus.Success, result.Status);
         Assert.AreEqual("16384,32768,65536,131072,262144,524288", small.RequestedText);
-        Assert.HasCount(5, small.Returned, "each outgrown buffer is returned as growth proceeds");
+        Assert.HasCount(5, small.Returns, "each outgrown buffer is returned as growth proceeds");
         result.Envelope.Dispose();
         small.AssertEveryArrayReturnedOnce();
     }
@@ -166,7 +166,7 @@ public sealed class StreamReadTests
     [TestMethod]
     public async Task Growth_ExactBufferFill_DoesNotGrowWithoutAnotherByte()
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         ScriptedStream stream = new(Body(16_384), chunk: 4096);
 
         RpcParseResult result = await Complete(Read(stream, null, NewOptions(NewPool(small)), new StubParseStep()));
@@ -182,7 +182,7 @@ public sealed class StreamReadTests
     [DataRow(300_000, "65536,131072,262144,300000")]
     public async Task Growth_WithDeclaredLength_TrustsItOnlyUpToTheThreshold(int declared, string expectedRents)
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         ScriptedStream stream = new(Body(declared), chunk: 50_000);
 
         RpcParseResult result = await Complete(Read(stream, declared, NewOptions(NewPool(small), 1 << 20), new StubParseStep()));
@@ -195,7 +195,7 @@ public sealed class StreamReadTests
     [TestMethod]
     public async Task Growth_FirstBuffer_IsTheMinimumOfInitialAndTrustThreshold()
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcIngestOptions ingest = RpcIngestOptions.Default with { InitialBufferBytes = 100_000, TrustDeclaredLengthUpTo = 40_000 };
 
         RpcParseResult result = await Complete(Read(new ScriptedStream(Body(10)), null, NewOptions(NewPool(small), 1 << 20, ingest), new StubParseStep()));
@@ -211,7 +211,7 @@ public sealed class StreamReadTests
     [DataRow(Limit * 3, RpcParseStatus.PayloadTooLarge)]
     public async Task Growth_IsCappedAtExactlyTheLimit(int length, RpcParseStatus expected)
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small);
         ScriptedStream stream = new(Body(length), chunk: 700);
         RpcIngestOptions ingest = RpcIngestOptions.Default with { InitialBufferBytes = 1024 };
@@ -253,13 +253,13 @@ public sealed class StreamReadTests
     [TestMethod]
     public async Task Hygiene_IntermediateBuffers_ArePoisonedOnReturn()
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small, poison: true);
 
         RpcParseResult result = await Complete(Read(new ScriptedStream(Body(100_000), chunk: 9000), null, NewOptions(pool), new StubParseStep()));
 
         Assert.AreEqual(RpcParseStatus.Success, result.Status);
-        IReadOnlyList<(byte[] Array, byte[] Snapshot)> intermediate = small.Returned;
+        IReadOnlyList<(byte[] Array, byte[] Snapshot)> intermediate = small.Returns;
         Assert.HasCount(3, intermediate, "16 KiB, 32 KiB and 64 KiB were outgrown");
         foreach ((byte[] _, byte[] snapshot) in intermediate)
         {
@@ -267,7 +267,7 @@ public sealed class StreamReadTests
         }
 
         result.Envelope.Dispose();
-        Assert.IsTrue(small.Returned[^1].Snapshot.All(b => b == RpcBufferPool.PoisonByte), "the final buffer is poisoned on dispose");
+        Assert.IsTrue(small.Returns[^1].Snapshot.All(b => b == RpcBufferPool.PoisonByte), "the final buffer is poisoned on dispose");
         small.AssertEveryArrayReturnedOnce();
     }
 
@@ -275,14 +275,14 @@ public sealed class StreamReadTests
     public async Task Hygiene_IntermediateBuffers_AreClearedOnReturn()
     {
         const byte Fresh = 0xAA;
-        IngestRecordingPool small = new(fill: Fresh);
+        RecordingArrayPool<byte> small = new(fill: Fresh, recordRents: true);
         RpcBufferPool pool = NewPool(small, poison: false);
 
         RpcParseResult result = await Complete(Read(new ScriptedStream(Body(40_000), chunk: 9000), null, NewOptions(pool), new StubParseStep()));
 
         Assert.AreEqual(RpcParseStatus.Success, result.Status);
-        Assert.HasCount(2, small.Returned);
-        foreach ((byte[] array, byte[] snapshot) in small.Returned)
+        Assert.HasCount(2, small.Returns);
+        foreach ((byte[] array, byte[] snapshot) in small.Returns)
         {
             Assert.IsTrue(snapshot.All(b => b == 0), $"the whole {array.Length}-byte buffer was filled and handed out, so all of it is cleared");
         }
@@ -295,7 +295,7 @@ public sealed class StreamReadTests
     {
         // A stream may write anywhere in the slice it is given, whatever count it reports. Disposal clears the slice.
         const byte Fresh = 0xAA;
-        IngestRecordingPool small = new(fill: Fresh);
+        RecordingArrayPool<byte> small = new(fill: Fresh, recordRents: true);
         RpcBufferPool pool = NewPool(small, poison: false);
         ScriptedStream stream = new(Body(100), chunk: 10) { Scribble = 0x5C };
 
@@ -345,7 +345,7 @@ public sealed class StreamReadTests
     public async Task Budget_RefusalDuringGrowth_GivesResourceExhausted_AndReturnsTheBuffer()
     {
         // 16 KiB fits; growing needs 16 + 32 KiB live at once, which the budget refuses.
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small, budget: 40_000);
 
         RpcParseResult result = await Complete(Read(new ScriptedStream(Body(20_000), chunk: 4096), null, NewOptions(pool), new StubParseStep()));
@@ -359,7 +359,7 @@ public sealed class StreamReadTests
     [TestMethod]
     public async Task StreamReportingMoreThanAsked_ThrowsToTheCaller_AndLeaksNothing()
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small, capacity: 1);
         ScriptedStream stream = new(Body(100)) { OverReport = 1_000_000 };
 

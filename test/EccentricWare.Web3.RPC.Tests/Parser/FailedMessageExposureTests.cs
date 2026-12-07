@@ -42,10 +42,10 @@ public sealed class FailedMessageExposureTests
     {
         foreach (string profile in new[] { "Strict", "Compatible", "Permissive" })
         {
-            RpcParser parser = ParserKit.Parser(Limited(ParserKit.Profile(profile)));
+            RpcParser parser = ParserKit.Parser(Limited(TestProfiles.ByName(profile)));
             foreach (Entry entry in ParserKit.AllEntries)
             {
-                using Parsed parsed = await ParserKit.ParseAsync(parser, ParserKit.Utf8(json), entry);
+                using Parsed parsed = await ParserKit.ParseAsync(parser, TestPayloads.Utf8(json), entry);
                 string context = $"{profile} via {entry}";
                 Assert.AreEqual(RpcParseStatus.Success, parsed.Status, context);
                 Assert.AreEqual((status, parsed.OffsetOf(faultAt, occurrence)), parsed.Envelope.GetMessageError(0), context);
@@ -67,10 +67,10 @@ public sealed class FailedMessageExposureTests
         string json = "[" + """{"jsonrpc":"2.0","id":7,"method":"eth_chainId"}""" + "," + DuplicateMethod + "," + FoldVariantMethod.Replace("\"id\":1", "\"id\":3", StringComparison.Ordinal) + "]";
         foreach (string profile in new[] { "Compatible", "Permissive" })
         {
-            RpcParser parser = ParserKit.Parser(ParserKit.Profile(profile));
+            RpcParser parser = ParserKit.Parser(TestProfiles.ByName(profile));
             foreach (Entry entry in ParserKit.AllEntries)
             {
-                using Parsed parsed = ParserKit.Parse(parser, ParserKit.Utf8(json), entry);
+                using Parsed parsed = ParserKit.Parse(parser, TestPayloads.Utf8(json), entry);
                 string context = $"{profile} via {entry}";
                 Assert.AreEqual(RpcParseStatus.Success, parsed.Status, context);
                 Assert.AreEqual(3, parsed.Count);
@@ -105,7 +105,7 @@ public sealed class FailedMessageExposureTests
     public void InvalidEscapeInAMemberName_StillMapsToInvalidRequest_AfterHiding()
     {
         // The member-name context table survives the hiding: -32600, not -32602 (§7.4).
-        using Parsed parsed = ParserKit.Parse("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"eth_call\",\"\\ud800\":1}", ParserKit.Compatible);
+        using Parsed parsed = ParserKit.Parse("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"eth_call\",\"\\ud800\":1}", TestProfiles.Compatible);
         Assert.AreEqual(RpcMessageStatus.InvalidEscape, parsed[0].Status);
         AssertHidden(parsed, 0, "4", "Compatible");
         WriterAssert.Golden(E("4", -32600, "Invalid Request"), Encoding.UTF8.GetBytes(Write(parsed).Body));
@@ -142,8 +142,8 @@ public sealed class FailedMessageExposureTests
 
         foreach ((string json, string profile, bool payloadSuccess, bool allSucceeded) in cases)
         {
-            RpcParser parser = ParserKit.Parser(ParserKit.Profile(profile));
-            using var body = new MemoryStream(ParserKit.Utf8(json));
+            RpcParser parser = ParserKit.Parser(TestProfiles.ByName(profile));
+            using var body = new MemoryStream(TestPayloads.Utf8(json));
             RpcParseResult result = await parser.ParseRequestAsync(body, null, ParserKit.Context, CancellationToken.None);
             try
             {
@@ -166,8 +166,8 @@ public sealed class FailedMessageExposureTests
         foreach (string profile in new[] { "Strict", "Compatible", "Permissive" })
         {
             var sink = new ParseEventSink();
-            RpcParser parser = ParserKit.Parser(ParserKit.Profile(profile), events: ParseEventSink.Hub(sink, includeUnlistedNames: true));
-            using Parsed parsed = ParserKit.Parse(parser, ParserKit.Utf8(json));
+            RpcParser parser = ParserKit.Parser(TestProfiles.ByName(profile), events: ParseEventSink.Hub(sink, includeUnlistedNames: true));
+            using Parsed parsed = ParserKit.Parse(parser, TestPayloads.Utf8(json));
 
             ParseEvent[] unlisted = [.. sink.Events.Where(e => e.Id == RpcEventId.UnlistedMethod)];
             Assert.HasCount(1, unlisted, $"2001 only for the successful message ({profile})");
@@ -189,17 +189,17 @@ public sealed class FailedMessageExposureTests
     {
         RpcMethodRegistry first = new RpcMethodRegistryBuilder().Build();
         RpcMethodRegistry second = new RpcMethodRegistryBuilder().Build();
-        global::EccentricWare.Web3.RPC.Buffers.RpcBufferPool pool = EnvelopeTestKit.NewPool(capacity: 1);
+        global::EccentricWare.Web3.RPC.Buffers.RpcBufferPool pool = NewPool(capacity: 1);
         RpcOptions options = ParserKit.Options(pool: pool);
         foreach (Entry entry in ParserKit.AllEntries)
         {
             foreach (RpcMethodRegistry registry in new[] { first, second })
             {
-                using Parsed parsed = ParserKit.Parse(new RpcParser(options, registry), ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"}"""), entry);
+                using Parsed parsed = ParserKit.Parse(new RpcParser(options, registry), TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"}"""), entry);
                 Assert.AreSame(registry, parsed.Envelope.Registry, entry.ToString());
             }
 
-            using (Parsed failed = ParserKit.Parse(new RpcParser(options, second), ParserKit.Utf8("{} x"), entry))
+            using (Parsed failed = ParserKit.Parse(new RpcParser(options, second), TestPayloads.Utf8("{} x"), entry))
             {
                 Assert.AreSame(second, failed.Envelope.Registry, "a payload-level failure records it too");
             }
@@ -213,7 +213,7 @@ public sealed class FailedMessageExposureTests
 
     // Five members per object, so MethodPastTheMemberLimit trips TooManyMembers; the other repros have five or fewer.
     private static RpcParserOptions Limited(RpcParserOptions options) =>
-        ParserKit.WithLimits(options, l => l with { MaxMembersPerObject = 5 });
+        TestProfiles.WithLimits(options, l => l with { MaxMembersPerObject = 5 });
 
     private static void AssertHidden(Parsed parsed, int index, string id, string context)
     {

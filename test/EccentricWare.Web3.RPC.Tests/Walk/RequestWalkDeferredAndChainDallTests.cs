@@ -30,8 +30,8 @@ public sealed class RequestWalkDeferredAndChainDallTests
         }
 
         // A BOM and leading whitespace shift the payload; offsets stay absolute.
-        byte[] shifted = [0xEF, 0xBB, 0xBF, .. WalkKit.Utf8(" \n " + deferred)];
-        using WalkResult s = WalkKit.Walk(shifted, WalkKit.Compatible);
+        byte[] shifted = [0xEF, 0xBB, 0xBF, .. TestPayloads.Utf8(" \n " + deferred)];
+        using WalkResult s = WalkKit.Walk(shifted, TestProfiles.Compatible);
         s.AssertMessage(RpcMessageStatus.ParamsLimitExceeded, "\"p116\"");
     }
 
@@ -53,9 +53,9 @@ public sealed class RequestWalkDeferredAndChainDallTests
     public void DeferredParams_ReaderStartsAtTheParamsOffsetAndDepth()
     {
         // The same construction the walk uses: absolute offsets and the params depth (1 inside a root object).
-        byte[] payload = WalkKit.Utf8("""{"params":[{"a":[1]}],"method":"m"}""");
-        int start = WalkKit.OffsetOf(payload, "[{");
-        int end = WalkKit.OffsetOf(payload, "}]") + 2;
+        byte[] payload = TestPayloads.Utf8("""{"params":[{"a":[1]}],"method":"m"}""");
+        int start = TestPayloads.OffsetOf(payload, "[{");
+        int end = TestPayloads.OffsetOf(payload, "}]") + 2;
         var reader = new JsonTokenizer(payload.AsSpan(start, end - start), 32, default, baseOffset: start, depthBias: 1);
         Assert.IsTrue(reader.Read());
         Assert.AreEqual(start, reader.TokenStart);
@@ -82,7 +82,7 @@ public sealed class RequestWalkDeferredAndChainDallTests
     [TestMethod]
     public void ChainDall_ObjectValuedId_DoesNotDesyncTheMethod()
     {
-        foreach (RpcParserOptions options in new[] { WalkKit.Strict, WalkKit.Compatible, WalkKit.Permissive })
+        foreach (RpcParserOptions options in new[] { TestProfiles.Strict, TestProfiles.Compatible, TestProfiles.Permissive })
         {
             using WalkResult r = WalkKit.Walk("""{"jsonrpc":"2.0","id":{"method":"eth_call"},"method":"eth_sendRawTransaction","params":["0x02"]}""", options);
             r.AssertMessage(RpcMessageStatus.InvalidId, "{\"method\"");
@@ -96,7 +96,7 @@ public sealed class RequestWalkDeferredAndChainDallTests
 
         // A message that succeeds shows the walk did not desync: an object-valued unknown member holding "method" does
         // not replace the real method.
-        foreach (RpcParserOptions options in new[] { WalkKit.Compatible, WalkKit.Permissive })
+        foreach (RpcParserOptions options in new[] { TestProfiles.Compatible, TestProfiles.Permissive })
         {
             using WalkResult ok = WalkKit.Walk("""{"jsonrpc":"2.0","id":1,"x":{"method":"eth_call"},"method":"eth_sendRawTransaction","params":["0x02"]}""", options);
             ok.AssertSuccess(RpcMessageFlags.UnknownMembers);
@@ -105,7 +105,7 @@ public sealed class RequestWalkDeferredAndChainDallTests
         }
 
         // The batch form walks each item the same way; it never classifies eth_call.
-        using WalkResult batch = WalkKit.Walk("""[{"id":{"method":"eth_call"},"method":"eth_sendRawTransaction","params":["0x02"]}]""", WalkKit.Permissive);
+        using WalkResult batch = WalkKit.Walk("""[{"id":{"method":"eth_call"},"method":"eth_sendRawTransaction","params":["0x02"]}]""", TestProfiles.Permissive);
         Assert.AreEqual(RpcParseStatus.Success, batch.Error.Status);
         Assert.AreEqual(1, batch.Envelope.Count);
         Assert.AreEqual(RpcMessageStatus.InvalidId, batch.Envelope[0].Status);
@@ -116,7 +116,7 @@ public sealed class RequestWalkDeferredAndChainDallTests
     [TestMethod]
     public void ChainDall_ObjectValuedMethod_IsInvalidMethodNotTheInnerName()
     {
-        using (WalkResult compatible = WalkKit.Walk("""{"method":{"method":"eth_call"},"id":1}""", WalkKit.Compatible))
+        using (WalkResult compatible = WalkKit.Walk("""{"method":{"method":"eth_call"},"id":1}""", TestProfiles.Compatible))
         {
             compatible.AssertMessage(RpcMessageStatus.InvalidMethod, "{\"method\":\"eth");
             Assert.AreEqual(string.Empty, compatible.Method);
@@ -146,7 +146,7 @@ public sealed class RequestWalkDeferredAndChainDallTests
     [TestMethod]
     public void ChainDall_DuplicateParams_IsDuplicateMember()
     {
-        using WalkResult r = WalkKit.Walk("""{"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"to":"0x01"}],"params":[{"to":"0x02"}]}""", WalkKit.Permissive);
+        using WalkResult r = WalkKit.Walk("""{"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"to":"0x01"}],"params":[{"to":"0x02"}]}""", TestProfiles.Permissive);
         r.AssertMessage(RpcMessageStatus.DuplicateMember, "\"params\"", 1);
     }
 
@@ -160,7 +160,7 @@ public sealed class RequestWalkDeferredAndChainDallTests
     [DataRow("Strict", "\"x\\u0041\"", "\"x\\u0041\"")]
     public void ChainDall_IdsAreEchoedByteForByte(string profile, string id, string exposed)
     {
-        using WalkResult r = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"eth_call\"}", WalkKit.Profile(profile));
+        using WalkResult r = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"eth_call\"}", TestProfiles.ByName(profile));
         Assert.AreEqual(exposed, r.Id);
         Assert.IsTrue(JsonGrammar.IsValidIdToken(r.Envelope.GetIdToken(0)));
         if (id == "18446744073709551616")
@@ -173,7 +173,7 @@ public sealed class RequestWalkDeferredAndChainDallTests
     [TestMethod]
     public void D1_EscapedMethod_IsClassifiedByItsUnescapedName()
     {
-        using WalkResult r = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_s\\u0065ndRawTransaction\",\"params\":[\"0x02\"]}", WalkKit.Compatible);
+        using WalkResult r = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_s\\u0065ndRawTransaction\",\"params\":[\"0x02\"]}", TestProfiles.Compatible);
         r.AssertSuccess(RpcMessageFlags.MethodEscaped);
         Assert.AreEqual("eth_sendRawTransaction", r.Method);
         Assert.AreNotEqual(RpcMessageFlags.None, r.Flags & RpcFlagSets.Suspicious);

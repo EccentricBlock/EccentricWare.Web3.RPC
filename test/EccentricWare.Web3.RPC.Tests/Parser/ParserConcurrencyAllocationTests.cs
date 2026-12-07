@@ -1,5 +1,5 @@
 using System.Buffers;
-using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using EccentricWare.Web3.RPC.Buffers;
 using EccentricWare.Web3.RPC.Diagnostics;
 using EccentricWare.Web3.RPC.Parsing;
@@ -10,8 +10,9 @@ namespace EccentricWare.Web3.RPC.Tests.Parser;
 /// <summary>
 /// §17.2 async allocation rows through the public <see cref="RpcParser.ParseRequestAsync"/> with the real walk: a single
 /// call, a batch of 100 and malformed JSON at concurrency 1, <see cref="Environment.ProcessorCount"/> and 1,000, with
-/// every event delivered to a no-op sink, plus selected rows with events off (the data rows list the matrix). Measured
-/// across all threads with <see cref="GC.GetTotalAllocatedBytes(bool)"/>. §20 DR3: the rows raise the state pool's
+/// every event delivered to a no-op sink, plus selected rows with events off (the data rows list the matrix). Measured by
+/// <see cref="ConcurrentReadRounds"/>: the asserted count is what the work-loop threads and the test thread allocate inside
+/// their brackets, and allocations on any other thread are held to a small allowance by the process-wide cross-check. §20 DR3: the rows raise the state pool's
 /// capacity above the concurrency, and every row passes a small array pool (the public <c>smallPool</c> argument) that
 /// retains a buffer for every live read. With the default <see cref="System.Buffers.ArrayPool{T}.Shared"/>, which keeps
 /// about 32 arrays per size per core, the 1,000 row is not expected to reach 0 B; consumers who need the 1,000 gate must
@@ -41,6 +42,7 @@ public sealed class ParserConcurrencyAllocationTests
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     [DataRow(1, true, Payload.Call, false)]
     [DataRow(1, true, Payload.Call, true)]
     [DataRow(1, true, Payload.BatchOf100, false)]
@@ -67,20 +69,26 @@ public sealed class ParserConcurrencyAllocationTests
         Assert.IsGreaterThanOrEqualTo(concurrency, capacity, "§20 DR3: live envelopes stay within the state pool");
         int iterations = Iterations(concurrency, payload);
 
-        Run run = Measure(concurrency, yieldEachRead, iterations, capacity, payload, events);
+        Run run = Measure(concurrency, yieldEachRead, iterations, capacity, payload, events, parallel: concurrency > 1);
 
         if (yieldEachRead)
         {
-            Assert.IsGreaterThanOrEqualTo(concurrency, run.Pool.EnvelopeStates.Count, "every worker held a live state at once");
+            Assert.IsGreaterThanOrEqualTo(concurrency, run.StatesAfterGate, "every worker held a live state at once");
         }
 
-        Assert.AreEqual(0, run.Least, $"bytes allocated by {concurrency} x {iterations} parses ({payload}, yield: {yieldEachRead}, events: {events}); rounds: {string.Join(", ", run.Measured)}");
+        Allocations.Check(() => Assert.IsTrue(run.Measured.All(bytes => bytes == 0), $"bytes allocated by {concurrency} x {iterations} parses ({payload}, yield: {yieldEachRead}, events: {events}); rounds: {string.Join(", ", run.Measured)}"));
+
+        // shortcut: in parallel the pools allocate in some rounds under contention (ConcurrentReadRounds.ParallelLoops), so
+        // this phase fails only on an allocation in every round, such as a per-parse one; assert every parallel round once
+        // the state and array pools are contention-free, or §5.7 states the contention allowance.
+        Allocations.Check(() => Assert.IsTrue(run.Parallel.Count == 0 || run.Parallel[^1] == 0, $"in parallel, every round allocated: {string.Join(", ", run.Parallel)}"));
         Assert.AreEqual(0, run.Pool.OutstandingBytes);
-        Assert.AreEqual(run.ExpectedParses, Volatile.Read(ref run.Workload.Parses), "every parse ran and reached its expected status");
+        Assert.AreEqual(run.ExpectedParses, Volatile.Read(ref run.Parses.Value), "every parse ran and reached its expected status");
         Assert.AreEqual(events, Interlocked.Read(ref run.Sink.Count) > 0, "the events path ran");
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void ParseRequestAsync_BeyondTheDefaultStateCapacity_AllocatesAtMostOneStatePerExcessEnvelope()
     {
         // §20 DR3 default-capacity gate (default state capacity; the small array pool is still sized for the run, so only
@@ -93,20 +101,25 @@ public sealed class ParserConcurrencyAllocationTests
 
         // What one new state costs on this path, without any fixed per-round cost: the difference between rounds with
         // two excess envelopes and with one. The fixed cost is what the one-excess round allocates beyond that.
-        Run one = Measure(capacity + 1, yieldEachRead: true, iterations: 1, capacity: null, Payload.Call, events: false);
-        Run two = Measure(capacity + 2, yieldEachRead: true, iterations: 1, capacity: null, Payload.Call, events: false);
-        Run many = Measure(Concurrency, yieldEachRead: true, iterations: 1, capacity: null, Payload.Call, events: false);
+        Run one = Measure(capacity + 1, yieldEachRead: true, iterations: 1, capacity: null, Payload.Call, events: false, parallel: false);
+        Run two = Measure(capacity + 2, yieldEachRead: true, iterations: 1, capacity: null, Payload.Call, events: false, parallel: false);
+        Run many = Measure(Concurrency, yieldEachRead: true, iterations: 1, capacity: null, Payload.Call, events: false, parallel: false);
 
-        long perState = two.Least - one.Least;
-        long fixedCost = one.Least - perState;
+        // Exact counts make every round of a run allocate the same: the same envelopes overflow the pool each time.
         string rounds = $"one: {string.Join(", ", one.Measured)}; two: {string.Join(", ", two.Measured)}; many: {string.Join(", ", many.Measured)}";
-        Assert.IsGreaterThan(0, perState, $"each excess envelope needs a new state; {rounds}");
-        Assert.IsGreaterThanOrEqualTo(0, fixedCost, rounds);
+        Allocations.Check(() => Assert.AreEqual(1, one.Measured.Distinct().Count(), rounds));
+        Allocations.Check(() => Assert.AreEqual(1, two.Measured.Distinct().Count(), rounds));
+        long perState = two.Measured[0] - one.Measured[0];
+        long fixedCost = one.Measured[0] - perState;
+        Allocations.Check(() => Assert.IsGreaterThan(0, perState, $"each excess envelope needs a new state; {rounds}"));
+        Allocations.Check(() => Assert.IsGreaterThanOrEqualTo(0, fixedCost, rounds));
         int excess = Concurrency - capacity;
-        Assert.IsLessThanOrEqualTo(
-            fixedCost + (excess * perState),
-            many.Least,
-            $"{excess} excess envelopes at {perState} B per state plus {fixedCost} B per round; {rounds}");
+
+        // shortcut: the bound absorbs an allocation on every rent miss, as it charges each excess envelope a whole state;
+        // tighten it once a pool rent miss no longer allocates.
+        Allocations.Check(() => Assert.IsTrue(
+            many.Measured.All(bytes => bytes <= fixedCost + (excess * perState)),
+            $"{excess} excess envelopes at {perState} B per state plus {fixedCost} B per round; {rounds}"));
         Assert.AreEqual(0, many.Pool.OutstandingBytes);
         Assert.AreEqual(capacity, many.Pool.EnvelopeStates.Count, "the pool keeps its capacity and drops the excess states");
     }
@@ -123,161 +136,68 @@ public sealed class ParserConcurrencyAllocationTests
 
     private static byte[] Bytes(Payload payload) => payload switch
     {
-        Payload.Call => ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"from":"0x0000000000000000000000000000000000000002","to":"0x0000000000000000000000000000000000000001","gas":"0x5208","data":"0x70a082310000000000000000000000000000000000000000000000000000000000000001"},"latest"]}"""),
-        Payload.BatchOf100 => ParserKit.Utf8(ParserKit.Batch(100, i => $$"""{"jsonrpc":"2.0","id":{{i}},"method":"eth_getBalance","params":["0x0000000000000000000000000000000000000001","latest"]}""")),
-        _ => ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"to":"0x00000000000000000000"""),
+        Payload.Call => TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"from":"0x0000000000000000000000000000000000000002","to":"0x0000000000000000000000000000000000000001","gas":"0x5208","data":"0x70a082310000000000000000000000000000000000000000000000000000000000000001"},"latest"]}"""),
+        Payload.BatchOf100 => TestPayloads.Utf8(ParserKit.Batch(100, i => $$"""{"jsonrpc":"2.0","id":{{i}},"method":"eth_getBalance","params":["0x0000000000000000000000000000000000000001","latest"]}""")),
+        _ => TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"to":"0x00000000000000000000"""),
     };
 
-    private static Run Measure(int concurrency, bool yieldEachRead, int iterations, int? capacity, Payload payload, bool events)
+    private static Run Measure(int concurrency, bool yieldEachRead, int iterations, int? capacity, Payload payload, bool events, bool parallel)
     {
         // A small pool that retains a buffer for every live read; ArrayPool<byte>.Shared keeps about 32 per size per core.
         ArrayPool<byte> small = ArrayPool<byte>.Create(1 << 20, Math.Max(64, 4 * concurrency));
         RpcBufferPool pool = new(poisonReturnedBuffers: false, smallPool: small, envelopeStateCapacity: capacity);
-        CountingParseSink sink = new();
+        CountingSink sink = new();
         RpcEventHub.Builder? hub = events ? new RpcEventHub.Builder().AddSink(sink).SetRateLimit(0) : null;
-        RpcParser parser = ParserKit.Parser(ParserKit.Strict, pool, hub);
-        YieldLatch? latch = yieldEachRead ? new YieldLatch(concurrency) : null;
+        RpcParser parser = ParserKit.Parser(TestProfiles.Strict, pool, hub);
         byte[] body = Bytes(payload);
         ScriptedStream[] streams = new ScriptedStream[concurrency];
         for (int i = 0; i < concurrency; i++)
         {
-            streams[i] = new ScriptedStream(body, chunk: 1024, yieldEachRead) { Latch = latch };
+            streams[i] = new ScriptedStream(body, chunk: 1024, yieldEachRead);
         }
 
-        Workload workload = new(parser, streams, iterations, payload);
-
-        // A fixed worker count: thread injection allocates, and hill climbing would keep injecting during the rounds.
-        ThreadPool.GetMinThreads(out int minWorkers, out int minIo);
-        ThreadPool.GetMaxThreads(out int maxWorkers, out int maxIo);
-        int fixedWorkers = Math.Max(minWorkers, Environment.ProcessorCount);
-        List<long> measured = [];
-        long least = long.MaxValue;
-        int rounds = 0;
-        try
+        StrongBox<int> parses = new();
+        YieldLatch? latch = yieldEachRead ? new YieldLatch(concurrency) : null;
+        Func<int, ValueTask<RpcParseResult>> read = i => parser.ParseRequestAsync(streams[i], null, Context, CancellationToken.None);
+        Func<int, RpcParseResult, bool> accept = (_, result) =>
         {
-            Assert.IsTrue(ThreadPool.SetMaxThreads(fixedWorkers, maxIo) && ThreadPool.SetMinThreads(fixedWorkers, minIo));
-            for (; rounds < 3; rounds++)
-            {
-                RunRound(workload, latch);
-            }
-
-            // The smallest of up to eight rounds, as in IngestAllocationTests: a steady-state allocation repeats in every
-            // round, a one-off runtime allocation does not.
-            // shortcut: the minimum of N rounds can hide an intermittent allocation, assert every round once allocation
-            // measurement is isolated from other threads (§17.2).
-            for (int attempt = 0; attempt < 8 && least != 0; attempt++)
-            {
-                measured.Add(RunRound(workload, latch));
-                least = Math.Min(least, measured[^1]);
-                rounds++;
-            }
-        }
-        finally
-        {
-            ThreadPool.SetMaxThreads(maxWorkers, maxIo);
-            ThreadPool.SetMinThreads(minWorkers, minIo);
-        }
-
-        return new Run(least, measured, pool, rounds * concurrency * iterations, workload, sink);
-    }
-
-    private static long RunRound(Workload workload, YieldLatch? latch)
-    {
-        ScriptedStream[] streams = workload.Streams;
-        TaskCompletionSource gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        Round round = new() { Remaining = streams.Length };
-        Task[] workers = new Task[streams.Length];
-        for (int i = 0; i < streams.Length; i++)
-        {
-            workers[i] = Worker(gate.Task, workload, i, round);
-        }
-
-        latch?.Close();
-        long before = GC.GetTotalAllocatedBytes(precise: true);
-        gate.SetResult();
-
-        // Polls rather than blocking on a task, which would allocate inside the measured window.
-        long deadline = Stopwatch.GetTimestamp() + (long)(RoundTimeout.TotalSeconds * Stopwatch.Frequency);
-        while (latch is not null && latch.HeldCount < streams.Length)
-        {
-            if (Stopwatch.GetTimestamp() > deadline)
-            {
-                Assert.Fail($"Only {latch.HeldCount} of {streams.Length} first reads became pending.");
-            }
-
-            Thread.Sleep(1);
-        }
-
-        latch?.Open();
-        while (!Volatile.Read(ref round.Done))
-        {
-            if (Stopwatch.GetTimestamp() > deadline)
-            {
-                Exception? fault = workers.FirstOrDefault(w => w.IsFaulted)?.Exception;
-                Assert.Fail($"A round hung or faulted: {fault}");
-            }
-
-            Thread.Sleep(1);
-        }
-
-        long allocated = round.After - before;
-        Task.WaitAll(workers, RoundTimeout);
-        return allocated;
-    }
-
-    private static async Task Worker(Task gate, Workload workload, int index, Round round)
-    {
-        ScriptedStream stream = workload.Streams[index];
-        await gate;
-        for (int i = 0; i < workload.Iterations; i++)
-        {
-            stream.Reset();
-            RpcParseResult result = await workload.Parser.ParseRequestAsync(stream, null, Context, CancellationToken.None);
-            bool expected = workload.Payload switch
+            bool expected = payload switch
             {
                 Payload.Call => result.IsPayloadSuccess && result.Envelope.Count == 1 && result.Envelope[0].Status == RpcMessageStatus.Success,
                 Payload.BatchOf100 => result.IsPayloadSuccess && result.Envelope.IsBatch && result.Envelope.Count == 100,
                 _ => result.Status == RpcParseStatus.InvalidJson,
             };
-            if (!expected)
-            {
-                throw new InvalidOperationException($"Unexpected result {result.Status}.");
-            }
-
             if (result.Envelope.IsValid)
             {
                 result.Envelope.Dispose();
             }
 
-            Interlocked.Increment(ref workload.Parses);
-        }
+            Interlocked.Increment(ref parses.Value);
+            return expected;
+        };
 
-        if (Interlocked.Decrement(ref round.Remaining) == 0)
+        // Every round asserted, after three warm-up rounds, as in IngestAllocationTests; the workers interleave on one
+        // thread. Then, for concurrency above 1, the same workload in parallel.
+        IReadOnlyList<long> measured;
+        int reads;
+        using (ConcurrentReadRounds rounds = new(streams, latch, iterations, read, accept, RoundTimeout))
         {
-            round.After = GC.GetTotalAllocatedBytes(precise: true);
-            Volatile.Write(ref round.Done, true);
+            measured = rounds.Run(warmUp: 3, measured: 3);
+            reads = rounds.Reads;
         }
+
+        int statesAfterGate = pool.EnvelopeStates.Count;
+        IReadOnlyList<long> inParallel = [];
+        if (parallel)
+        {
+            using ConcurrentReadRounds rounds = new(streams, latch, iterations, read, accept, RoundTimeout, ConcurrentReadRounds.ParallelLoops(concurrency));
+            inParallel = rounds.RunUntilZero(warmUp: 3, maxRounds: 16);
+            reads += rounds.Reads;
+        }
+
+        return new Run(measured, inParallel, pool, statesAfterGate, reads, parses, sink);
     }
 
-    private sealed class Workload(RpcParser parser, ScriptedStream[] streams, int iterations, Payload payload)
-    {
-        public int Parses;
-
-        public RpcParser Parser { get; } = parser;
-
-        public ScriptedStream[] Streams { get; } = streams;
-
-        public int Iterations { get; } = iterations;
-
-        public Payload Payload { get; } = payload;
-    }
-
-    private sealed record Run(long Least, IReadOnlyList<long> Measured, RpcBufferPool Pool, int ExpectedParses, Workload Workload, CountingParseSink Sink);
-
-    private sealed class Round
-    {
-        public int Remaining;
-        public long After;
-        public bool Done;
-    }
+    private sealed record Run(
+        IReadOnlyList<long> Measured, IReadOnlyList<long> Parallel, RpcBufferPool Pool, int StatesAfterGate, int ExpectedParses, StrongBox<int> Parses, CountingSink Sink);
 }

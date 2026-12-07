@@ -1,7 +1,6 @@
 using System.Text;
 using EccentricWare.Web3.RPC.Buffers;
 using EccentricWare.Web3.RPC.Parsing;
-using EccentricWare.Web3.RPC.Tests.Envelope;
 using EccentricWare.Web3.RPC.Tests.Parser;
 using EccentricWare.Web3.RPC.Tests.Walk;
 using EccentricWare.Web3.RPC.Writing;
@@ -22,11 +21,11 @@ public sealed class RejectionIdContractTests
 
     private static readonly RpcParserOptions[] Profiles =
     [
-        ParserKit.Strict,
-        ParserKit.Compatible,
-        ParserKit.Permissive with { Dialect = RpcDialect.Geth },
-        ParserKit.WithLimits(ParserKit.Compatible, l => l with { MaxBatchItems = 3, MaxIdBytes = 6, MaxMembersPerObject = 4, MaxDepth = 5, MaxParams = 2 }),
-        ParserKit.Compatible with { Profile = RpcProfile.Compatible with { AllowDuplicateBatchIds = false, IsolateNonObjectBatchItems = false } },
+        TestProfiles.Strict,
+        TestProfiles.Compatible,
+        TestProfiles.Permissive with { Dialect = RpcDialect.Geth },
+        TestProfiles.WithLimits(TestProfiles.Compatible, l => l with { MaxBatchItems = 3, MaxIdBytes = 6, MaxMembersPerObject = 4, MaxDepth = 5, MaxParams = 2 }),
+        TestProfiles.Compatible with { Profile = RpcProfile.Compatible with { AllowDuplicateBatchIds = false, IsolateNonObjectBatchItems = false } },
     ];
 
     private static readonly byte[][] IdTokens =
@@ -45,13 +44,13 @@ public sealed class RejectionIdContractTests
     [TestMethod]
     public void WalkVectors_SingleAndBatched_ExposeOnlyValidIds()
     {
-        RpcBufferPool pool = EnvelopeTestKit.NewPool();
+        RpcBufferPool pool = NewPool();
         var checker = new Checker(pool);
         foreach (WalkVector vector in WalkVectors.All)
         {
             string json = Encoding.UTF8.GetString(vector.Payload);
             checker.Check(vector.Options, vector.Payload, vector.Name);
-            foreach (RpcParserOptions options in new[] { ParserKit.Strict, ParserKit.Compatible, ParserKit.Permissive })
+            foreach (RpcParserOptions options in new[] { TestProfiles.Strict, TestProfiles.Compatible, TestProfiles.Permissive })
             {
                 checker.Check(options, vector.Payload, vector.Name);
                 checker.Check(options, Encoding.UTF8.GetBytes("[" + json + "]"), "[" + vector.Name + "]");
@@ -67,7 +66,7 @@ public sealed class RejectionIdContractTests
     [TestMethod]
     public void HundredThousandMutations_ExposeOnlyValidIds_AndAlwaysWrite()
     {
-        RpcBufferPool pool = EnvelopeTestKit.NewPool();
+        RpcBufferPool pool = NewPool();
         var checker = new Checker(pool);
         int index = 0;
         foreach (byte[] payload in BatchFuzzTests.Mutations(Seed, 50_000))

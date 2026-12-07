@@ -15,20 +15,20 @@ internal static class WalkVectors
 
     private static List<WalkVector> Build()
     {
-        RpcParserOptions s = WalkKit.Strict;
-        RpcParserOptions c = WalkKit.Compatible;
-        RpcParserOptions p = WalkKit.Permissive;
+        RpcParserOptions s = TestProfiles.Strict;
+        RpcParserOptions c = TestProfiles.Compatible;
+        RpcParserOptions p = TestProfiles.Permissive;
         RpcParserOptions geth = c with { Dialect = RpcDialect.Geth };
-        RpcParserOptions deep = WalkKit.With(s, l => l with { MaxDepth = 100, MaxDepthCeiling = 100 });
-        RpcParserOptions noArena = WalkKit.With(c, l => l with { MaxArenaBytes = 0 });
-        RpcParserOptions small = WalkKit.With(s, l => l with { MaxPayloadBytes = 64 });
+        RpcParserOptions deep = TestProfiles.WithLimits(s, l => l with { MaxDepth = 100, MaxDepthCeiling = 100 });
+        RpcParserOptions noArena = TestProfiles.WithLimits(c, l => l with { MaxArenaBytes = 0 });
+        RpcParserOptions small = TestProfiles.WithLimits(s, l => l with { MaxPayloadBytes = 64 });
         string keys30 = string.Join(",", Enumerable.Range(0, 30).Select(i => $"\"k{i}\":{i}"));
         string members65 = string.Concat(Enumerable.Range(0, 62).Select(i => $",\"u{i}\":0"));
         string params17 = "[" + string.Join(",", Enumerable.Range(0, 17)) + "]";
         byte[] bom = [0xEF, 0xBB, 0xBF];
 
         var list = new List<WalkVector>();
-        void Add(string name, string json, RpcParserOptions options) => list.Add(new(name, WalkKit.Utf8(json), options));
+        void Add(string name, string json, RpcParserOptions options) => list.Add(new(name, TestPayloads.Utf8(json), options));
         void AddBytes(string name, byte[] payload, RpcParserOptions options) => list.Add(new(name, payload, options));
 
         // Valid requests and notifications.
@@ -50,8 +50,8 @@ internal static class WalkVectors
         Add("geth fold rune", """{"jsonrpc":"2.0","id":1,"method":"m","xſ":1}""", geth);
 
         // Envelope-level profile rows, rejected and allowed.
-        AddBytes("bom strict", [.. bom, .. WalkKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"m"}""")], s);
-        AddBytes("bom compatible", [.. bom, .. WalkKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"m"}""")], c);
+        AddBytes("bom strict", [.. bom, .. TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"m"}""")], s);
+        AddBytes("bom compatible", [.. bom, .. TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"m"}""")], c);
         foreach (RpcParserOptions o in new[] { s, c, p })
         {
             string profile = o == s ? "strict" : o == c ? "compatible" : "permissive";
@@ -103,7 +103,7 @@ internal static class WalkVectors
         // Payload-level failures.
         Add("empty", string.Empty, s);
         Add("whitespace", " \r\n", s);
-        AddBytes("invalid utf8", [.. WalkKit.Utf8("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\",\"params\":[\""), 0xC0, 0xAF, .. WalkKit.Utf8("\"]}")], s);
+        AddBytes("invalid utf8", [.. TestPayloads.Utf8("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\",\"params\":[\""), 0xC0, 0xAF, .. TestPayloads.Utf8("\"]}")], s);
         Add("invalid json comma", """{"jsonrpc":"2.0","id":1,"method":"m",}""", s);
         Add("invalid json truncated", """{"jsonrpc":"2.0","id":1,"method":"m","params":[1""", s);
         Add("invalid json number", """{"jsonrpc":"2.0","id":01,"method":"m"}""", s);

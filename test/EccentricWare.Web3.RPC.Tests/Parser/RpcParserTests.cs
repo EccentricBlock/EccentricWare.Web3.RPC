@@ -3,7 +3,6 @@ using System.Text;
 using EccentricWare.Web3.RPC.Buffers;
 using EccentricWare.Web3.RPC.Diagnostics;
 using EccentricWare.Web3.RPC.Parsing;
-using EccentricWare.Web3.RPC.Tests.Envelope;
 using EccentricWare.Web3.RPC.Tests.Ingest;
 using EccentricWare.Web3.RPC.Writing;
 
@@ -33,9 +32,9 @@ public sealed class RpcParserTests
     [DynamicData(nameof(Entries))]
     public async Task EveryEntryPoint_ParsesABatchToTheSameEnvelope(Entry entry)
     {
-        RpcBufferPool pool = EnvelopeTestKit.NewPool();
-        RpcParser parser = ParserKit.Parser(ParserKit.Compatible, pool);
-        byte[] payload = ParserKit.Utf8(Batch);
+        RpcBufferPool pool = NewPool();
+        RpcParser parser = ParserKit.Parser(TestProfiles.Compatible, pool);
+        byte[] payload = TestPayloads.Utf8(Batch);
         using (Parsed p = await ParserKit.ParseAsync(parser, payload, entry))
         {
             Assert.AreEqual(RpcParseStatus.Success, p.Returned);
@@ -48,7 +47,7 @@ public sealed class RpcParserTests
             Assert.AreEqual(ParserKit.Context.ExchangeId, p.Envelope.ExchangeId);
             Assert.AreEqual(entry == Entry.Borrowed, (p.Envelope.Flags & RpcEnvelopeFlags.Borrowed) != 0);
             Assert.AreEqual(payload.Length, p.Envelope.PayloadLength);
-            Assert.AreEqual(Fingerprint(ParserKit.Parse(Batch, ParserKit.Compatible)), Fingerprint(p));
+            Assert.AreEqual(Fingerprint(ParserKit.Parse(Batch, TestProfiles.Compatible)), Fingerprint(p));
         }
 
         Assert.AreEqual(0, pool.OutstandingBytes);
@@ -59,7 +58,7 @@ public sealed class RpcParserTests
     public async Task EveryEntryPoint_ParsesASingleCall(Entry entry)
     {
         RpcParser parser = ParserKit.Parser();
-        using Parsed p = await ParserKit.ParseAsync(parser, ParserKit.Utf8("""{"jsonrpc":"2.0","id":7,"method":"eth_chainId"}"""), entry);
+        using Parsed p = await ParserKit.ParseAsync(parser, TestPayloads.Utf8("""{"jsonrpc":"2.0","id":7,"method":"eth_chainId"}"""), entry);
         Assert.AreEqual(RpcParseStatus.Success, p.Returned);
         Assert.IsFalse(p.Envelope.IsBatch);
         Assert.AreEqual(1, p.Count);
@@ -73,7 +72,7 @@ public sealed class RpcParserTests
     public async Task WalkFailures_ReturnAValidEnvelope(Entry entry)
     {
         RpcParser parser = ParserKit.Parser();
-        using Parsed p = await ParserKit.ParseAsync(parser, ParserKit.Utf8("""[{"jsonrpc":"2.0","id":1,"method":"a"}] x"""), entry);
+        using Parsed p = await ParserKit.ParseAsync(parser, TestPayloads.Utf8("""[{"jsonrpc":"2.0","id":1,"method":"a"}] x"""), entry);
         Assert.AreEqual(RpcParseStatus.TrailingContent, p.Returned);
         Assert.AreEqual(p.Returned, p.Error.Status);
         Assert.IsTrue(p.Envelope.IsValid, "ingest succeeded, so the caller owns an envelope (§7.1)");
@@ -85,8 +84,8 @@ public sealed class RpcParserTests
     [DynamicData(nameof(Entries))]
     public async Task IngestFailures_ReturnADefaultEnvelope(Entry entry)
     {
-        RpcParser parser = ParserKit.Parser(ParserKit.WithLimits(ParserKit.Strict, l => l with { MaxPayloadBytes = 16 }));
-        Parsed tooLarge = await ParserKit.ParseAsync(parser, ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"}"""), entry);
+        RpcParser parser = ParserKit.Parser(TestProfiles.WithLimits(TestProfiles.Strict, l => l with { MaxPayloadBytes = 16 }));
+        Parsed tooLarge = await ParserKit.ParseAsync(parser, TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"}"""), entry);
         Assert.AreEqual(RpcParseStatus.PayloadTooLarge, tooLarge.Returned);
         Assert.AreEqual(tooLarge.Returned, tooLarge.Error.Status);
         Assert.AreEqual(-1, tooLarge.Error.MessageIndex);
@@ -104,7 +103,7 @@ public sealed class RpcParserTests
     public async Task ExchangeIdZero_IsAllocated_AndOthersAreKept(Entry entry)
     {
         RpcParser parser = ParserKit.Parser();
-        byte[] payload = ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"}""");
+        byte[] payload = TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"}""");
         RpcParseContext unset = ParserKit.Context with { ExchangeId = 0 };
         using Parsed first = await ParserKit.ParseAsync(parser, payload, entry, unset);
         using Parsed second = await ParserKit.ParseAsync(parser, payload, entry, unset);
@@ -120,13 +119,13 @@ public sealed class RpcParserTests
     [TestMethod]
     public void MultiSegmentSequence_MatchesTheSpan()
     {
-        RpcParser parser = ParserKit.Parser(ParserKit.Compatible);
-        byte[] payload = ParserKit.Utf8(Batch);
-        ReadOnlySequence<byte> sequence = ParserKit.Segmented(payload, 1);
+        RpcParser parser = ParserKit.Parser(TestProfiles.Compatible);
+        byte[] payload = TestPayloads.Utf8(Batch);
+        ReadOnlySequence<byte> sequence = Sequences.Segmented(payload, 1);
         Assert.IsFalse(sequence.IsSingleSegment);
         RpcParseStatus status = parser.TryParseRequest(in sequence, ParserKit.Context, out RpcEnvelope envelope, out RpcParseError error);
         using var p = new Parsed(status, envelope, error, payload);
-        Assert.AreEqual(Fingerprint(ParserKit.Parse(Batch, ParserKit.Compatible)), Fingerprint(p));
+        Assert.AreEqual(Fingerprint(ParserKit.Parse(Batch, TestProfiles.Compatible)), Fingerprint(p));
     }
 
     [TestMethod]
@@ -148,7 +147,7 @@ public sealed class RpcParserTests
     public async Task StreamThatYields_ParsesABatchOfOneHundred()
     {
         RpcParser parser = ParserKit.Parser();
-        byte[] payload = ParserKit.Utf8(ParserKit.Batch(100));
+        byte[] payload = TestPayloads.Utf8(ParserKit.Batch(100));
         var stream = new ScriptedStream(payload, chunk: 512, yieldEachRead: true);
         RpcParseResult result = await parser.ParseRequestAsync(stream, payload.Length, ParserKit.Context, CancellationToken.None).AsTask().WaitAsync(IngestTestKit.HangTimeout);
         using var p = new Parsed(result.Status, result.Envelope, result.Error, payload);
@@ -163,12 +162,12 @@ public sealed class RpcParserTests
     [DynamicData(nameof(Entries))]
     public async Task WhitespaceOrBomOnlyBody_IsPayloadEmpty_WithADefaultEnvelope(Entry entry)
     {
-        byte[][] bodies = [ParserKit.Utf8(" \r\n\t"), [0xEF, 0xBB, 0xBF], [0xEF, 0xBB, 0xBF, 0x20, 0x0A]];
+        byte[][] bodies = [TestPayloads.Utf8(" \r\n\t"), [0xEF, 0xBB, 0xBF], [0xEF, 0xBB, 0xBF, 0x20, 0x0A]];
         foreach (byte[] body in bodies)
         {
-            RpcBufferPool pool = EnvelopeTestKit.NewPool();
+            RpcBufferPool pool = NewPool();
             var sink = new ParseEventSink();
-            RpcParser parser = ParserKit.Parser(ParserKit.Compatible, pool, ParseEventSink.Hub(sink));
+            RpcParser parser = ParserKit.Parser(TestProfiles.Compatible, pool, ParseEventSink.Hub(sink));
             Parsed p = await ParserKit.ParseAsync(parser, body, entry);
             string context = $"{entry}, {body.Length} bytes";
 
@@ -197,8 +196,8 @@ public sealed class RpcParserTests
     public async Task PayloadTooLarge_Offset_IsTheLimit_OnEveryEntryPoint()
     {
         const int Limit = 16;
-        RpcParser parser = ParserKit.Parser(ParserKit.WithLimits(ParserKit.Strict, l => l with { MaxPayloadBytes = Limit }));
-        byte[] payload = ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"}""");
+        RpcParser parser = ParserKit.Parser(TestProfiles.WithLimits(TestProfiles.Strict, l => l with { MaxPayloadBytes = Limit }));
+        byte[] payload = TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"}""");
         var expected = new RpcParseError(RpcParseStatus.PayloadTooLarge, Limit, -1);
         foreach (Entry entry in ParserKit.AllEntries)
         {
@@ -219,7 +218,7 @@ public sealed class RpcParserTests
     [TestMethod]
     public async Task StreamParseEndingInAnException_EmitsNoEvents()
     {
-        RpcBufferPool pool = EnvelopeTestKit.NewPool();
+        RpcBufferPool pool = NewPool();
         var sink = new ParseEventSink();
         RpcParser parser = ParserKit.Parser(pool: pool, events: ParseEventSink.Hub(sink));
 

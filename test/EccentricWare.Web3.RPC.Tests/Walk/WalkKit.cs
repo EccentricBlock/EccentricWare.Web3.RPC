@@ -14,38 +14,19 @@ internal static class WalkKit
 {
     public static readonly RpcMethodRegistry Registry = new RpcMethodRegistryBuilder().Build();
 
-    public static readonly RpcParserOptions Strict = RpcParserOptions.Default;
-
-    public static readonly RpcParserOptions Compatible = RpcParserOptions.Default with { Profile = RpcProfile.Compatible };
-
-    public static readonly RpcParserOptions Permissive = RpcParserOptions.Default with { Profile = RpcProfile.Permissive };
-
     /// <summary>
     /// Strict with object <c>params</c> allowed (§6.5 object-params row), for tests about nested objects that sit straight under
     /// <c>params</c>; the walk's context is EVM, whose Strict profile rejects object params.
     /// </summary>
     public static readonly RpcParserOptions StrictObjectParams = RpcParserOptions.Default with { Profile = RpcProfile.Strict with { AllowObjectParams = true } };
 
-    public static RpcParserOptions Profile(string name) => name switch
-    {
-        "Strict" => Strict,
-        "Compatible" => Compatible,
-        "Permissive" => Permissive,
-        _ => throw new ArgumentException(name, nameof(name)),
-    };
-
-    public static RpcParserOptions With(RpcParserOptions options, Func<RpcParserLimits, RpcParserLimits> limits) =>
-        options with { Limits = limits(options.Limits) };
-
-    public static byte[] Utf8(string json) => Encoding.UTF8.GetBytes(json);
-
     public static WalkResult Walk(string json, RpcParserOptions? options = null, RpcBufferPool? pool = null, bool borrowed = false) =>
-        Walk(Utf8(json), options, pool, borrowed);
+        Walk(TestPayloads.Utf8(json), options, pool, borrowed);
 
     public static WalkResult Walk(byte[] payload, RpcParserOptions? options = null, RpcBufferPool? pool = null, bool borrowed = false)
     {
-        options ??= Strict;
-        pool ??= EnvelopeTestKit.NewPool();
+        options ??= TestProfiles.Strict;
+        pool ??= NewPool();
         EnvelopeState state = Attach(pool, payload, options, borrowed);
         RpcParseError error = RpcRequestWalk.Walk(state, options, Registry);
         return new WalkResult(state, state.CreateEnvelope(), error, payload);
@@ -68,28 +49,6 @@ internal static class WalkKit
         payload.CopyTo(array, 0);
         state.AttachRentedPayload(array, payload.Length);
         return state;
-    }
-
-    /// <summary>The absolute offset of the <paramref name="occurrence"/>-th (0-based) <paramref name="text"/> in <paramref name="payload"/>.</summary>
-    public static int OffsetOf(byte[] payload, string text, int occurrence = 0)
-    {
-        byte[] needle = Utf8(text);
-        int from = 0;
-        for (int i = 0; ; i++)
-        {
-            int index = payload.AsSpan(from).IndexOf(needle);
-            if (index < 0)
-            {
-                throw new ArgumentException($"'{text}' occurrence {occurrence} is not in the payload.", nameof(text));
-            }
-
-            if (i == occurrence)
-            {
-                return from + index;
-            }
-
-            from += index + 1;
-        }
     }
 
     public static string Nest(int depth, string inner = "1") =>
@@ -129,7 +88,7 @@ internal sealed class WalkResult(EnvelopeState state, RpcEnvelope envelope, RpcP
 
     public string Text(JsonRange range) => Encoding.UTF8.GetString(Envelope.Slice(range));
 
-    public int OffsetOf(string text, int occurrence = 0) => WalkKit.OffsetOf(Payload, text, occurrence);
+    public int OffsetOf(string text, int occurrence = 0) => TestPayloads.OffsetOf(Payload, text, occurrence);
 
     public void AssertPayloadFailure(RpcParseStatus status, int offset)
     {

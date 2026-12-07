@@ -3,8 +3,6 @@ using EccentricWare.Web3.RPC.Diagnostics;
 using EccentricWare.Web3.RPC.Ingest;
 using EccentricWare.Web3.RPC.Methods;
 using EccentricWare.Web3.RPC.Parsing;
-using EccentricWare.Web3.RPC.Tests.Envelope;
-using EccentricWare.Web3.RPC.Tests.Ingest;
 
 namespace EccentricWare.Web3.RPC.Tests.Parser;
 
@@ -24,7 +22,7 @@ public sealed class ParseEventsTests
     {
         var sink = new ParseEventSink();
         RpcParser parser = ParserKit.Parser(events: ParseEventSink.Hub(sink), time: new SteppingTimeProvider(Step));
-        byte[] payload = ParserKit.Utf8(Call);
+        byte[] payload = TestPayloads.Utf8(Call);
         using Parsed p = ParserKit.Parse(parser, payload);
 
         AssertIds(sink, (2001, 0), (1004, -1));
@@ -55,10 +53,10 @@ public sealed class ParseEventsTests
     {
         // Item 1 fails (InvalidMethod); item 2 has an escaped method, a Suspicious flag in Compatible.
         string json = "[" + Call + ",{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":5},{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"\\u0061\"}]";
-        byte[] payload = ParserKit.Utf8(json);
+        byte[] payload = TestPayloads.Utf8(json);
 
         var sink = new ParseEventSink();
-        RpcParser compatible = ParserKit.Parser(ParserKit.Compatible, events: ParseEventSink.Hub(sink), time: new SteppingTimeProvider(Step));
+        RpcParser compatible = ParserKit.Parser(TestProfiles.Compatible, events: ParseEventSink.Hub(sink), time: new SteppingTimeProvider(Step));
         using (Parsed p = ParserKit.Parse(compatible, payload))
         {
             Assert.AreEqual(RpcParseStatus.Success, p.Status);
@@ -76,7 +74,7 @@ public sealed class ParseEventsTests
         }
 
         sink.Clear();
-        RpcParser strict = ParserKit.Parser(ParserKit.Strict, events: ParseEventSink.Hub(sink), time: new SteppingTimeProvider(Step));
+        RpcParser strict = ParserKit.Parser(TestProfiles.Strict, events: ParseEventSink.Hub(sink), time: new SteppingTimeProvider(Step));
         using (Parsed p = ParserKit.Parse(strict, payload))
         {
             Assert.AreEqual(RpcParseStatus.InvalidItem, p.Status);
@@ -99,7 +97,7 @@ public sealed class ParseEventsTests
     {
         var sink = new ParseEventSink();
         RpcParser parser = ParserKit.Parser(events: ParseEventSink.Hub(sink));
-        byte[] payload = ParserKit.Utf8("[" + Call + "] x");
+        byte[] payload = TestPayloads.Utf8("[" + Call + "] x");
         using Parsed p = ParserKit.Parse(parser, payload);
         AssertIds(sink, (1001, -1), (1004, -1));
         Assert.AreEqual((int)RpcParseStatus.TrailingContent, sink.Events[0].Status);
@@ -126,8 +124,8 @@ public sealed class ParseEventsTests
         }
 
         sink.Clear();
-        RpcParser small = ParserKit.Parser(ParserKit.WithLimits(ParserKit.Strict, l => l with { MaxPayloadBytes = 8 }), events: ParseEventSink.Hub(sink));
-        using (Parsed p = ParserKit.Parse(small, ParserKit.Utf8(Call), Entry.Sequence))
+        RpcParser small = ParserKit.Parser(TestProfiles.WithLimits(TestProfiles.Strict, l => l with { MaxPayloadBytes = 8 }), events: ParseEventSink.Hub(sink));
+        using (Parsed p = ParserKit.Parse(small, TestPayloads.Utf8(Call), Entry.Sequence))
         {
             Assert.AreEqual(RpcParseStatus.PayloadTooLarge, p.Returned);
             Assert.AreEqual(8, p.Error.Offset);
@@ -137,8 +135,8 @@ public sealed class ParseEventsTests
         }
 
         sink.Clear();
-        RpcParser starved = ParserKit.Parser(pool: EnvelopeTestKit.NewPool(budget: 16), events: ParseEventSink.Hub(sink));
-        using (Parsed p = ParserKit.Parse(starved, ParserKit.Utf8(Call)))
+        RpcParser starved = ParserKit.Parser(pool: NewPool(budget: 16), events: ParseEventSink.Hub(sink));
+        using (Parsed p = ParserKit.Parse(starved, TestPayloads.Utf8(Call)))
         {
             Assert.AreEqual(RpcParseStatus.ResourceExhausted, p.Returned);
             AssertIds(sink, (1006, -1), (1001, -1), (1004, -1));
@@ -152,7 +150,7 @@ public sealed class ParseEventsTests
     {
         var sink = new ParseEventSink();
         RpcParser parser = ParserKit.Parser(events: ParseEventSink.Hub(sink));
-        var stream = new ScriptedStream(ParserKit.Utf8("{}"), chunk: 1, yieldEachRead: true);
+        var stream = new ScriptedStream(TestPayloads.Utf8("{}"), chunk: 1, yieldEachRead: true);
         RpcParseResult result = parser.ParseRequestAsync(stream, 10, ParserKit.Context, CancellationToken.None).AsTask().GetAwaiter().GetResult();
         Assert.AreEqual(RpcParseStatus.PayloadTruncated, result.Status);
         Assert.IsFalse(result.Envelope.IsValid);
@@ -177,9 +175,9 @@ public sealed class ParseEventsTests
     {
         // The payload fits the budget; the canonical-id buffer of the duplicate check does not.
         var sink = new ParseEventSink();
-        global::EccentricWare.Web3.RPC.Buffers.RpcBufferPool pool = EnvelopeTestKit.NewPool(budget: 200);
+        global::EccentricWare.Web3.RPC.Buffers.RpcBufferPool pool = NewPool(budget: 200);
         RpcParser parser = ParserKit.Parser(pool: pool, events: ParseEventSink.Hub(sink));
-        byte[] payload = ParserKit.Utf8("""[{"jsonrpc":"2.0","id":1,"method":"a"},{"jsonrpc":"2.0","id":1,"method":"b"}]""");
+        byte[] payload = TestPayloads.Utf8("""[{"jsonrpc":"2.0","id":1,"method":"a"},{"jsonrpc":"2.0","id":1,"method":"b"}]""");
         using (Parsed p = ParserKit.Parse(parser, payload))
         {
             // §5.5: treated like an ingest refusal, so no envelope and the state is already released.
@@ -194,7 +192,7 @@ public sealed class ParseEventsTests
         Assert.AreEqual(RpcStatusKind.Parse, sink.Events[0].StatusKind);
 
         // With room for the buffer, the same payload is a DuplicateId batch.
-        using Parsed roomy = ParserKit.Parse(ParserKit.Parser(pool: EnvelopeTestKit.NewPool(budget: 1024)), payload);
+        using Parsed roomy = ParserKit.Parse(ParserKit.Parser(pool: NewPool(budget: 1024)), payload);
         Assert.AreEqual(RpcParseStatus.DuplicateId, roomy.Status);
     }
 
@@ -202,10 +200,10 @@ public sealed class ParseEventsTests
     public void ArenaExhaustedMessages_EmitOneResourceEvent()
     {
         var sink = new ParseEventSink();
-        RpcParserOptions noArena = ParserKit.WithLimits(ParserKit.Compatible, l => l with { MaxArenaBytes = 0 });
+        RpcParserOptions noArena = TestProfiles.WithLimits(TestProfiles.Compatible, l => l with { MaxArenaBytes = 0 });
         RpcParser parser = ParserKit.Parser(noArena, events: ParseEventSink.Hub(sink));
         string escaped = "{" + "\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"\\u0061\"}";
-        using Parsed p = ParserKit.Parse(parser, ParserKit.Utf8("[" + escaped + "," + escaped.Replace("\"id\":1", "\"id\":2", StringComparison.Ordinal) + "]"));
+        using Parsed p = ParserKit.Parse(parser, TestPayloads.Utf8("[" + escaped + "," + escaped.Replace("\"id\":1", "\"id\":2", StringComparison.Ordinal) + "]"));
         Assert.AreEqual(RpcMessageStatus.ArenaExhausted, p[0].Status);
         Assert.AreEqual(RpcMessageStatus.ArenaExhausted, p[1].Status);
         ParseEvent[] resources = [.. sink.Events.Where(e => e.Id == RpcEventId.ResourceExhausted)];
@@ -222,8 +220,8 @@ public sealed class ParseEventsTests
         string longName = new('m', 100);
         string json = $$"""[{"jsonrpc":"2.0","id":1,"method":"a\"b"},{"jsonrpc":"2.0","id":2,"method":"{{longName}}"}]""";
         var sink = new ParseEventSink();
-        RpcParser parser = ParserKit.Parser(ParserKit.Compatible, events: ParseEventSink.Hub(sink, includeUnlistedNames: true));
-        using (Parsed p = ParserKit.Parse(parser, ParserKit.Utf8(json)))
+        RpcParser parser = ParserKit.Parser(TestProfiles.Compatible, events: ParseEventSink.Hub(sink, includeUnlistedNames: true));
+        using (Parsed p = ParserKit.Parse(parser, TestPayloads.Utf8(json)))
         {
             ParseEvent[] unlisted = [.. sink.Events.Where(e => e.Id == RpcEventId.UnlistedMethod)];
             Assert.AreEqual("a\\\"b", unlisted[0].MethodName);
@@ -231,8 +229,8 @@ public sealed class ParseEventsTests
         }
 
         var hidden = new ParseEventSink();
-        RpcParser quiet = ParserKit.Parser(ParserKit.Compatible, events: ParseEventSink.Hub(hidden));
-        using (Parsed p = ParserKit.Parse(quiet, ParserKit.Utf8(json)))
+        RpcParser quiet = ParserKit.Parser(TestProfiles.Compatible, events: ParseEventSink.Hub(hidden));
+        using (Parsed p = ParserKit.Parse(quiet, TestPayloads.Utf8(json)))
         {
             Assert.IsTrue(hidden.Events.All(e => e.MethodName.Length == 0));
         }
@@ -242,12 +240,12 @@ public sealed class ParseEventsTests
     public async Task EveryEntryPoint_EmitsTheSameEventsExactlyOnce()
     {
         string json = "[" + Call + """,{"jsonrpc":"2.0","id":2,"method":5},1]""";
-        byte[] payload = ParserKit.Utf8(json);
+        byte[] payload = TestPayloads.Utf8(json);
         string? expected = null;
         foreach (Entry entry in ParserKit.AllEntries)
         {
             var sink = new ParseEventSink();
-            RpcParser parser = ParserKit.Parser(ParserKit.Compatible, events: ParseEventSink.Hub(sink));
+            RpcParser parser = ParserKit.Parser(TestProfiles.Compatible, events: ParseEventSink.Hub(sink));
             using Parsed p = await ParserKit.ParseAsync(parser, payload, entry, ParserKit.Context with { ExchangeId = 0 });
             string actual = string.Join(",", sink.Events.Select(e => $"{e.Id.Value}@{e.MessageIndex}"));
             expected ??= actual;
@@ -261,7 +259,7 @@ public sealed class ParseEventsTests
     public void NoSink_EmitsNothingAndStillParses()
     {
         RpcParser parser = ParserKit.Parser(events: new RpcEventHub.Builder());
-        using Parsed p = ParserKit.Parse(parser, ParserKit.Utf8("[" + Call + "]"));
+        using Parsed p = ParserKit.Parse(parser, TestPayloads.Utf8("[" + Call + "]"));
         Assert.AreEqual(RpcParseStatus.Success, p.Status);
     }
 
@@ -273,10 +271,10 @@ public sealed class ParseEventsTests
     public void RefusalMaskedByALowerMessageStatus_StillEmitsOneResourceEvent()
     {
         var sink = new ParseEventSink();
-        RpcBufferPool pool = EnvelopeTestKit.NewPool(budget: 1_000);
-        RpcParser parser = ParserKit.Parser(ParserKit.Compatible, pool, ParseEventSink.Hub(sink));
+        RpcBufferPool pool = NewPool(budget: 1_000);
+        RpcParser parser = ParserKit.Parser(TestProfiles.Compatible, pool, ParseEventSink.Hub(sink));
         string json = "{\"jsonrpc\":\"2.0\",\"id\":1,\"id\":2,\"method\":\"" + EscapedMethod + "\"}";
-        using (Parsed p = ParserKit.Parse(parser, ParserKit.Utf8(json)))
+        using (Parsed p = ParserKit.Parse(parser, TestPayloads.Utf8(json)))
         {
             Assert.AreEqual(RpcParseStatus.Success, p.Status);
             Assert.AreEqual(RpcMessageStatus.DuplicateMember, p[0].Status, "DuplicateMember (5) outranks ArenaExhausted (32)");
@@ -295,9 +293,9 @@ public sealed class ParseEventsTests
     public void RefusalInABatchThatEndsInTrailingContent_StillEmitsOneResourceEvent()
     {
         var sink = new ParseEventSink();
-        RpcParser parser = ParserKit.Parser(ParserKit.Compatible, EnvelopeTestKit.NewPool(budget: 1_000), ParseEventSink.Hub(sink));
+        RpcParser parser = ParserKit.Parser(TestProfiles.Compatible, NewPool(budget: 1_000), ParseEventSink.Hub(sink));
         string item = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + EscapedMethod + "\"}";
-        using (Parsed p = ParserKit.Parse(parser, ParserKit.Utf8("[" + item + "," + item.Replace("\"id\":1", "\"id\":2", StringComparison.Ordinal) + "] x")))
+        using (Parsed p = ParserKit.Parse(parser, TestPayloads.Utf8("[" + item + "," + item.Replace("\"id\":1", "\"id\":2", StringComparison.Ordinal) + "] x")))
         {
             p.AssertSingleErrorObject(RpcParseStatus.TrailingContent, p.OffsetOf("x"));
         }
@@ -313,11 +311,11 @@ public sealed class ParseEventsTests
     {
         // Item 0 is refused but reports DuplicateMember; item 1 is clean; item 2 reports ArenaExhausted.
         var sink = new ParseEventSink();
-        RpcParser parser = ParserKit.Parser(ParserKit.Compatible, EnvelopeTestKit.NewPool(budget: 1_000), ParseEventSink.Hub(sink));
+        RpcParser parser = ParserKit.Parser(TestProfiles.Compatible, NewPool(budget: 1_000), ParseEventSink.Hub(sink));
         string masked = "{\"jsonrpc\":\"2.0\",\"id\":1,\"id\":5,\"method\":\"" + EscapedMethod + "\"}";
         string clean = """{"jsonrpc":"2.0","id":2,"method":"m"}""";
         string refused = "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"" + EscapedMethod + "\"}";
-        using (Parsed p = ParserKit.Parse(parser, ParserKit.Utf8("[" + masked + "," + clean + "," + refused + "]")))
+        using (Parsed p = ParserKit.Parse(parser, TestPayloads.Utf8("[" + masked + "," + clean + "," + refused + "]")))
         {
             Assert.AreEqual(RpcMessageStatus.DuplicateMember, p[0].Status);
             Assert.AreEqual(RpcMessageStatus.Success, p[1].Status);
@@ -334,9 +332,9 @@ public sealed class ParseEventsTests
     public void NoRefusal_EmitsNoResourceEvent_AndAPooledStateForgetsAnEarlierOne()
     {
         var sink = new ParseEventSink();
-        RpcBufferPool pool = EnvelopeTestKit.NewPool(budget: 1_000, capacity: 1);
-        RpcParser parser = ParserKit.Parser(ParserKit.Compatible, pool, ParseEventSink.Hub(sink));
-        using (ParserKit.Parse(parser, ParserKit.Utf8("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + EscapedMethod + "\"}")))
+        RpcBufferPool pool = NewPool(budget: 1_000, capacity: 1);
+        RpcParser parser = ParserKit.Parser(TestProfiles.Compatible, pool, ParseEventSink.Hub(sink));
+        using (ParserKit.Parse(parser, TestPayloads.Utf8("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + EscapedMethod + "\"}")))
         {
         }
 
@@ -344,7 +342,7 @@ public sealed class ParseEventsTests
         sink.Clear();
 
         // The same pooled state, reused: its refusal record was reset.
-        using (Parsed p = ParserKit.Parse(parser, ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"id":2,"method":"m"}""")))
+        using (Parsed p = ParserKit.Parse(parser, TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"id":2,"method":"m"}""")))
         {
             Assert.AreEqual(RpcMessageStatus.DuplicateMember, p[0].Status);
         }

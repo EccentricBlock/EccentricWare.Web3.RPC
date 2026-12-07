@@ -1,7 +1,6 @@
 using System.Text;
 using EccentricWare.Web3.RPC.Buffers;
 using EccentricWare.Web3.RPC.Parsing;
-using EccentricWare.Web3.RPC.Tests.Envelope;
 using EccentricWare.Web3.RPC.Tests.Ingest;
 using EccentricWare.Web3.RPC.Tests.Parser;
 using EccentricWare.Web3.RPC.Writing;
@@ -25,13 +24,13 @@ public sealed class RejectionGoldenTests
     private const string LimitExceeded = "Limit exceeded";
     private const string BatchRejected = "Batch rejected";
 
-    private static readonly RpcParserOptions S = ParserKit.Strict;
-    private static readonly RpcParserOptions C = ParserKit.Compatible;
-    private static readonly RpcParserOptions P = ParserKit.Permissive;
+    private static readonly RpcParserOptions S = TestProfiles.Strict;
+    private static readonly RpcParserOptions C = TestProfiles.Compatible;
+    private static readonly RpcParserOptions P = TestProfiles.Permissive;
     private static readonly RpcParserOptions CompatibleNoDuplicates = C with { Profile = RpcProfile.Compatible with { AllowDuplicateBatchIds = false } };
-    private static readonly RpcParserOptions TwoItems = ParserKit.WithLimits(S, l => l with { MaxBatchItems = 2 });
-    private static readonly RpcParserOptions Small = ParserKit.WithLimits(S, l => l with { MaxPayloadBytes = 64 });
-    private static readonly RpcParserOptions NoArena = ParserKit.WithLimits(C, l => l with { MaxArenaBytes = 0 });
+    private static readonly RpcParserOptions TwoItems = TestProfiles.WithLimits(S, l => l with { MaxBatchItems = 2 });
+    private static readonly RpcParserOptions Small = TestProfiles.WithLimits(S, l => l with { MaxPayloadBytes = 64 });
+    private static readonly RpcParserOptions NoArena = TestProfiles.WithLimits(C, l => l with { MaxArenaBytes = 0 });
 
     private static readonly string NullInvalidRequest = E("null", -32600, InvalidRequest);
     private static readonly string NullParseError = E("null", -32700, ParseError);
@@ -63,7 +62,7 @@ public sealed class RejectionGoldenTests
     [DataRow("Compatible")]
     public void OnlyValidNotifications_AreNotARejection_AndFrameToNoBody(string profile)
     {
-        using Parsed parsed = ParserKit.Parse("""[{"jsonrpc":"2.0","method":"a"},{"jsonrpc":"2.0","method":"b","params":[1]}]""", ParserKit.Profile(profile));
+        using Parsed parsed = ParserKit.Parse("""[{"jsonrpc":"2.0","method":"a"},{"jsonrpc":"2.0","method":"b","params":[1]}]""", TestProfiles.ByName(profile));
         Assert.AreEqual(RpcParseStatus.Success, parsed.Status);
         Assert.AreEqual(RpcMessageKind.Notification, parsed[0].Kind);
         Assert.AreEqual(RpcMessageKind.Notification, parsed[1].Kind);
@@ -90,7 +89,7 @@ public sealed class RejectionGoldenTests
     public async Task PayloadAborted_FromAStreamThatThrowsIOException_GivesOneErrorObject()
     {
         RpcParser parser = ParserKit.Parser();
-        ScriptedStream stream = new(ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"m"}"""), chunk: 8) { Fail = read => read == 1 ? new IOException("reset") : null };
+        ScriptedStream stream = new(TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"m"}"""), chunk: 8) { Fail = read => read == 1 ? new IOException("reset") : null };
 
         RpcParseResult result = await parser.ParseRequestAsync(stream, null, ParserKit.Context, CancellationToken.None);
         using Parsed parsed = new(result.Status, result.Envelope, result.Error, []);
@@ -105,7 +104,7 @@ public sealed class RejectionGoldenTests
     {
         FakeTimeProvider time = new();
         RpcParser parser = ParserKit.Parser(time: time);
-        ScriptedStream stream = new(ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"m"}"""), chunk: 8) { StallAt = 1 };
+        ScriptedStream stream = new(TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"m"}"""), chunk: 8) { StallAt = 1 };
 
         ValueTask<RpcParseResult> pending = parser.ParseRequestAsync(stream, null, ParserKit.Context, CancellationToken.None);
         time.Advance(TimeSpan.FromSeconds(31));
@@ -123,7 +122,7 @@ public sealed class RejectionGoldenTests
     public async Task DeclaredLengthMismatch_FromAStream_GivesOneErrorObject(long declared, RpcParseStatus status, int code, string message, int http)
     {
         RpcParser parser = ParserKit.Parser();
-        ScriptedStream stream = new(ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"m"}"""), chunk: 8);
+        ScriptedStream stream = new(TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"m"}"""), chunk: 8);
 
         RpcParseResult result = await parser.ParseRequestAsync(stream, declared, ParserKit.Context, CancellationToken.None);
         using Parsed parsed = new(result.Status, result.Envelope, result.Error, []);
@@ -137,10 +136,10 @@ public sealed class RejectionGoldenTests
     [DataRow(nameof(Entry.Stream))]
     public void ResourceExhausted_FromARefusingPool_GivesOneInternalError(string entry)
     {
-        RpcBufferPool refusing = EnvelopeTestKit.NewPool(budget: 8);
+        RpcBufferPool refusing = NewPool(budget: 8);
         RpcParser parser = ParserKit.Parser(pool: refusing);
 
-        using Parsed parsed = ParserKit.Parse(parser, ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"m"}"""), Enum.Parse<Entry>(entry));
+        using Parsed parsed = ParserKit.Parse(parser, TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"m"}"""), Enum.Parse<Entry>(entry));
 
         Assert.AreEqual(RpcParseStatus.ResourceExhausted, parsed.Status);
         AssertGolden(E("null", -32603, "Internal error"), 503, Write(parsed), "ResourceExhausted");
@@ -190,7 +189,7 @@ public sealed class RejectionGoldenTests
     {
         var list = new List<GoldenCase>();
         void Add(string name, RpcParserOptions options, string json, RpcParseStatus status, string? expected, int http = 200) =>
-            list.Add(new(name, options, ParserKit.Utf8(json), status, expected, http));
+            list.Add(new(name, options, TestPayloads.Utf8(json), status, expected, http));
         void AddBytes(string name, RpcParserOptions options, byte[] payload, RpcParseStatus status, string? expected, int http) =>
             list.Add(new(name, options, payload, status, expected, http));
         static string Items(params string[] entries) => "[" + string.Join(",", entries) + "]";
@@ -286,12 +285,12 @@ public sealed class RejectionGoldenTests
         Add("payload empty", S, string.Empty, RpcParseStatus.PayloadEmpty, NullInvalidRequest, 400);
         Add("payload whitespace only", S, " \r\n\t", RpcParseStatus.PayloadEmpty, NullInvalidRequest, 400);
         AddBytes("payload bom only", C, [0xEF, 0xBB, 0xBF], RpcParseStatus.PayloadEmpty, NullInvalidRequest, 400);
-        AddBytes("invalid utf-8", S, [.. ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"""), 0x22, 0xFF, 0x22, 0x7D], RpcParseStatus.InvalidUtf8, NullParseError, 400);
+        AddBytes("invalid utf-8", S, [.. TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"""), 0x22, 0xFF, 0x22, 0x7D], RpcParseStatus.InvalidUtf8, NullParseError, 400);
         Add("depth exceeded", S, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\",\"params\":" + Walk.WalkKit.Nest(32) + "}", RpcParseStatus.DepthExceeded, NullParseError, 400);
         Add("trailing content", C, """{"jsonrpc":"2.0","id":1,"method":"m"}x""", RpcParseStatus.TrailingContent, NullParseError, 400);
         Add("trailing content after a batch", P, """[{"jsonrpc":"2.0","id":1,"method":"m"}][]""", RpcParseStatus.TrailingContent, NullParseError, 400);
-        AddBytes("bom, Strict", S, [0xEF, 0xBB, 0xBF, .. ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"m"}""")], RpcParseStatus.BomNotAllowed, NullParseError, 400);
-        AddBytes("bom, Compatible strips it", C, [0xEF, 0xBB, 0xBF, .. ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"m"}""")], RpcParseStatus.Success, null, 0);
+        AddBytes("bom, Strict", S, [0xEF, 0xBB, 0xBF, .. TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"m"}""")], RpcParseStatus.BomNotAllowed, NullParseError, 400);
+        AddBytes("bom, Compatible strips it", C, [0xEF, 0xBB, 0xBF, .. TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"m"}""")], RpcParseStatus.Success, null, 0);
         Add("invalid root", S, "\"eth_call\"", RpcParseStatus.InvalidRoot, NullInvalidRequest);
         Add("payload too large", Small, """{"jsonrpc":"2.0","id":1,"method":"m","params":[1,2,3,4,5,6,7,8,9]}""", RpcParseStatus.PayloadTooLarge, E("null", -32005, LimitExceeded), 413);
 

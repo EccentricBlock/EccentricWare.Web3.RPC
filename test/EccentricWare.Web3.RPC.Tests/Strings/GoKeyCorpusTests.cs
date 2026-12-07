@@ -118,7 +118,7 @@ public sealed class GoKeyCorpusTests
             foreach (string tag in StringsTestData.CallObject)
             {
                 bool goMatched = tag == line.Tag;
-                Assert.AreEqual(goMatched, GoFold.Equals(line.GoDecoded, StringsTestData.Utf8(tag)), $"{hex} against {tag}");
+                Assert.AreEqual(goMatched, GoFold.Equals(line.GoDecoded, TestPayloads.Utf8(tag)), $"{hex} against {tag}");
             }
         }
     }

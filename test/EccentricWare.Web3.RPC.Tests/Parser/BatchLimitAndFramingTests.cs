@@ -33,7 +33,7 @@ public sealed class BatchLimitAndFramingTests
         string json = ParserKit.Batch(100)[..^1] + ", " + after;
         foreach (string profile in new[] { "Strict", "Compatible", "Permissive" })
         {
-            using Parsed p = ParserKit.Parse(json, ParserKit.Profile(profile));
+            using Parsed p = ParserKit.Parse(json, TestProfiles.ByName(profile));
             int expected = after.Trim().Length == 0 ? json.Length : json.Length - after.Length;
             Assert.IsTrue(p.Envelope.IsBatch);
             p.AssertSingleErrorObject(RpcParseStatus.BatchTooLarge, expected);
@@ -52,7 +52,7 @@ public sealed class BatchLimitAndFramingTests
     [TestMethod]
     public void LimitIsTheOption_AndNonObjectItemsCount()
     {
-        RpcParserOptions three = ParserKit.WithLimits(ParserKit.Compatible, l => l with { MaxBatchItems = 3 });
+        RpcParserOptions three = TestProfiles.WithLimits(TestProfiles.Compatible, l => l with { MaxBatchItems = 3 });
         using (Parsed p = ParserKit.Parse("[1,2,3]", three))
         {
             Assert.AreEqual(RpcParseStatus.Success, p.Status);
@@ -74,7 +74,7 @@ public sealed class BatchLimitAndFramingTests
     public void InvalidUtf8AfterTheLimit_IsStillInvalidUtf8()
     {
         // I1 runs over the whole body before the walk (§6.1 pipeline), so only the tokeniser stops at the limit.
-        byte[] payload = [.. ParserKit.Utf8(ParserKit.Batch(100)[..^1] + ", \""), 0xFF, .. ParserKit.Utf8("\"]")];
+        byte[] payload = [.. TestPayloads.Utf8(ParserKit.Batch(100)[..^1] + ", \""), 0xFF, .. TestPayloads.Utf8("\"]")];
         using Parsed p = ParserKit.Parse(ParserKit.Parser(), payload);
         p.AssertSingleErrorObject(RpcParseStatus.InvalidUtf8, payload.Length - 3);
     }
@@ -115,7 +115,7 @@ public sealed class BatchLimitAndFramingTests
 
         foreach (string profile in new[] { "Compatible", "Permissive" })
         {
-            using Parsed p = ParserKit.Parse(json, ParserKit.Profile(profile));
+            using Parsed p = ParserKit.Parse(json, TestProfiles.ByName(profile));
             Assert.AreEqual(RpcParseStatus.Success, p.Status, profile);
             AssertDuplicateFlags(p, 0, 3);
         }
@@ -144,13 +144,13 @@ public sealed class BatchLimitAndFramingTests
     [TestMethod]
     public void NullIds_AreEqual_AndUnexposedIdsTakeNoPart()
     {
-        using (Parsed p = ParserKit.Parse("""[{"jsonrpc":"2.0","id":null,"method":"a"},{"jsonrpc":"2.0","id":null,"method":"b"}]""", ParserKit.Compatible))
+        using (Parsed p = ParserKit.Parse("""[{"jsonrpc":"2.0","id":null,"method":"a"},{"jsonrpc":"2.0","id":null,"method":"b"}]""", TestProfiles.Compatible))
         {
             Assert.AreEqual(RpcParseStatus.Success, p.Status);
             AssertDuplicateFlags(p, 0, 1);
         }
 
-        RpcParserOptions rejecting = ParserKit.Compatible with { Profile = RpcProfile.Compatible with { AllowDuplicateBatchIds = false } };
+        RpcParserOptions rejecting = TestProfiles.Compatible with { Profile = RpcProfile.Compatible with { AllowDuplicateBatchIds = false } };
         using (Parsed p = ParserKit.Parse("""[{"jsonrpc":"2.0","id":null,"method":"a"},{"jsonrpc":"2.0","id":null,"method":"b"}]""", rejecting))
         {
             p.AssertBatchStatus(RpcParseStatus.DuplicateId, 1, p.OffsetOf("null", 1), 2);
@@ -180,7 +180,7 @@ public sealed class BatchLimitAndFramingTests
     public void ResponseItem_IsMixedBatch_AlongsideI12(string profile, RpcParseStatus expected)
     {
         const string Json = "[" + Call + """,{"jsonrpc":"2.0","id":2,"method":"a","error":{"code":1,"message":"x"}},{"jsonrpc":"2.0","method":"n"}]""";
-        using Parsed p = ParserKit.Parse(Json, ParserKit.Profile(profile));
+        using Parsed p = ParserKit.Parse(Json, TestProfiles.ByName(profile));
         int offset = p.OffsetOf("\"error\"");
         p.AssertBatchStatus(expected, 1, offset, 3);
         Assert.AreEqual((RpcMessageStatus.ForbiddenMember, offset), p.Envelope.GetMessageError(1));
@@ -200,7 +200,7 @@ public sealed class BatchLimitAndFramingTests
         }
 
         // Compatible rejecting duplicates: MixedBatch (31) outranks DuplicateId (32).
-        RpcParserOptions rejecting = ParserKit.Compatible with { Profile = RpcProfile.Compatible with { AllowDuplicateBatchIds = false } };
+        RpcParserOptions rejecting = TestProfiles.Compatible with { Profile = RpcProfile.Compatible with { AllowDuplicateBatchIds = false } };
         using (Parsed p = ParserKit.Parse(Mixed, rejecting))
         {
             p.AssertBatchStatus(RpcParseStatus.MixedBatch, 2, p.OffsetOf("\"result\""), 3);
@@ -221,19 +221,21 @@ public sealed class BatchLimitAndFramingTests
     {
         foreach (string profile in new[] { "Strict", "Compatible", "Permissive" })
         {
-            using Parsed p = ParserKit.Parse(json, ParserKit.Profile(profile));
+            using Parsed p = ParserKit.Parse(json, TestProfiles.ByName(profile));
             p.AssertSingleErrorObject(RpcParseStatus.TrailingContent, json.Length - trailing.Length);
             Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => p.Envelope.GetIdToken(0));
         }
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
+    [DoNotParallelize]
     public void IdScratch_IsClearedAfterTheWalk()
     {
         // §5.5: nothing derived from the request stays on the pooled state.
-        global::EccentricWare.Web3.RPC.Buffers.RpcBufferPool pool = EccentricWare.Web3.RPC.Tests.Envelope.EnvelopeTestKit.NewPool(capacity: 1);
+        global::EccentricWare.Web3.RPC.Buffers.RpcBufferPool pool = NewPool(capacity: 1);
         RpcParser parser = ParserKit.Parser(pool: pool);
-        using (Parsed p = ParserKit.Parse(parser, ParserKit.Utf8(ParserKit.Batch(20, i => $$"""{"jsonrpc":"2.0","id":{{i % 3}},"method":"m"}"""))))
+        using (Parsed p = ParserKit.Parse(parser, TestPayloads.Utf8(ParserKit.Batch(20, i => $$"""{"jsonrpc":"2.0","id":{{i % 3}},"method":"m"}"""))))
         {
             Assert.AreEqual(RpcParseStatus.DuplicateId, p.Status);
         }
@@ -241,9 +243,17 @@ public sealed class BatchLimitAndFramingTests
         // The hash slots, read through the accessor the walk uses, which does not clear them and allocates only when
         // the slots are fewer than asked for. The table holds only message indices, and IdTable clears it on every use.
         Assert.IsTrue(pool.EnvelopeStates.TryRent(out global::EccentricWare.Web3.RPC.Buffers.EnvelopeState? state));
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Span<int> hashes = state.WalkScratch!.IdHashes(20);
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before, "the walk used the id hash slots for its 20 items");
+        long allocated;
+        Span<int> hashes;
+        using (GcFreeWindow window = GcFreeWindow.Open())
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            hashes = state.WalkScratch!.IdHashes(20);
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            window.AssertHeld("IdHashes");
+        }
+
+        Allocations.Check(() => Assert.AreEqual(0, allocated, "the walk used the id hash slots for its 20 items"));
         Assert.AreEqual(-1, hashes.IndexOfAnyExcept(0), "id hashes left on the pooled state");
         pool.EnvelopeStates.Return(state);
     }

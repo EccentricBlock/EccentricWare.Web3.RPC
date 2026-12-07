@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
 using EccentricWare.Web3.RPC.Buffers;
 using EccentricWare.Web3.RPC.Parsing;
-using EccentricWare.Web3.RPC.Tests.Buffers;
 using static EccentricWare.Web3.RPC.Tests.Strings.StringsTestData;
+using static EccentricWare.Web3.RPC.Tests.TestSupport.TestPayloads;
 
 namespace EccentricWare.Web3.RPC.Tests.Strings;
 
@@ -184,6 +184,7 @@ public sealed class DuplicateKeySetStorageTests
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     [DoNotParallelize]
     public void SteadyStateBelowTheBaseline_AllocatesAndRentsNothing()
     {
@@ -192,13 +193,15 @@ public sealed class DuplicateKeySetStorageTests
         byte[][] keys = [.. Enumerable.Range(0, 30).Select(i => Utf8(i % 2 == 0 ? $"member{i}" : $"Member{i / 2 * 2}"))];
         UseSet(set, keys);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int round = 0; round < 1_000; round++)
+        long allocated = Allocations.OnThisThread(() =>
         {
-            UseSet(set, keys);
-        }
+            for (int round = 0; round < 1_000; round++)
+            {
+                UseSet(set, keys);
+            }
+        });
 
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
         Assert.AreEqual(0, small.RentCount);
         Assert.IsTrue(set.IsHashed);
     }

@@ -8,7 +8,7 @@ namespace EccentricWare.Web3.RPC.Tests.Envelope;
 
 /// <summary>
 /// Steady-state allocations of the envelope lifecycle (§5.7, §20 DR3): zero while live envelopes stay within the state
-/// pool's capacity. Measured on the current thread after warm-up; the class runs alone.
+/// pool's capacity. Measured on the current thread after warm-up, in GC-free windows; the class runs alone.
 /// </summary>
 [TestClass]
 [DoNotParallelize]
@@ -17,6 +17,7 @@ public sealed class EnvelopeAllocationTests
     private static readonly byte[] Large = new byte[RpcArena.DedicatedThreshold + 1];
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void SingleMessageCycle_AllocatesNothingAfterWarmUp()
     {
         // A private byte pool: ArrayPool<byte>.Shared trims after collections that other tests trigger.
@@ -24,25 +25,27 @@ public sealed class EnvelopeAllocationTests
         using PooledBufferWriter writer = new(NewPool());
         SingleCycle(pool, writer, 100);
 
-        long allocated = Measure(() => SingleCycle(pool, writer, 10_000));
+        long allocated = Allocations.OnThisThread(() => SingleCycle(pool, writer, 10_000));
 
-        Assert.AreEqual(0, allocated);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
         Assert.AreEqual(0, pool.OutstandingBytes);
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void BatchCycleWithSpilledTablesAndArena_AllocatesNothingAfterWarmUp()
     {
         RpcBufferPool pool = NewPool(smallPool: ArrayPool<byte>.Create(), capacity: 4);
         BatchCycle(pool, 50);
 
-        long allocated = Measure(() => BatchCycle(pool, 2000));
+        long allocated = Allocations.OnThisThread(() => BatchCycle(pool, 2000));
 
-        Assert.AreEqual(0, allocated);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
         Assert.AreEqual(0, pool.OutstandingBytes);
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void LiveEnvelopesAtPoolCapacity_AllocateNothingAfterWarmUp()
     {
         const int Capacity = 16;
@@ -50,13 +53,14 @@ public sealed class EnvelopeAllocationTests
         RpcEnvelope[] live = new RpcEnvelope[Capacity];
         HoldAndRelease(pool, live, 20);
 
-        long allocated = Measure(() => HoldAndRelease(pool, live, 1000));
+        long allocated = Allocations.OnThisThread(() => HoldAndRelease(pool, live, 1000));
 
-        Assert.AreEqual(0, allocated);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
         Assert.AreEqual(Capacity, pool.EnvelopeStates.Count);
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void LiveEnvelopesBeyondPoolCapacity_AllocateAtMostOneStatePerExcessEnvelope()
     {
         const int Capacity = 4;
@@ -66,12 +70,13 @@ public sealed class EnvelopeAllocationTests
         HoldAndRelease(pool, live, 20);
         long oneState = MeasureOneStateAllocation();
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        HoldAndRelease(pool, live, 1);
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        // Each run overflows the pool by the same three envelopes, so a repeated (disturbed) window measures the same.
+        long allocated = Allocations.OnThisThread(() => HoldAndRelease(pool, live, 1));
 
-        Assert.IsGreaterThan(0, allocated, "the excess envelopes need new states");
-        Assert.IsLessThanOrEqualTo(Excess * oneState, allocated);
+        // shortcut: the bound absorbs an allocation on every rent miss, as it charges each excess envelope a whole state;
+        // tighten it once a pool rent miss no longer allocates.
+        Allocations.Check(() => Assert.IsGreaterThan(0, allocated, "the excess envelopes need new states"));
+        Allocations.Check(() => Assert.IsLessThanOrEqualTo(Excess * oneState, allocated));
         Assert.AreEqual(0, pool.OutstandingBytes);
     }
 
@@ -80,30 +85,17 @@ public sealed class EnvelopeAllocationTests
         RpcBufferPool empty = NewPool(capacity: 1);
         _ = empty.EnvelopeStates;
         EnvelopeState state;
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        state = EnvelopeState.Rent(empty, RpcDirection.ClientToServer, Context, DefaultMaxArenaBytes);
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        state.CreateEnvelope().Dispose();
-        return bytes;
-    }
-
-    /// <summary>
-    /// The smallest of three measurements. A steady-state allocation repeats on every attempt; a one-off runtime
-    /// allocation on the test thread (seen about once in ten full-suite runs, a few KB) does not.
-    /// shortcut: the minimum of N rounds can hide an intermittent allocation, assert every round once allocation
-    /// measurement is isolated from other threads (§17.2).
-    /// </summary>
-    private static long Measure(Action action)
-    {
-        long least = long.MaxValue;
-        for (int attempt = 0; attempt < 3 && least != 0; attempt++)
+        long bytes;
+        using (GcFreeWindow window = GcFreeWindow.Open())
         {
             long before = GC.GetAllocatedBytesForCurrentThread();
-            action();
-            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+            state = EnvelopeState.Rent(empty, RpcDirection.ClientToServer, Context, DefaultMaxArenaBytes);
+            bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            window.AssertHeld("one state");
         }
 
-        return least;
+        state.CreateEnvelope().Dispose();
+        return bytes;
     }
 
     private static void SingleCycle(RpcBufferPool pool, PooledBufferWriter writer, int iterations)

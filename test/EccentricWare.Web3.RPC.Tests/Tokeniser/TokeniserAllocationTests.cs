@@ -15,18 +15,21 @@ public sealed class TokeniserAllocationTests
     private static int _exceptionsOnThisThread;
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void Corpus_AllocatesNothing()
     {
         byte[][] inputs = Inputs();
         TokenizeAll(inputs);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int pass = 0; pass < 10; pass++)
+        long allocated = Allocations.OnThisThread(() =>
         {
-            TokenizeAll(inputs);
-        }
+            for (int pass = 0; pass < 10; pass++)
+            {
+                TokenizeAll(inputs);
+            }
+        });
 
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
     }
 
     [TestMethod]

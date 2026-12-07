@@ -17,69 +17,68 @@ public sealed class WriterAllocationTests
         [KeyValuePair.Create(RpcMessageStatus.InvalidEscape, "bad escape")]);
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void ErrorWriter_OnPooledOutput_AllocatesNothingAfterWarmUp()
     {
         RpcBufferPool pool = WriterAssert.BudgetPool(long.MaxValue);
         using PooledBufferWriter output = new(pool);
         WriteErrors(output, 100);
 
-        long allocated = Measure(() => WriteErrors(output, 10_000));
+        long allocated = Allocations.OnThisThread(() => WriteErrors(output, 10_000));
 
-        Assert.AreEqual(0, allocated);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void BatchWriter_OnPooledOutput_AllocatesNothingAfterWarmUp()
     {
         RpcBufferPool pool = WriterAssert.BudgetPool(long.MaxValue);
         using PooledBufferWriter output = new(pool);
         WriteBatches(output, 100);
 
-        long allocated = Measure(() => WriteBatches(output, 10_000));
+        long allocated = Allocations.OnThisThread(() => WriteBatches(output, 10_000));
 
-        Assert.AreEqual(0, allocated);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void Writers_OnAForeignOutput_AllocateNothingAfterWarmUp()
     {
         ArrayBufferWriter<byte> output = new(4096);
         WriteForeign(output, 100);
 
-        long allocated = Measure(() => WriteForeign(output, 10_000));
+        long allocated = Allocations.OnThisThread(() => WriteForeign(output, 10_000));
 
-        Assert.AreEqual(0, allocated);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void FailurePaths_AllocateNothing()
     {
         RpcBufferPool refusing = WriterAssert.BudgetPool(100);
         using PooledBufferWriter output = new(refusing);
         Fail(output, 100);
 
-        long allocated = Measure(() => Fail(output, 10_000));
+        long allocated = Allocations.OnThisThread(() => Fail(output, 10_000));
 
-        Assert.AreEqual(0, allocated);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
         Assert.AreEqual(0, refusing.OutstandingBytes);
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void MappingLookups_AllocateNothing()
     {
         Lookups(10);
 
-        long allocated = Measure(() => Lookups(10_000));
+        long allocated = Allocations.OnThisThread(() => Lookups(10_000));
 
-        Assert.AreEqual(0, allocated);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
     }
 
-    private static long Measure(Action action)
-    {
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        action();
-        return GC.GetAllocatedBytesForCurrentThread() - before;
-    }
 
     private static void WriteErrors(PooledBufferWriter output, int iterations)
     {

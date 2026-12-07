@@ -214,7 +214,7 @@ public sealed class EnvelopeAccessorTests
     public void CopyTo_WriterReturningAShortSpan_ReturnsInvalidArgumentAndDoesNotAdvance()
     {
         using RpcEnvelope envelope = CreateSingle(NewPool());
-        ShortSpanWriter writer = new();
+        ShortSpanWriter writer = new(2);
 
         Assert.AreEqual(RpcWriteStatus.InvalidArgument, envelope.CopyTo(new JsonRange(0, 10), writer));
         Assert.AreEqual(0, writer.Advanced);

@@ -1,5 +1,4 @@
 using EccentricWare.Web3.RPC.Parsing;
-using EccentricWare.Web3.RPC.Tests.Envelope;
 
 namespace EccentricWare.Web3.RPC.Tests.Walk;
 
@@ -14,7 +13,7 @@ public sealed class RequestWalkLimitTests
     [TestMethod]
     public void MaxPayloadBytes_ExactlyTheLimitPasses_OneMoreIsPayloadTooLarge()
     {
-        RpcParserOptions options = WalkKit.With(WalkKit.Strict, l => l with { MaxPayloadBytes = 64 });
+        RpcParserOptions options = TestProfiles.WithLimits(TestProfiles.Strict, l => l with { MaxPayloadBytes = 64 });
         string json = """{"jsonrpc":"2.0","id":1,"method":"eth_call"}""";
         string atLimit = json + new string(' ', 64 - json.Length);
         using (WalkResult ok = WalkKit.Walk(atLimit, options))
@@ -43,14 +42,14 @@ public sealed class RequestWalkLimitTests
     public void MaxDepth_ObjectsCountTheSameAsArrays()
     {
         string open = string.Concat(Enumerable.Repeat("{\"a\":", 32));
-        using WalkResult deep = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\",\"x\":" + open + "1" + new string('}', 32) + "}", WalkKit.Compatible);
+        using WalkResult deep = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\",\"x\":" + open + "1" + new string('}', 32) + "}", TestProfiles.Compatible);
         deep.AssertPayloadFailure(RpcParseStatus.DepthExceeded, deep.OffsetOf("{\"a\":") + (31 * 5));
     }
 
     [TestMethod]
     public void MaxDepth_AboveTheInlineStack_UsesSeparateScratchForBothReaders()
     {
-        RpcParserOptions options = WalkKit.With(WalkKit.Strict, l => l with { MaxDepth = 100, MaxDepthCeiling = 100 });
+        RpcParserOptions options = TestProfiles.WithLimits(TestProfiles.Strict, l => l with { MaxDepth = 100, MaxDepthCeiling = 100 });
         foreach (string order in new[] { "method-first", "params-first" })
         {
             for (int nest = 98; nest <= 99; nest++)
@@ -74,12 +73,12 @@ public sealed class RequestWalkLimitTests
     public void MaxMembersPerObject_64EnvelopeMembersPass_65IsTooManyMembers()
     {
         string Members(int unknown) => string.Concat(Enumerable.Range(0, unknown).Select(i => $",\"u{i}\":0"));
-        using (WalkResult ok = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\"" + Members(61) + "}", WalkKit.Compatible))
+        using (WalkResult ok = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\"" + Members(61) + "}", TestProfiles.Compatible))
         {
             ok.AssertSuccess(RpcMessageFlags.UnknownMembers);
         }
 
-        using WalkResult over = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\"" + Members(62) + "}", WalkKit.Compatible);
+        using WalkResult over = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\"" + Members(62) + "}", TestProfiles.Compatible);
         over.AssertMessage(RpcMessageStatus.TooManyMembers, "\"u61\"");
     }
 
@@ -87,7 +86,7 @@ public sealed class RequestWalkLimitTests
     public void MaxMembersPerObject_MembersPastTheLimitAreNotInterpreted()
     {
         string junk = string.Concat(Enumerable.Range(0, 62).Select(i => $"\"u{i}\":0,"));
-        using WalkResult r = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"method\":\"m\"," + junk + "\"id\":1}", WalkKit.Compatible);
+        using WalkResult r = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"method\":\"m\"," + junk + "\"id\":1}", TestProfiles.Compatible);
         r.AssertMessage(RpcMessageStatus.TooManyMembers, "\"id\"");
         Assert.AreEqual(string.Empty, r.Id);
         Assert.AreEqual(RpcMessageFlags.None, r.Flags & RpcMessageFlags.Notification, "An unread id does not make a notification.");
@@ -146,20 +145,20 @@ public sealed class RequestWalkLimitTests
 
         // 128 escapes of six bytes each decode to 128 bytes: within the limit although the raw token is 768 bytes.
         string escaped128 = string.Concat(Enumerable.Repeat("\\u006d", 128));
-        using (WalkResult escapedOk = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + escaped128 + "\"}", WalkKit.Compatible))
+        using (WalkResult escapedOk = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + escaped128 + "\"}", TestProfiles.Compatible))
         {
             escapedOk.AssertSuccess(RpcMessageFlags.MethodEscaped);
             Assert.AreEqual(name128, escapedOk.Method);
         }
 
-        using (WalkResult escapedOver = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + escaped128 + "m\"}", WalkKit.Compatible))
+        using (WalkResult escapedOver = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + escaped128 + "m\"}", TestProfiles.Compatible))
         {
             escapedOver.AssertMessage(RpcMessageStatus.MethodTooLong, "\"\\u006d");
         }
 
         // Past 6 × 128 raw bytes the name is too long without decoding it, but its escapes are still checked (I8).
         string huge = string.Concat(Enumerable.Repeat("\\u006d", 129)) + "\\uDC00";
-        using WalkResult hugeBad = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + huge + "\"}", WalkKit.Compatible);
+        using WalkResult hugeBad = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + huge + "\"}", TestProfiles.Compatible);
         hugeBad.AssertMessage(RpcMessageStatus.InvalidEscape, "\"\\u006d");
     }
 
@@ -195,7 +194,7 @@ public sealed class RequestWalkLimitTests
             nested.AssertMessage(RpcMessageStatus.KeyTooLong, "\"kkk");
         }
 
-        using WalkResult envelope = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\",\"" + key1024 + "k\":1}", WalkKit.Compatible);
+        using WalkResult envelope = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\",\"" + key1024 + "k\":1}", TestProfiles.Compatible);
         envelope.AssertMessage(RpcMessageStatus.KeyTooLong, "\"kkk");
     }
 
@@ -203,12 +202,12 @@ public sealed class RequestWalkLimitTests
     public void MaxArenaBytes_EscapedMethodThatDoesNotFit_IsArenaExhausted()
     {
         const string Json = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_c\\u0061ll\"}";
-        using (WalkResult ok = WalkKit.Walk(Json, WalkKit.Compatible))
+        using (WalkResult ok = WalkKit.Walk(Json, TestProfiles.Compatible))
         {
             ok.AssertSuccess(RpcMessageFlags.MethodEscaped);
         }
 
-        using WalkResult none = WalkKit.Walk(Json, WalkKit.With(WalkKit.Compatible, l => l with { MaxArenaBytes = 0 }));
+        using WalkResult none = WalkKit.Walk(Json, TestProfiles.WithLimits(TestProfiles.Compatible, l => l with { MaxArenaBytes = 0 }));
         none.AssertMessage(RpcMessageStatus.ArenaExhausted, "\"eth_c");
         Assert.AreEqual(string.Empty, none.Method);
     }
@@ -225,7 +224,7 @@ public sealed class RequestWalkLimitTests
             ok.AssertSuccess();
         }
 
-        var pool = EnvelopeTestKit.NewPool(budget: 1);
+        var pool = NewPool(budget: 1);
         using (WalkResult refused = WalkKit.Walk(json, pool: pool, borrowed: true))
         {
             refused.AssertMessage(RpcMessageStatus.ArenaExhausted, "\"bbb");

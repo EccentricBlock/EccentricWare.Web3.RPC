@@ -1,6 +1,5 @@
 using EccentricWare.Web3.RPC.Methods;
 using EccentricWare.Web3.RPC.Parsing;
-using EccentricWare.Web3.RPC.Tests.Envelope;
 
 namespace EccentricWare.Web3.RPC.Tests.Walk;
 
@@ -21,7 +20,7 @@ public sealed class RequestWalkPayloadTests
     {
         foreach (string tail in new[] { "x", "{}", Request, "\0", ",", "]" })
         {
-            using WalkResult r = WalkKit.Walk(Request + "\n" + tail, WalkKit.Profile(profile));
+            using WalkResult r = WalkKit.Walk(Request + "\n" + tail, TestProfiles.ByName(profile));
             r.AssertPayloadFailure(RpcParseStatus.TrailingContent, Request.Length + 1);
         }
     }
@@ -33,9 +32,9 @@ public sealed class RequestWalkPayloadTests
     public void BomOnlyBody_IsPayloadEmptyInEveryProfile(string profile)
     {
         // PayloadEmpty (1) outranks BomNotAllowed (10), §6.8.
-        using WalkResult bomOnly = WalkKit.Walk([0xEF, 0xBB, 0xBF], WalkKit.Profile(profile));
+        using WalkResult bomOnly = WalkKit.Walk([0xEF, 0xBB, 0xBF], TestProfiles.ByName(profile));
         bomOnly.AssertPayloadFailure(RpcParseStatus.PayloadEmpty, 0);
-        using WalkResult bomSpace = WalkKit.Walk([0xEF, 0xBB, 0xBF, (byte)' ', (byte)'\n'], WalkKit.Profile(profile));
+        using WalkResult bomSpace = WalkKit.Walk([0xEF, 0xBB, 0xBF, (byte)' ', (byte)'\n'], TestProfiles.ByName(profile));
         bomSpace.AssertPayloadFailure(RpcParseStatus.PayloadEmpty, 0);
     }
 
@@ -44,8 +43,8 @@ public sealed class RequestWalkPayloadTests
     [DataRow("Compatible")]
     public void BomTwice_TheSecondIsInvalidJson(string profile)
     {
-        byte[] payload = [0xEF, 0xBB, 0xBF, 0xEF, 0xBB, 0xBF, .. WalkKit.Utf8(Request)];
-        using WalkResult r = WalkKit.Walk(payload, WalkKit.Profile(profile));
+        byte[] payload = [0xEF, 0xBB, 0xBF, 0xEF, 0xBB, 0xBF, .. TestPayloads.Utf8(Request)];
+        using WalkResult r = WalkKit.Walk(payload, TestProfiles.ByName(profile));
         r.AssertPayloadFailure(profile == "Strict" ? RpcParseStatus.BomNotAllowed : RpcParseStatus.InvalidJson, profile == "Strict" ? 0 : 3);
     }
 
@@ -78,7 +77,7 @@ public sealed class RequestWalkPayloadTests
     [DataRow("[{\"id\":{\"method\":\"eth_call\"},\"method\":\"eth_sendRawTransaction\",\"params\":[\"0x02\"]}]", RpcParseStatus.Success, 1)]
     public void BatchRoot_IsWalkedAsABatch(string json, RpcParseStatus status, int count)
     {
-        using WalkResult r = WalkKit.Walk(json, WalkKit.Permissive);
+        using WalkResult r = WalkKit.Walk(json, TestProfiles.Permissive);
         Assert.IsTrue(r.Envelope.IsBatch);
         Assert.AreEqual(status, r.Error.Status);
         Assert.AreEqual(count, r.Envelope.Count);
@@ -90,7 +89,7 @@ public sealed class RequestWalkPayloadTests
     [DataRow("[1] x", RpcParseStatus.TrailingContent)]
     public void BatchRoot_StillGetsItsSyntaxStatus(string json, RpcParseStatus status)
     {
-        using WalkResult r = WalkKit.Walk(json, WalkKit.Permissive);
+        using WalkResult r = WalkKit.Walk(json, TestProfiles.Permissive);
         Assert.IsTrue(r.Envelope.IsBatch);
         int offset = status == RpcParseStatus.TrailingContent ? json.IndexOf('x', StringComparison.Ordinal)
             : json.EndsWith(']') ? json.Length - 1 : json.Length;
@@ -107,22 +106,22 @@ public sealed class RequestWalkPayloadTests
     [TestMethod]
     public void SyntaxErrors_ExposeNoMessageAndNoId()
     {
-        byte[] badUtf8 = [.. WalkKit.Utf8("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"a\",\"params\":[\""), 0xFF, .. WalkKit.Utf8("\"]}")];
+        byte[] badUtf8 = [.. TestPayloads.Utf8("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"a\",\"params\":[\""), 0xFF, .. TestPayloads.Utf8("\"]}")];
         (byte[] Payload, RpcParseStatus Status)[] vectors =
         [
             (badUtf8, RpcParseStatus.InvalidUtf8),
-            (WalkKit.Utf8("""{"jsonrpc":"2.0","id":7,"method":"a","params":[1,}"""), RpcParseStatus.InvalidJson),
-            (WalkKit.Utf8("""{"jsonrpc":"2.0","id":7,"method":"a","params":[1"""), RpcParseStatus.InvalidJson),
-            (WalkKit.Utf8("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"a\",\"params\":" + WalkKit.Nest(40) + "}"), RpcParseStatus.DepthExceeded),
-            (WalkKit.Utf8("""{"jsonrpc":"2.0","id":7,"method":"a"} 7"""), RpcParseStatus.TrailingContent),
-            ([0xEF, 0xBB, 0xBF, .. WalkKit.Utf8("""{"jsonrpc":"2.0","id":7,"method":"a"}""")], RpcParseStatus.BomNotAllowed),
+            (TestPayloads.Utf8("""{"jsonrpc":"2.0","id":7,"method":"a","params":[1,}"""), RpcParseStatus.InvalidJson),
+            (TestPayloads.Utf8("""{"jsonrpc":"2.0","id":7,"method":"a","params":[1"""), RpcParseStatus.InvalidJson),
+            (TestPayloads.Utf8("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"a\",\"params\":" + WalkKit.Nest(40) + "}"), RpcParseStatus.DepthExceeded),
+            (TestPayloads.Utf8("""{"jsonrpc":"2.0","id":7,"method":"a"} 7"""), RpcParseStatus.TrailingContent),
+            ([0xEF, 0xBB, 0xBF, .. TestPayloads.Utf8("""{"jsonrpc":"2.0","id":7,"method":"a"}""")], RpcParseStatus.BomNotAllowed),
         ];
 
         foreach ((byte[] payload, RpcParseStatus status) in vectors)
         {
-            foreach (RpcParserOptions options in new[] { WalkKit.Strict, WalkKit.Compatible, WalkKit.Permissive })
+            foreach (RpcParserOptions options in new[] { TestProfiles.Strict, TestProfiles.Compatible, TestProfiles.Permissive })
             {
-                if (status == RpcParseStatus.BomNotAllowed && options != WalkKit.Strict)
+                if (status == RpcParseStatus.BomNotAllowed && options != TestProfiles.Strict)
                 {
                     continue;
                 }
@@ -138,9 +137,9 @@ public sealed class RequestWalkPayloadTests
     [TestMethod]
     public void InvalidJsonOffsets_AreAbsoluteAfterABomAndLeadingWhitespace()
     {
-        byte[] payload = [0xEF, 0xBB, 0xBF, .. WalkKit.Utf8("""  {"jsonrpc":"2.0","id":1,"method":"a","params":[01]}""")];
-        using WalkResult r = WalkKit.Walk(payload, WalkKit.Compatible);
-        r.AssertPayloadFailure(RpcParseStatus.InvalidJson, WalkKit.OffsetOf(payload, "01") + 1);
+        byte[] payload = [0xEF, 0xBB, 0xBF, .. TestPayloads.Utf8("""  {"jsonrpc":"2.0","id":1,"method":"a","params":[01]}""")];
+        using WalkResult r = WalkKit.Walk(payload, TestProfiles.Compatible);
+        r.AssertPayloadFailure(RpcParseStatus.InvalidJson, TestPayloads.OffsetOf(payload, "01") + 1);
     }
 
     [TestMethod]
@@ -229,9 +228,9 @@ public sealed class RequestWalkPayloadTests
     [TestMethod]
     public void WalkLeavesNoRentedStorageAndTheBudgetReturnsToZero()
     {
-        var pool = EnvelopeTestKit.NewPool();
+        var pool = NewPool();
         string keys = string.Join(",", Enumerable.Range(0, 60).Select(i => $"\"{new string('k', 200)}{i}\":0"));
-        using (WalkResult r = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"\\u0061\",\"params\":[{" + keys + "}]}", WalkKit.Compatible, pool))
+        using (WalkResult r = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"\\u0061\",\"params\":[{" + keys + "}]}", TestProfiles.Compatible, pool))
         {
             r.AssertSuccess();
             Assert.IsGreaterThan(0L, pool.OutstandingBytes, "payload and arena are held until disposal");

@@ -74,6 +74,8 @@ public sealed class RpcParserOptionsTests
         Assert.IsFalse((RpcParserOptions.Default with { Limits = default }).IsValid);
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
+    [DoNotParallelize]
     public void IsValid_OnInvalidInput_AllocatesNothing()
     {
         RpcParserOptions[] invalid =
@@ -89,30 +91,32 @@ public sealed class RpcParserOptionsTests
             _ = options.IsValid;
         }
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
         int validCount = 0;
-        foreach (RpcParserOptions options in invalid)
+        long allocated = Allocations.OnThisThread(() =>
         {
-            validCount += options.IsValid ? 1 : 0;
-        }
-
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            validCount = 0;
+            foreach (RpcParserOptions options in invalid)
+            {
+                validCount += options.IsValid ? 1 : 0;
+            }
+        });
 
         Assert.AreEqual(0, validCount);
-        Assert.AreEqual(0, allocated);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
+    [DoNotParallelize]
     public void IsValid_AllocatesNothing()
     {
         RpcParserOptions options = RpcParserOptions.ResponseDefault with { Dialect = RpcDialect.Geth, Profile = RpcProfile.Permissive };
         _ = options.IsValid;
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        bool valid = options.IsValid;
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        bool valid = false;
+        long allocated = Allocations.OnThisThread(() => valid = options.IsValid);
 
         Assert.IsTrue(valid);
-        Assert.AreEqual(0, allocated);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
     }
 }

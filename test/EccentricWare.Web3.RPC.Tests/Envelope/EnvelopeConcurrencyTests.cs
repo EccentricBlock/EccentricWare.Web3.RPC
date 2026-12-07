@@ -85,10 +85,15 @@ public sealed class EnvelopeConcurrencyTests
     {
         // Capacity 1: the writer gets the same state back on every iteration, so readers holding the previous handle
         // race directly against its re-population. Every value a reader gets back must belong to its own marker.
+        // A fixed number of recycles, so the coverage does not depend on the machine's speed. The time limit is only a
+        // safety bound (about 0.7 s is typical in Release), and reaching it fails the test rather than cutting it short.
+        const int Markers = 400_000;
+        TimeSpan safetyBound = TimeSpan.FromSeconds(60);
         RpcBufferPool pool = new(poisonReturnedBuffers: true, smallPool: ArrayPool<byte>.Create(), envelopeStateCapacity: 1);
         int readers = Math.Max(3, Environment.ProcessorCount - 1);
         Holder? current = null;
         bool stop = false;
+        int written = 0;
         long reads = 0;
         long stale = 0;
         long violations = 0;
@@ -98,12 +103,13 @@ public sealed class EnvelopeConcurrencyTests
         {
             Stopwatch clock = Stopwatch.StartNew();
             Random random = new(17);
-            for (int marker = 1; marker <= 400_000 && clock.Elapsed < TimeSpan.FromSeconds(4); marker++)
+            for (int marker = 1; marker <= Markers && clock.Elapsed < safetyBound; marker++)
             {
                 RpcEnvelope envelope = Populate(pool, marker);
                 Volatile.Write(ref current, new Holder(envelope, marker));
                 Thread.SpinWait(random.Next(40));
                 envelope.Dispose();
+                written = marker;
             }
 
             Volatile.Write(ref stop, true);
@@ -160,6 +166,7 @@ public sealed class EnvelopeConcurrencyTests
             Assert.IsTrue(thread.Join(Timeout), "a reader hung");
         }
 
+        Assert.AreEqual(Markers, written, $"the writer stopped at the {safetyBound.TotalSeconds} s safety bound");
         Assert.AreEqual(0, Interlocked.Read(ref violations), Volatile.Read(ref firstViolation));
         Assert.IsGreaterThan(0, Interlocked.Read(ref reads), "no read completed");
         Assert.IsGreaterThan(0, Interlocked.Read(ref stale), "no read hit a recycled state, so the test proved nothing");

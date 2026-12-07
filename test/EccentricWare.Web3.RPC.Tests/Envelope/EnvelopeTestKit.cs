@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Collections.Concurrent;
 using System.Text;
 using EccentricWare.Web3.RPC.Buffers;
 using EccentricWare.Web3.RPC.Fields;
@@ -29,9 +28,6 @@ internal static class EnvelopeTestKit
     private static readonly JsonRange BlockTagRange = RangeOf(SinglePayload, "\"latest\"");
     private static readonly JsonRange MethodRange = RangeOf(SinglePayload, "eth_call");
     private static readonly JsonRange IdRange = RangeOf(SinglePayload, "42");
-
-    public static RpcBufferPool NewPool(ArrayPool<byte>? smallPool = null, long budget = long.MaxValue, int capacity = 8, bool poison = true) =>
-        new(poisonReturnedBuffers: poison, smallPool: smallPool, maxOutstandingBytes: budget, envelopeStateCapacity: capacity);
 
     /// <summary>Rents a state and gives it a copy of <paramref name="payload"/> rented from <paramref name="pool"/>.</summary>
     public static EnvelopeState Rent(RpcBufferPool pool, ReadOnlySpan<byte> payload, int maxArenaBytes = DefaultMaxArenaBytes, RpcParseContext? context = null)
@@ -109,52 +105,6 @@ internal static class EnvelopeTestKit
     }
 }
 
-/// <summary>
-/// An array pool that tracks every array between rent and return, so a test can prove each rent is returned exactly
-/// once even when arrays are reused. Storage comes from a private configurable pool.
-/// </summary>
-internal sealed class TrackingArrayPool : ArrayPool<byte>
-{
-    private readonly ArrayPool<byte> _inner = Create(1 << 20, 4096);
-    private readonly ConcurrentDictionary<byte[], byte> _outstanding = new(ReferenceEqualityComparer.Instance);
-    private long _rents;
-    private long _returns;
-    private long _violations;
-
-    public long Rents => Interlocked.Read(ref _rents);
-
-    public long Returns => Interlocked.Read(ref _returns);
-
-    /// <summary>Arrays handed out while still outstanding, plus returns of arrays that were not outstanding.</summary>
-    public long Violations => Interlocked.Read(ref _violations);
-
-    public int Outstanding => _outstanding.Count;
-
-    public override byte[] Rent(int minimumLength)
-    {
-        byte[] array = _inner.Rent(minimumLength);
-        if (!_outstanding.TryAdd(array, 0))
-        {
-            Interlocked.Increment(ref _violations);
-        }
-
-        Interlocked.Increment(ref _rents);
-        return array;
-    }
-
-    public override void Return(byte[] array, bool clearArray = false)
-    {
-        // Removed before the hand-back, so a racing renter of the same array cannot see it as still outstanding.
-        if (!_outstanding.TryRemove(array, out _))
-        {
-            Interlocked.Increment(ref _violations);
-        }
-
-        Interlocked.Increment(ref _returns);
-        _inner.Return(array, clearArray);
-    }
-}
-
 /// <summary>An <see cref="IBufferWriter{T}"/> that runs caller code inside <see cref="GetSpan"/>, as a re-entrant writer can.</summary>
 internal sealed class ReentrantWriter(Action onGetSpan, int bufferLength = 256) : IBufferWriter<byte>
 {
@@ -174,18 +124,4 @@ internal sealed class ReentrantWriter(Action onGetSpan, int bufferLength = 256) 
         onGetSpan();
         return Buffer;
     }
-}
-
-/// <summary>An <see cref="IBufferWriter{T}"/> that breaks its contract by returning a span shorter than asked.</summary>
-internal sealed class ShortSpanWriter : IBufferWriter<byte>
-{
-    private readonly byte[] _buffer = new byte[2];
-
-    public int Advanced { get; private set; }
-
-    public void Advance(int count) => Advanced += count;
-
-    public Memory<byte> GetMemory(int sizeHint = 0) => _buffer;
-
-    public Span<byte> GetSpan(int sizeHint = 0) => _buffer;
 }

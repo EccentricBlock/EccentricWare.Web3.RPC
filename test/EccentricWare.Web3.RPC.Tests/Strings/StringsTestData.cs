@@ -1,12 +1,8 @@
-using System.Text;
 
 namespace EccentricWare.Web3.RPC.Tests.Strings;
 
 internal static class StringsTestData
 {
-    // Raw JSON key content keeps its backslashes: write Utf8("t\\u006f") or Utf8(@"a\n") for the escaped key text.
-    public static byte[] Utf8(string text) => Encoding.UTF8.GetBytes(text);
-
     public static string Hex(ReadOnlySpan<byte> bytes) => Convert.ToHexString(bytes);
 
     // Appendix B known-key tables.

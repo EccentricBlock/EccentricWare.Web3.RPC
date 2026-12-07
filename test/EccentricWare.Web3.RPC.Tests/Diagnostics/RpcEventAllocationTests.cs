@@ -12,6 +12,7 @@ public sealed class RpcEventAllocationTests
     private const int Iterations = 10_000;
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void DisabledHub_IsEnabledAndEmit_AllocateNothing()
     {
         RpcEventHub hub = RpcEventHub.Disabled;
@@ -28,6 +29,7 @@ public sealed class RpcEventAllocationTests
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void NoOpSink_DeliveredEmit_AllocatesNothing()
     {
         var sink = new CountingSink();
@@ -44,6 +46,7 @@ public sealed class RpcEventAllocationTests
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void NoOpSink_RateLimitedAndSuppressedEmits_AllocateNothing()
     {
         var time = new ManualTimeProvider();
@@ -64,6 +67,7 @@ public sealed class RpcEventAllocationTests
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void NoOpSink_UnlistedNameEscaping_AllocatesNothing()
     {
         RpcEventHub hub = new RpcEventHub.Builder().AddSink(new CountingSink()).IncludeUnlistedMethodNames(true).SetRateLimit(0).Build();
@@ -78,6 +82,7 @@ public sealed class RpcEventAllocationTests
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void ThrowingSink_FaultPathAfterFirstThrow_AllocatesOnlyTheRuntimeExceptionCost()
     {
         // Throwing is the consumer's allocation (stack trace capture); this guards the hub's own path being bounded.
@@ -85,15 +90,22 @@ public sealed class RpcEventAllocationTests
         RpcEventHub hub = new RpcEventHub.Builder().AddSink(new ThrowingSink()).AddSink(new CountingSink()).UseTimeProvider(time).Build();
         hub.Emit(EventFactory.Consumer(level: RpcEventLevel.Error));
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        hub.Emit(EventFactory.Consumer(level: RpcEventLevel.Error));
-        long perFault = GC.GetAllocatedBytesForCurrentThread() - before;
+        // One window, not retried: a second emit would add a fault to the count asserted below.
+        long perFault;
+        using (GcFreeWindow window = GcFreeWindow.Open())
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            hub.Emit(EventFactory.Consumer(level: RpcEventLevel.Error));
+            perFault = GC.GetAllocatedBytesForCurrentThread() - before;
+            window.AssertHeld("one fault");
+        }
 
-        Assert.IsLessThan(4096, perFault, "one rethrown exception's stack trace, nothing per sink or per event");
+        Allocations.Check(() => Assert.IsLessThan(4096, perFault, "one rethrown exception's stack trace, nothing per sink or per event"));
         Assert.AreEqual(2, hub.SinkFaultCount);
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void FormatMessage_AllocatesNothing()
     {
         var e = new RpcEvent(RpcEventId.PayloadParsed, RpcEventLevel.Debug, RpcEventCategory.Parse)
@@ -115,21 +127,28 @@ public sealed class RpcEventAllocationTests
         char[] buffer = new char[512];
         Assert.IsGreaterThan(100, e.FormatMessage(buffer));
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < Iterations; i++)
+        // A manual window: the event is a ref struct, which a lambda cannot capture.
+        long allocated;
+        using (GcFreeWindow window = GcFreeWindow.Open())
         {
-            _ = e.FormatMessage(buffer);
-            _ = e.FormatMessage(buffer.AsSpan(0, 40));
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < Iterations; i++)
+            {
+                _ = e.FormatMessage(buffer);
+                _ = e.FormatMessage(buffer.AsSpan(0, 40));
+            }
+
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            window.AssertHeld("FormatMessage");
         }
 
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
     }
 
     private static void AssertNoAllocation(Action body)
     {
         body();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        body();
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        long allocated = Allocations.OnThisThread(body);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
     }
 }

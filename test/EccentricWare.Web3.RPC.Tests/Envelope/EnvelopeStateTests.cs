@@ -95,6 +95,8 @@ public sealed class EnvelopeStateTests
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
+    [DoNotParallelize]
     public void EachEnvelopeTable_SpillsExactlyPastItsInlineCapacity()
     {
         // Through EnvelopeState's own Add and Set members. A table's first spill allocates its pooled list, so on a fresh
@@ -278,15 +280,24 @@ public sealed class EnvelopeStateTests
 
         RpcBufferPool pool = NewPool();
         EnvelopeState state = Rent(pool, SinglePayload);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < inlineCapacity; i++)
+        // One window, not retried: the adds change the state.
+        long inline, spilled;
+        using (GcFreeWindow window = GcFreeWindow.Open())
         {
-            add(state, i);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < inlineCapacity; i++)
+            {
+                add(state, i);
+            }
+
+            inline = GC.GetAllocatedBytesForCurrentThread() - before;
+            add(state, inlineCapacity);
+            spilled = GC.GetAllocatedBytesForCurrentThread() - before;
+            window.AssertHeld(table);
         }
 
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before, $"{table}: the inline capacity allocates nothing");
-        add(state, inlineCapacity);
-        Assert.IsGreaterThan(0L, GC.GetAllocatedBytesForCurrentThread() - before, $"{table}: one past the inline capacity spills");
+        Allocations.Check(() => Assert.AreEqual(0, inline, $"{table}: the inline capacity allocates nothing"));
+        Allocations.Check(() => Assert.IsGreaterThan(0L, spilled, $"{table}: one past the inline capacity spills"));
         state.CreateEnvelope().Dispose();
         Assert.AreEqual(0, pool.OutstandingBytes);
     }

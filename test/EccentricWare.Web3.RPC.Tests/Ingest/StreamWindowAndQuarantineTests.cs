@@ -101,7 +101,7 @@ public sealed class StreamWindowAndQuarantineTests
     public async Task StreamIgnoringCancellation_CompletesAtTheDeadline_AndQuarantinesItsBuffer()
     {
         FakeTimeProvider time = new();
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small, capacity: 1);
         RpcOptions options = NewOptions(pool, ingest: DurationOnly, time: time);
         StubParseStep step = new();
@@ -121,7 +121,7 @@ public sealed class StreamWindowAndQuarantineTests
 
         // Quarantined: the stream can still write into the buffer, so it stays rented and charged, and the state stays out.
         byte[] quarantined = small.Rented.Single();
-        Assert.IsEmpty(small.Returned);
+        Assert.IsEmpty(small.Returns);
         Assert.IsGreaterThan(0L, pool.OutstandingBytes);
         Assert.AreEqual(0, pool.EnvelopeStates.Count);
 
@@ -296,7 +296,7 @@ public sealed class StreamWindowAndQuarantineTests
         ];
         foreach (Exception failure in failures)
         {
-            IngestRecordingPool small = new();
+            RecordingArrayPool<byte> small = new(recordRents: true);
             RpcBufferPool pool = NewPool(small, capacity: 1);
             StubParseStep step = new();
             ScriptedStream stream = new(Body(10), yieldEachRead: !synchronously) { Fail = i => i == 1 ? failure : null, FailSynchronously = synchronously };

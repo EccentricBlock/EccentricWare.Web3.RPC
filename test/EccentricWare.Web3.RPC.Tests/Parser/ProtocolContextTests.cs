@@ -1,8 +1,6 @@
 using System.Buffers;
 using EccentricWare.Web3.RPC.Buffers;
 using EccentricWare.Web3.RPC.Parsing;
-using EccentricWare.Web3.RPC.Tests.Envelope;
-using EccentricWare.Web3.RPC.Tests.Ingest;
 
 namespace EccentricWare.Web3.RPC.Tests.Parser;
 
@@ -23,9 +21,9 @@ public sealed class ProtocolContextTests
     public void MissingProtocol_ThrowsBeforeAnyRentReadOrEvent(Entry entry, RpcProtocol protocol)
     {
         var sink = new ParseEventSink();
-        RpcBufferPool pool = EnvelopeTestKit.NewPool();
+        RpcBufferPool pool = NewPool();
         RpcParser parser = ParserKit.Parser(pool: pool, events: ParseEventSink.Hub(sink));
-        byte[] payload = ParserKit.Utf8("""[{"jsonrpc":"2.0","id":1,"method":"eth_chainId"}]""");
+        byte[] payload = TestPayloads.Utf8("""[{"jsonrpc":"2.0","id":1,"method":"eth_chainId"}]""");
         RpcParseContext context = ParserKit.Context with { Protocol = protocol, ExchangeId = 0 };
         var stream = new ScriptedStream(payload);
         long outstanding = pool.OutstandingBytes;
@@ -65,7 +63,7 @@ public sealed class ProtocolContextTests
     {
         foreach (RpcProtocol protocol in new[] { RpcProtocol.Evm, RpcProtocol.Solana })
         {
-            using Parsed p = ParserKit.Parse(ParserKit.Parser(), ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"}"""), Entry.Span, ParserKit.Context with { Protocol = protocol });
+            using Parsed p = ParserKit.Parse(ParserKit.Parser(), TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"}"""), Entry.Span, ParserKit.Context with { Protocol = protocol });
             Assert.AreEqual(RpcParseStatus.Success, p.Status);
             Assert.AreEqual(protocol, p.Envelope.Protocol);
         }

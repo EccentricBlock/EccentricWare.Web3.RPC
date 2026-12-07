@@ -24,7 +24,7 @@ public sealed class BatchWalkTests
     {
         foreach (string json in new[] { "[]", "  [ \n ]  ", "[] x" })
         {
-            using Parsed p = ParserKit.Parse(json, ParserKit.Profile(profile));
+            using Parsed p = ParserKit.Parse(json, TestProfiles.ByName(profile));
             Assert.IsTrue(p.Envelope.IsBatch);
 
             // EmptyBatch (21) outranks TrailingContent (23) (§6.8).
@@ -42,7 +42,7 @@ public sealed class BatchWalkTests
     {
         foreach (string profile in new[] { "Strict", "Compatible", "Permissive" })
         {
-            using Parsed p = ParserKit.Parse(json, ParserKit.Profile(profile));
+            using Parsed p = ParserKit.Parse(json, TestProfiles.ByName(profile));
             Assert.AreEqual(status, p.Status);
             Assert.AreEqual(0, p.Count, "walked items are dropped: no id after a syntax error (§7.1)");
         }
@@ -55,7 +55,7 @@ public sealed class BatchWalkTests
     public void NonObjectItems_AreNotAnObjectItems_OutsideStrict(string profile)
     {
         const string Json = """[1, "a", null, true, [{"a":1,"a":2}], {"jsonrpc":"2.0","id":7,"method":"eth_chainId"}]""";
-        using Parsed p = ParserKit.Parse(Json, ParserKit.Profile(profile));
+        using Parsed p = ParserKit.Parse(Json, TestProfiles.ByName(profile));
         Assert.AreEqual(RpcParseStatus.Success, p.Returned);
         Assert.AreEqual(RpcParseStatus.Success, p.Envelope.Status);
         Assert.AreEqual(6, p.Count);
@@ -82,7 +82,7 @@ public sealed class BatchWalkTests
     [DataRow("[" + Call1 + ", \"x\", " + Call2 + "]", 1)]
     public void NonObjectItem_InStrict_IsInvalidItem(string json, int index)
     {
-        using Parsed p = ParserKit.Parse(json, ParserKit.Strict);
+        using Parsed p = ParserKit.Parse(json, TestProfiles.Strict);
         int itemStart = p.Envelope.GetMessageError(index).Offset;
         p.AssertBatchStatus(RpcParseStatus.InvalidItem, index, itemStart, p.Count);
         Assert.AreEqual(RpcMessageStatus.NotAnObject, p[index].Status);
@@ -99,7 +99,7 @@ public sealed class BatchWalkTests
             Assert.AreEqual(RpcMessageStatus.NotAnObject, p[1].Status);
         }
 
-        RpcParserOptions compatibleRejecting = ParserKit.Compatible with { Profile = RpcProfile.Compatible with { IsolateNonObjectBatchItems = false } };
+        RpcParserOptions compatibleRejecting = TestProfiles.Compatible with { Profile = RpcProfile.Compatible with { IsolateNonObjectBatchItems = false } };
         using (Parsed p = ParserKit.Parse(Json, compatibleRejecting))
         {
             p.AssertBatchStatus(RpcParseStatus.InvalidItem, 1, p.OffsetOf("2]"), 2);
@@ -111,7 +111,7 @@ public sealed class BatchWalkTests
     [DynamicData(nameof(Profiles))]
     public void SingleItemBatch_IsABatchWithOneMessage(string profile)
     {
-        using Parsed p = ParserKit.Parse("[" + Call1 + "]", ParserKit.Profile(profile));
+        using Parsed p = ParserKit.Parse("[" + Call1 + "]", TestProfiles.ByName(profile));
         Assert.AreEqual(RpcParseStatus.Success, p.Status);
         Assert.IsTrue(p.Envelope.IsBatch);
         Assert.AreEqual(1, p.Count);
@@ -126,7 +126,7 @@ public sealed class BatchWalkTests
     [DynamicData(nameof(Profiles))]
     public void NotificationOnlyBatch_IsAllNotifications(string profile)
     {
-        using Parsed p = ParserKit.Parse("[" + Note + "," + Note + "]", ParserKit.Profile(profile));
+        using Parsed p = ParserKit.Parse("[" + Note + "," + Note + "]", TestProfiles.ByName(profile));
         Assert.AreEqual(RpcParseStatus.Success, p.Status);
         Assert.AreEqual(2, p.Count);
         for (int i = 0; i < 2; i++)
@@ -143,7 +143,7 @@ public sealed class BatchWalkTests
     public void InvalidItem_FailsTheEnvelopeOnlyInStrict(string profile)
     {
         const string Json = "[" + Call1 + "," + BadMethod + "," + Note + "]";
-        using Parsed p = ParserKit.Parse(Json, ParserKit.Profile(profile));
+        using Parsed p = ParserKit.Parse(Json, TestProfiles.ByName(profile));
         int badOffset = p.OffsetOf("5}");
         if (profile == "Strict")
         {
@@ -167,13 +167,13 @@ public sealed class BatchWalkTests
     {
         // The same envelope keys in consecutive items are not duplicates; a repeat inside one item, at any depth, is.
         const string Json = "[" + Call1 + "," + Call2 + """,{"jsonrpc":"2.0","id":3,"method":"a","params":[{"x":1,"y":{"z":1,"z":2}}]}""" + "]";
-        using Parsed p = ParserKit.Parse(Json, ParserKit.Compatible);
+        using Parsed p = ParserKit.Parse(Json, TestProfiles.Compatible);
         Assert.AreEqual(RpcParseStatus.Success, p.Status);
         Assert.AreEqual(RpcMessageStatus.Success, p[0].Status);
         Assert.AreEqual(RpcMessageStatus.Success, p[1].Status);
         Assert.AreEqual((RpcMessageStatus.DuplicateKey, p.OffsetOf("\"z\"", 1)), p.Envelope.GetMessageError(2));
 
-        using Parsed member = ParserKit.Parse("""[{"jsonrpc":"2.0","id":1,"method":"a","method":"b"}]""", ParserKit.Compatible);
+        using Parsed member = ParserKit.Parse("""[{"jsonrpc":"2.0","id":1,"method":"a","method":"b"}]""", TestProfiles.Compatible);
         Assert.AreEqual(RpcMessageStatus.DuplicateMember, member[0].Status);
     }
 
@@ -182,7 +182,7 @@ public sealed class BatchWalkTests
     {
         string paramsArray = "[" + string.Join(",", Enumerable.Range(0, 17)) + "]";
         string json = "[" + Call1 + """,{"jsonrpc":"2.0","id":2,"params":""" + paramsArray + ""","method":"a"}]""";
-        using Parsed p = ParserKit.Parse(json, ParserKit.Compatible);
+        using Parsed p = ParserKit.Parse(json, TestProfiles.Compatible);
         Assert.AreEqual(RpcMessageFlags.DeferredExtraction, p[1].Flags & RpcMessageFlags.DeferredExtraction);
         Assert.AreEqual((RpcMessageStatus.ParamsLimitExceeded, p.OffsetOf("16]")), p.Envelope.GetMessageError(1));
         Assert.AreEqual(RpcMessageFlags.None, p[0].Flags & RpcMessageFlags.DeferredExtraction);
@@ -209,8 +209,8 @@ public sealed class BatchWalkTests
     [TestMethod]
     public void BomStrippedBatch_KeepsAbsoluteOffsets()
     {
-        byte[] payload = [0xEF, 0xBB, 0xBF, .. ParserKit.Utf8("[" + Call1 + "," + BadMethod + "]")];
-        using Parsed p = ParserKit.Parse(ParserKit.Parser(ParserKit.Compatible), payload);
+        byte[] payload = [0xEF, 0xBB, 0xBF, .. TestPayloads.Utf8("[" + Call1 + "," + BadMethod + "]")];
+        using Parsed p = ParserKit.Parse(ParserKit.Parser(TestProfiles.Compatible), payload);
         Assert.AreEqual(RpcEnvelopeFlags.BomStripped, p.Envelope.Flags & RpcEnvelopeFlags.BomStripped);
         Assert.AreEqual(new JsonRange(4, Call1.Length), p[0].Range);
         Assert.AreEqual((RpcMessageStatus.InvalidMethod, p.OffsetOf("5}")), p.Envelope.GetMessageError(1));
@@ -222,7 +222,7 @@ public sealed class BatchWalkTests
         const string Json = "[" + Call1 + "," + BadMethod + ",1," + Note + """,{"id":4},{"jsonrpc":"2.0","id":5,"result":1}]""";
         foreach (string profile in new[] { "Strict", "Compatible", "Permissive" })
         {
-            using Parsed p = ParserKit.Parse(Json, ParserKit.Profile(profile));
+            using Parsed p = ParserKit.Parse(Json, TestProfiles.ByName(profile));
             Assert.AreEqual(6, p.Count);
             for (int i = 0; i < p.Count; i++)
             {

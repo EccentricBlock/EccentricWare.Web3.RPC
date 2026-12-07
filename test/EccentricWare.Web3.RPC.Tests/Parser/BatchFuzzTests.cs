@@ -2,7 +2,6 @@ using System.Text;
 using EccentricWare.Web3.RPC.Buffers;
 using EccentricWare.Web3.RPC.Methods;
 using EccentricWare.Web3.RPC.Parsing;
-using EccentricWare.Web3.RPC.Tests.Envelope;
 using EccentricWare.Web3.RPC.Writing;
 
 namespace EccentricWare.Web3.RPC.Tests.Parser;
@@ -44,11 +43,11 @@ public sealed class BatchFuzzTests
 
     private static readonly RpcParserOptions[] Profiles =
     [
-        ParserKit.Strict,
-        ParserKit.Compatible,
-        ParserKit.Permissive with { Dialect = RpcDialect.Geth },
-        ParserKit.WithLimits(ParserKit.Compatible, l => l with { MaxBatchItems = 3, MaxIdBytes = 6, MaxMembersPerObject = 4, MaxDepth = 5, MaxParams = 2 }),
-        ParserKit.Compatible with { Profile = RpcProfile.Compatible with { AllowDuplicateBatchIds = false, IsolateNonObjectBatchItems = false } },
+        TestProfiles.Strict,
+        TestProfiles.Compatible,
+        TestProfiles.Permissive with { Dialect = RpcDialect.Geth },
+        TestProfiles.WithLimits(TestProfiles.Compatible, l => l with { MaxBatchItems = 3, MaxIdBytes = 6, MaxMembersPerObject = 4, MaxDepth = 5, MaxParams = 2 }),
+        TestProfiles.Compatible with { Profile = RpcProfile.Compatible with { AllowDuplicateBatchIds = false, IsolateNonObjectBatchItems = false } },
     ];
 
     private static readonly RpcParseStatus[] BatchStatuses = [RpcParseStatus.InvalidItem, RpcParseStatus.MixedBatch, RpcParseStatus.DuplicateId];
@@ -56,7 +55,7 @@ public sealed class BatchFuzzTests
     [TestMethod]
     public void HundredThousandBatchMutations_NeverThrow_StayInRange_AndAreDeterministic()
     {
-        RpcBufferPool pool = EnvelopeTestKit.NewPool();
+        RpcBufferPool pool = NewPool();
         RpcParser[] parsers = [.. Profiles.Select(p => ParserKit.Parser(p, pool))];
         int index = 0;
         var seen = new HashSet<RpcParseStatus>();
@@ -87,43 +86,8 @@ public sealed class BatchFuzzTests
         }
     }
 
-    internal static IEnumerable<byte[]> Mutations(int seed, int count)
-    {
-        var random = new Random(seed);
-        byte[][] seeds = [.. Seeds.Select(Encoding.UTF8.GetBytes)];
-        for (int n = 0; n < count; n++)
-        {
-            var bytes = new List<byte>(seeds[random.Next(seeds.Length)]);
-            int operations = random.Next(4);
-            for (int op = 0; op < operations; op++)
-            {
-                int at = random.Next(bytes.Count + 1);
-                switch (random.Next(6))
-                {
-                    case 0 when bytes.Count > 0:
-                        bytes[Math.Min(at, bytes.Count - 1)] = (byte)random.Next(256);
-                        break;
-                    case 1 when bytes.Count > 0:
-                        bytes.RemoveRange(Math.Min(at, bytes.Count - 1), Math.Min(1 + random.Next(6), bytes.Count - Math.Min(at, bytes.Count - 1)));
-                        break;
-                    case 2:
-                    case 3:
-                        bytes.InsertRange(at, Tokens[random.Next(Tokens.Length)]);
-                        break;
-                    case 4 when bytes.Count > 2:
-                        int from = random.Next(bytes.Count - 1);
-                        int length = 1 + random.Next(Math.Min(48, bytes.Count - from));
-                        bytes.InsertRange(at, bytes.GetRange(from, length));
-                        break;
-                    case 5 when bytes.Count > 2:
-                        bytes.RemoveRange(at, bytes.Count - at);
-                        break;
-                }
-            }
-
-            yield return [.. bytes];
-        }
-    }
+    internal static IEnumerable<byte[]> Mutations(int seed, int count) =>
+        SpliceMutations.Generate(seed, count, Seeds, Tokens, minOperations: 0, maxCopyLength: 48, minTruncateLength: 3);
 
     // Returns a fingerprint of everything the parse produced, after checking it.
     private static string ParseAndCheck(RpcParser parser, RpcParserOptions options, byte[] payload, Entry entry)

@@ -18,7 +18,7 @@ public sealed class StreamTimeLimitTests
     public async Task MaxReadDuration_StalledRead_GivesPayloadTimeout()
     {
         FakeTimeProvider time = new();
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small, capacity: 1);
         StubParseStep step = new();
         ScriptedStream stream = new(Body(10)) { StallAt = 1 };
@@ -137,7 +137,7 @@ public sealed class StreamTimeLimitTests
     [TestMethod]
     public async Task CallerCancellation_Throws_AndLeaksNothing()
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small, capacity: 1);
         StubParseStep step = new();
         using CancellationTokenSource caller = new();
@@ -158,7 +158,7 @@ public sealed class StreamTimeLimitTests
     [TestMethod]
     public async Task CallerCancellation_BeforeTheRead_ThrowsWithoutReading()
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         using CancellationTokenSource caller = new();
         await caller.CancelAsync();
         ScriptedStream stream = new(Body(10));
@@ -235,7 +235,7 @@ public sealed class StreamTimeLimitTests
     [DataRow(false, 4)]
     public async Task IOException_GivesPayloadAborted(bool synchronous, int failingRead)
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small, capacity: 1);
         StubParseStep step = new();
         ScriptedStream stream = new(Body(100_000), chunk: 9000)
@@ -257,7 +257,7 @@ public sealed class StreamTimeLimitTests
     [TestMethod]
     public async Task OtherStreamExceptions_ReachTheCaller_AndLeakNothing()
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small, capacity: 1);
         ScriptedStream stream = new(Body(100_000), chunk: 9000) { Fail = i => i == 3 ? new NotSupportedException("bug") : null };
 

@@ -1,6 +1,5 @@
 using EccentricWare.Web3.RPC.Diagnostics;
 using EccentricWare.Web3.RPC.Parsing;
-using EccentricWare.Web3.RPC.Tests.Envelope;
 
 namespace EccentricWare.Web3.RPC.Tests.Parser;
 
@@ -23,7 +22,7 @@ public sealed class BatchShapeAndIsolationTests
     [DataRow("Permissive", RpcParseStatus.Success)]
     public void ResponseShapedItemsOnly_AreNotMixed_AndFailOnTheirOwn(string profile, RpcParseStatus expected)
     {
-        using Parsed p = ParserKit.Parse("[" + Result + "," + Error + "," + MethodAndResult + "]", ParserKit.Profile(profile));
+        using Parsed p = ParserKit.Parse("[" + Result + "," + Error + "," + MethodAndResult + "]", TestProfiles.ByName(profile));
         Assert.AreEqual(expected, p.Status);
         Assert.AreEqual(3, p.Count);
 
@@ -46,7 +45,7 @@ public sealed class BatchShapeAndIsolationTests
     {
         foreach (string profile in new[] { "Compatible", "Permissive" })
         {
-            using Parsed p = ParserKit.Parse(json, ParserKit.Profile(profile));
+            using Parsed p = ParserKit.Parse(json, TestProfiles.ByName(profile));
             p.AssertBatchStatus(RpcParseStatus.MixedBatch, index, p.OffsetOf(member), 2);
         }
 
@@ -59,7 +58,7 @@ public sealed class BatchShapeAndIsolationTests
     public void ItemsWithNeitherShape_DoNotMakeABatchMixed()
     {
         // A method-less, result-less item and a non-object item are neither requests nor responses.
-        using Parsed p = ParserKit.Parse("[" + Result + ",{\"jsonrpc\":\"2.0\",\"id\":5},7]", ParserKit.Compatible);
+        using Parsed p = ParserKit.Parse("[" + Result + ",{\"jsonrpc\":\"2.0\",\"id\":5},7]", TestProfiles.Compatible);
         Assert.AreEqual(RpcParseStatus.Success, p.Status);
     }
 
@@ -67,9 +66,9 @@ public sealed class BatchShapeAndIsolationTests
     public void FailingObjectItem_FollowsIsolateFailingBatchItems_Only()
     {
         const string Json = "[" + Call + """,{"jsonrpc":"2.0","id":2,"method":5}]""";
-        RpcParserOptions strictIsolating = ParserKit.Strict with { Profile = RpcProfile.Strict with { IsolateFailingBatchItems = true } };
-        RpcParserOptions compatibleRejecting = ParserKit.Compatible with { Profile = RpcProfile.Compatible with { IsolateFailingBatchItems = false } };
-        RpcParserOptions compatibleNoNonObject = ParserKit.Compatible with { Profile = RpcProfile.Compatible with { IsolateNonObjectBatchItems = false } };
+        RpcParserOptions strictIsolating = TestProfiles.Strict with { Profile = RpcProfile.Strict with { IsolateFailingBatchItems = true } };
+        RpcParserOptions compatibleRejecting = TestProfiles.Compatible with { Profile = RpcProfile.Compatible with { IsolateFailingBatchItems = false } };
+        RpcParserOptions compatibleNoNonObject = TestProfiles.Compatible with { Profile = RpcProfile.Compatible with { IsolateNonObjectBatchItems = false } };
 
         using (Parsed p = ParserKit.Parse(Json, strictIsolating))
         {
@@ -92,9 +91,9 @@ public sealed class BatchShapeAndIsolationTests
     public void NonObjectItem_FollowsIsolateNonObjectBatchItems_Only()
     {
         const string Json = "[" + Call + ",null]";
-        RpcParserOptions strictIsolatingNonObjects = ParserKit.Strict with { Profile = RpcProfile.Strict with { IsolateNonObjectBatchItems = true } };
-        RpcParserOptions compatibleNoNonObject = ParserKit.Compatible with { Profile = RpcProfile.Compatible with { IsolateNonObjectBatchItems = false } };
-        RpcParserOptions compatibleRejectingFailures = ParserKit.Compatible with { Profile = RpcProfile.Compatible with { IsolateFailingBatchItems = false } };
+        RpcParserOptions strictIsolatingNonObjects = TestProfiles.Strict with { Profile = RpcProfile.Strict with { IsolateNonObjectBatchItems = true } };
+        RpcParserOptions compatibleNoNonObject = TestProfiles.Compatible with { Profile = RpcProfile.Compatible with { IsolateNonObjectBatchItems = false } };
+        RpcParserOptions compatibleRejectingFailures = TestProfiles.Compatible with { Profile = RpcProfile.Compatible with { IsolateFailingBatchItems = false } };
 
         using (Parsed p = ParserKit.Parse(Json, strictIsolatingNonObjects))
         {
@@ -129,12 +128,12 @@ public sealed class BatchShapeAndIsolationTests
     {
         // Sweep the budget so some run passes ingest and is refused only the batch id table; every refusal, wherever
         // it happens, must come with a default envelope and leave nothing charged.
-        byte[] payload = ParserKit.Utf8("""[{"jsonrpc":"2.0","id":1,"method":"a"},{"jsonrpc":"2.0","id":1,"method":"b"}]""");
+        byte[] payload = TestPayloads.Utf8("""[{"jsonrpc":"2.0","id":1,"method":"a"},{"jsonrpc":"2.0","id":1,"method":"b"}]""");
 
         // The same length as one object, which needs no id table: where it ingests and the batch does not parse, the
         // refusal came from the walk.
         string single = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"x\":\"";
-        byte[] probe = ParserKit.Utf8(single + new string('p', payload.Length - single.Length - 2) + "\"}");
+        byte[] probe = TestPayloads.Utf8(single + new string('p', payload.Length - single.Length - 2) + "\"}");
         Assert.HasCount(payload.Length, probe);
         foreach (Entry entry in ParserKit.AllEntries)
         {
@@ -142,7 +141,7 @@ public sealed class BatchShapeAndIsolationTests
             for (long budget = 64; budget <= 40_000; budget += budget < 1_024 ? 8 : 512)
             {
                 var sink = new ParseEventSink();
-                global::EccentricWare.Web3.RPC.Buffers.RpcBufferPool pool = EnvelopeTestKit.NewPool(budget: budget);
+                global::EccentricWare.Web3.RPC.Buffers.RpcBufferPool pool = NewPool(budget: budget);
                 RpcParser parser = ParserKit.Parser(pool: pool, events: ParseEventSink.Hub(sink));
                 using (Parsed p = ParserKit.Parse(parser, payload, entry))
                 {
@@ -155,7 +154,7 @@ public sealed class BatchShapeAndIsolationTests
                     Assert.AreEqual(1, sink.Events.Count(e => e.Id == RpcEventId.ResourceExhausted), "1006 still fires once");
                 }
 
-                using (Parsed ingestOnly = ParserKit.Parse(ParserKit.Parser(pool: EnvelopeTestKit.NewPool(budget: budget)), probe, entry))
+                using (Parsed ingestOnly = ParserKit.Parse(ParserKit.Parser(pool: NewPool(budget: budget)), probe, entry))
                 {
                     walkRefusalSeen |= ingestOnly.Status == RpcParseStatus.Success;
                 }

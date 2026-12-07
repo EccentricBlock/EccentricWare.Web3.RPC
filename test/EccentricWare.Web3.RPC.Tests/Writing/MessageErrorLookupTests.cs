@@ -38,7 +38,7 @@ public sealed class MessageErrorLookupTests
     [DynamicData(nameof(SingleMessages))]
     public void SingleFailedMessage_MatchesSection74AndTryWriteRejection(string json, string profile, RpcMessageStatus status, int code)
     {
-        using Parsed parsed = ParserKit.Parse(json, ParserKit.Profile(profile));
+        using Parsed parsed = ParserKit.Parse(json, TestProfiles.ByName(profile));
         Assert.AreEqual(RpcParseStatus.Success, parsed.Status);
         Assert.AreEqual(status, parsed[0].Status);
 
@@ -49,8 +49,8 @@ public sealed class MessageErrorLookupTests
     [TestMethod]
     public void InvalidEscapeContexts_GiveDifferentCodesAndMessages()
     {
-        using Parsed name = ParserKit.Parse("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"params\":[{\"\\uD800\":1}]}", ParserKit.Permissive);
-        using Parsed value = ParserKit.Parse("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_\\uD800call\"}", ParserKit.Permissive);
+        using Parsed name = ParserKit.Parse("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"params\":[{\"\\uD800\":1}]}", TestProfiles.Permissive);
+        using Parsed value = ParserKit.Parse("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_\\uD800call\"}", TestProfiles.Permissive);
 
         Assert.AreEqual(RpcMessageStatus.InvalidEscape, name[0].Status);
         Assert.AreEqual(RpcMessageStatus.InvalidEscape, value[0].Status);
@@ -75,7 +75,7 @@ public sealed class MessageErrorLookupTests
             "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"\\uD800\"}",
             "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"m\",\"params\":[{\"\\uD800\":1}]}",
             "null") + "]";
-        using Parsed parsed = ParserKit.Parse(json, ParserKit.Profile(profile));
+        using Parsed parsed = ParserKit.Parse(json, TestProfiles.ByName(profile));
 
         Assert.AreEqual(RpcMessageStatus.InvalidEscape, parsed[4].Status);
         Assert.AreEqual(RpcMessageStatus.InvalidEscape, parsed[5].Status);
@@ -106,7 +106,7 @@ public sealed class MessageErrorLookupTests
             [],
             [KeyValuePair.Create(RpcMessageStatus.InvalidEscape, "Bad escape"), KeyValuePair.Create(RpcMessageStatus.NotAnObject, "Not an object")]);
         string json = "[1," + "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"m\",\"params\":[{\"\\uD800\":1}]}," + "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"\\uD800\"}]";
-        using Parsed parsed = ParserKit.Parse(json, ParserKit.Permissive);
+        using Parsed parsed = ParserKit.Parse(json, TestProfiles.Permissive);
 
         Assert.AreEqual("Not an object", Encoding.UTF8.GetString(mapping.GetMessageUtf8(parsed.Envelope, 0)));
         Assert.AreEqual("Bad escape", Encoding.UTF8.GetString(mapping.GetMessageUtf8(parsed.Envelope, 1)));
@@ -117,7 +117,7 @@ public sealed class MessageErrorLookupTests
     [TestMethod]
     public void SuccessfulMessage_Throws()
     {
-        using Parsed parsed = ParserKit.Parse("""[{"jsonrpc":"2.0","id":1,"method":"a"},{"jsonrpc":"2.0","id":2}]""", ParserKit.Compatible);
+        using Parsed parsed = ParserKit.Parse("""[{"jsonrpc":"2.0","id":1,"method":"a"},{"jsonrpc":"2.0","id":2}]""", TestProfiles.Compatible);
         RpcEnvelope envelope = parsed.Envelope;
         Assert.AreEqual(RpcMessageStatus.Success, parsed[0].Status);
 
@@ -201,28 +201,23 @@ public sealed class MessageErrorLookupTests
     }
 }
 
-/// <summary>The per-message lookups allocate nothing (§5.7). Measured on the current thread; the class runs alone.</summary>
+/// <summary>The per-message lookups allocate nothing (§5.7). Measured on the current thread in a GC-free window; the class runs alone.</summary>
 [TestClass]
 [DoNotParallelize]
 public sealed class MessageErrorLookupAllocationTests
 {
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void Lookups_AllocateNothing()
     {
-        using Parsed parsed = ParserKit.Parse("[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"params\":[{\"\\uD800\":1}]},{\"jsonrpc\":\"2.0\",\"id\":2}]", ParserKit.Permissive);
+        using Parsed parsed = ParserKit.Parse("[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"params\":[{\"\\uD800\":1}]},{\"jsonrpc\":\"2.0\",\"id\":2}]", TestProfiles.Permissive);
         RpcEnvelope envelope = parsed.Envelope;
         RpcErrorMapping mapping = RpcErrorMapping.Default;
         long sum = Lookups(envelope, mapping, 10);
 
-        long least = long.MaxValue;
-        for (int attempt = 0; attempt < 3 && least != 0; attempt++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            sum += Lookups(envelope, mapping, 10_000);
-            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
-        }
+        long allocated = Allocations.OnThisThread(() => sum += Lookups(envelope, mapping, 10_000));
 
-        Assert.AreEqual(0, least);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
         Assert.AreNotEqual(0, sum);
     }
 

@@ -212,6 +212,8 @@ public sealed class RpcParserLimitsTests
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
+    [DoNotParallelize]
     public void IsValid_AllocatesNothing()
     {
         RpcParserLimits limits = RpcParserLimits.ResponseDefault;
@@ -221,16 +223,18 @@ public sealed class RpcParserLimitsTests
         _ = invalid.IsValid;
         _ = tooLarge.IsValid;
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        bool a = limits.IsValid;
-        bool b = invalid.IsValid;
-        bool c = tooLarge.IsValid;
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        bool a = false, b = true, c = true;
+        long allocated = Allocations.OnThisThread(() =>
+        {
+            a = limits.IsValid;
+            b = invalid.IsValid;
+            c = tooLarge.IsValid;
+        });
 
         Assert.IsTrue(a);
         Assert.IsFalse(b);
         Assert.IsFalse(c);
-        Assert.AreEqual(0, allocated);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
     }
 
     private static RpcParserLimits With(RpcParserLimits limits, string name, int value) => name switch

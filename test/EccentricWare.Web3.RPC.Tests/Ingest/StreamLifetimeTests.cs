@@ -100,7 +100,7 @@ public sealed class StreamLifetimeTests
     [DataRow(true)]
     public async Task ParseStepException_ReachesTheCaller_AndReleasesThePayload(bool yieldEachRead)
     {
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small, capacity: 1);
         StubParseStep step = new() { ParseFailure = new InvalidOperationException("walk bug") };
 
@@ -114,7 +114,7 @@ public sealed class StreamLifetimeTests
     [TestMethod]
     public async Task SuppliedPoolThatThrowsOnReturn_ReachesTheCaller_AndSettlesTheBudget()
     {
-        Buffers.RecordingArrayPool<byte> small = new() { ReturnFailure = new InvalidOperationException("pool bug") };
+        RecordingArrayPool<byte> small = new() { ReturnFailure = new InvalidOperationException("pool bug") };
         RpcBufferPool pool = NewPool(small, capacity: 1);
 
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await Complete(Read(new ScriptedStream(Body(6000)), null, NewOptions(pool, 5000), new StubParseStep())));
@@ -137,7 +137,7 @@ public sealed class StreamLifetimeTests
     public async Task EveryFailure_ReturnsEveryRentedArray(Failure failure, RpcParseStatus? expected, Type? exceptionType = null)
     {
         // ChainDall leak regression: the old reader leaked its rented array on failure paths.
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small, budget: failure == Failure.BudgetDuringGrowth ? 100_000 : long.MaxValue, capacity: 1);
         FakeTimeProvider time = new();
         RpcOptions options = NewOptions(pool, maxPayloadBytes: 200_000, time: time);
@@ -200,7 +200,7 @@ public sealed class StreamLifetimeTests
     {
         // The exception reaches the awaiting caller, not ReadAsync's own frame, and nothing stays armed.
         FakeTimeProvider time = new();
-        Buffers.RecordingArrayPool<byte> small = new() { RentFailure = new InvalidOperationException("pool bug") };
+        RecordingArrayPool<byte> small = new() { RentFailure = new InvalidOperationException("pool bug") };
         RpcBufferPool pool = NewPool(small, capacity: 1);
         ScriptedStream stream = new(Body(10));
 
@@ -243,7 +243,7 @@ public sealed class StreamLifetimeTests
     {
         // Change throws when arming and again when disarming; the first fault reaches the caller, and the state is released.
         FakeTimeProvider time = new();
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small, capacity: 1);
         RpcOptions options = NewOptions(pool, time: time);
         StubParseStep step = new();
@@ -263,7 +263,7 @@ public sealed class StreamLifetimeTests
     public async Task ClockWhoseTimerChangeThrowsOnlyWhenDisarming_FaultsTheValueTask_AndReleasesEverything()
     {
         FakeTimeProvider time = new();
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small, capacity: 1);
         RpcOptions options = NewOptions(pool, time: time);
         InvalidOperationException disarm = new("disarm");
@@ -281,7 +281,7 @@ public sealed class StreamLifetimeTests
     public async Task ClockWhoseGetTimestampThrows_FaultsTheValueTask_AndReleasesEverything(Type exceptionType)
     {
         FakeTimeProvider time = new();
-        IngestRecordingPool small = new();
+        RecordingArrayPool<byte> small = new(recordRents: true);
         RpcBufferPool pool = NewPool(small, capacity: 1);
         RpcOptions options = NewOptions(pool, time: time);
         Exception failure = (Exception)Activator.CreateInstance(exceptionType, "clock")!;
@@ -299,7 +299,7 @@ public sealed class StreamLifetimeTests
     [TestMethod]
     public async Task SuppliedPoolThatThrowsIOExceptionOnRent_PropagatesIt_NotPayloadAborted()
     {
-        Buffers.RecordingArrayPool<byte> small = new() { RentFailure = new IOException("pool bug") };
+        RecordingArrayPool<byte> small = new() { RentFailure = new IOException("pool bug") };
         RpcBufferPool pool = NewPool(small, capacity: 1);
 
         await Assert.ThrowsExactlyAsync<IOException>(async () => await Complete(Read(new ScriptedStream(Body(10)), null, NewOptions(pool), new StubParseStep())));
@@ -332,7 +332,7 @@ public sealed class StreamLifetimeTests
         Assert.AreEqual(1, time.LiveTimers);
     }
 
-    private static async Task AssertReleasedAndReusable(FakeTimeProvider time, IngestRecordingPool small, RpcBufferPool pool, RpcOptions options, Action heal)
+    private static async Task AssertReleasedAndReusable(FakeTimeProvider time, RecordingArrayPool<byte> small, RpcBufferPool pool, RpcOptions options, Action heal)
     {
         small.AssertEveryArrayReturnedOnce();
         Assert.AreEqual(0, pool.OutstandingBytes);

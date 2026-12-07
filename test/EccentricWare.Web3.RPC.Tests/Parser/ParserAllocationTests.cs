@@ -3,7 +3,6 @@ using System.Runtime.ExceptionServices;
 using EccentricWare.Web3.RPC.Buffers;
 using EccentricWare.Web3.RPC.Diagnostics;
 using EccentricWare.Web3.RPC.Parsing;
-using EccentricWare.Web3.RPC.Tests.Envelope;
 using EccentricWare.Web3.RPC.Tests.Ingest;
 
 namespace EccentricWare.Web3.RPC.Tests.Parser;
@@ -11,7 +10,7 @@ namespace EccentricWare.Web3.RPC.Tests.Parser;
 /// <summary>
 /// §5.7 and G5 through the public parser: after warm-up, a single call and a batch of 100 allocate nothing on every
 /// entry point, with events off and with every event delivered to a sink; and no input raises a first-chance exception.
-/// The class runs alone so the counters see only this work.
+/// The class runs alone; every measurement is a GC-free window (<see cref="Allocations"/>).
 /// </summary>
 [TestClass]
 [DoNotParallelize]
@@ -24,25 +23,25 @@ public sealed class ParserAllocationTests
 
     private static readonly (string Name, byte[] Payload)[] Vectors =
     [
-        ("single", ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"to":"0x0000000000000000000000000000000000000001","data":"0x70a08231"},"latest"]}""")),
-        ("batch of 100", ParserKit.Utf8(ParserKit.Batch(100, i => $$"""{"jsonrpc":"2.0","id":{{i}},"method":"eth_getBalance","params":["0x0000000000000000000000000000000000000001","latest"]}"""))),
-        ("batch of 100, duplicate and string ids", ParserKit.Utf8(ParserKit.Batch(100, i => $$"""{"jsonrpc":"2.0","id":"r{{i % 50}}","method":"eth_chainId"}"""))),
-        ("batch with invalid, response and non-object items", ParserKit.Utf8("""[{"jsonrpc":"2.0","id":1,"method":5},{"jsonrpc":"2.0","id":2,"result":1},null,{"jsonrpc":"2.0","params":[1],"method":"a"}]""")),
-        ("batch over the limit", ParserKit.Utf8(ParserKit.Batch(101))),
-        ("malformed batch", ParserKit.Utf8("[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\"},{\"jsonrpc\":")),
-        ("trailing content", ParserKit.Utf8("""[{"jsonrpc":"2.0","id":1,"method":"a"}] x""")),
+        ("single", TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"to":"0x0000000000000000000000000000000000000001","data":"0x70a08231"},"latest"]}""")),
+        ("batch of 100", TestPayloads.Utf8(ParserKit.Batch(100, i => $$"""{"jsonrpc":"2.0","id":{{i}},"method":"eth_getBalance","params":["0x0000000000000000000000000000000000000001","latest"]}"""))),
+        ("batch of 100, duplicate and string ids", TestPayloads.Utf8(ParserKit.Batch(100, i => $$"""{"jsonrpc":"2.0","id":"r{{i % 50}}","method":"eth_chainId"}"""))),
+        ("batch with invalid, response and non-object items", TestPayloads.Utf8("""[{"jsonrpc":"2.0","id":1,"method":5},{"jsonrpc":"2.0","id":2,"result":1},null,{"jsonrpc":"2.0","params":[1],"method":"a"}]""")),
+        ("batch over the limit", TestPayloads.Utf8(ParserKit.Batch(101))),
+        ("malformed batch", TestPayloads.Utf8("[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\"},{\"jsonrpc\":")),
+        ("trailing content", TestPayloads.Utf8("""[{"jsonrpc":"2.0","id":1,"method":"a"}] x""")),
         ("empty", []),
 
         // §5.7 malformed row (R1: 0 B) and the §17.6 MalformedInput classes, through every entry point.
-        ("truncated mid-string", ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"to":"0x00000000000000""")),
-        ("truncated after a colon", ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":""")),
-        ("truncated before the final brace", ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]""")),
-        ("trailing object", ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"}{"jsonrpc":"2.0","id":2,"method":"a"}""")),
-        ("bad utf-8 FF", [.. ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"""), 0xFF, .. ParserKit.Utf8("\"}")]),
-        ("overlong utf-8 C0 AF", [.. ParserKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"""), 0xC0, 0xAF, .. ParserKit.Utf8("\"}")]),
-        ("depth 33", ParserKit.Utf8("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"params\":" + Walk.WalkKit.Nest(32) + "}")),
-        ("depth 1000", ParserKit.Utf8("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"params\":" + Walk.WalkKit.Nest(999) + "}")),
-        ("syntax error in item 100", ParserKit.Utf8(ParserKit.Batch(99)[..^1] + ",{\"jsonrpc\":\"2.0\",\"id\":100,\"method\":}]")),
+        ("truncated mid-string", TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"to":"0x00000000000000""")),
+        ("truncated after a colon", TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":""")),
+        ("truncated before the final brace", TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]""")),
+        ("trailing object", TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"}{"jsonrpc":"2.0","id":2,"method":"a"}""")),
+        ("bad utf-8 FF", [.. TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"""), 0xFF, .. TestPayloads.Utf8("\"}")]),
+        ("overlong utf-8 C0 AF", [.. TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"a"""), 0xC0, 0xAF, .. TestPayloads.Utf8("\"}")]),
+        ("depth 33", TestPayloads.Utf8("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"params\":" + Walk.WalkKit.Nest(32) + "}")),
+        ("depth 1000", TestPayloads.Utf8("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"params\":" + Walk.WalkKit.Nest(999) + "}")),
+        ("syntax error in item 100", TestPayloads.Utf8(ParserKit.Batch(99)[..^1] + ",{\"jsonrpc\":\"2.0\",\"id\":100,\"method\":}]")),
     ];
 
     // The status each malformed vector must reach, so the allocation rows above measure the rejection path.
@@ -64,8 +63,10 @@ public sealed class ParserAllocationTests
     public static IEnumerable<object[]> Modes => [[false], [true]];
 
     // §18 4 MiB raw transaction through the stream entry point: progressive growth up to the limit, every growth buffer
-    // from the large pool. Measured across all threads, so a deadline timer or pool work elsewhere would count.
+    // from the large pool. Measured on this thread: every entry completes synchronously here (the stream never yields,
+    // and ParseOnce fails otherwise), and the library queues no work of its own, so all of the parse runs on this thread.
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     [DataRow(nameof(Entry.Span))]
     [DataRow(nameof(Entry.Borrowed))]
     [DataRow(nameof(Entry.Stream))]
@@ -78,9 +79,9 @@ public sealed class ParserAllocationTests
         const string Prefix = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_sendRawTransaction\",\"params\":[\"0x";
         const string Suffix = "\"]}";
         int digits = ((4 << 20) - Prefix.Length - Suffix.Length) & ~1;
-        byte[] payload = ParserKit.Utf8(Prefix + new string('a', digits) + Suffix);
+        byte[] payload = TestPayloads.Utf8(Prefix + new string('a', digits) + Suffix);
         Assert.HasCount(4 << 20, payload, "exactly the default request limit");
-        RpcBufferPool pool = EnvelopeTestKit.NewPool(capacity: 4, poison: false);
+        RpcBufferPool pool = NewPool(capacity: 4, poison: false);
         RpcParser parser = Parser(pool, sink: null);
         ScriptedStream stream = new(payload, chunk: 64 * 1024);
         ReadOnlySequence<byte> sequence = new(payload);
@@ -95,21 +96,16 @@ public sealed class ParserAllocationTests
             ParseFourMiB(parser, entry, payload, sequence, stream, declared);
         }
 
-        // shortcut: the minimum of N rounds can hide an intermittent allocation, assert every round once allocation
-        // measurement is isolated from other threads (§17.2).
-        long least = long.MaxValue;
-        for (int round = 0; round < 5 && least != 0; round++)
+        // Five rounds of ten parses in one window: 0 B in total means 0 B in every round.
+        long allocated = Allocations.OnThisThread(() =>
         {
-            long before = GC.GetTotalAllocatedBytes(precise: true);
-            for (int i = 0; i < 10; i++)
+            for (int i = 0; i < 50; i++)
             {
                 ParseFourMiB(parser, entry, payload, sequence, stream, declared);
             }
+        });
 
-            least = Math.Min(least, GC.GetTotalAllocatedBytes(precise: true) - before);
-        }
-
-        Assert.AreEqual(0, least);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
         Assert.AreEqual(0, pool.OutstandingBytes);
     }
 
@@ -129,13 +125,14 @@ public sealed class ParserAllocationTests
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     [DynamicData(nameof(Modes))]
     public void SyncEntryPoints_AllocateNothingAfterWarmUp(bool events)
     {
-        var sink = new CountingParseSink();
-        RpcBufferPool pool = EnvelopeTestKit.NewPool(capacity: 4);
+        var sink = new CountingSink();
+        RpcBufferPool pool = NewPool(capacity: 4);
         RpcParser parser = Parser(pool, events ? sink : null);
-        ReadOnlySequence<byte>[] segmented = [.. Vectors.Select(v => ParserKit.Segmented(v.Payload, 64))];
+        ReadOnlySequence<byte>[] segmented = [.. Vectors.Select(v => Sequences.Segmented(v.Payload, 64))];
         Entry[] entries = [Entry.Span, Entry.Sequence, Entry.MultiSegmentSequence, Entry.Borrowed, Entry.Stream];
         ScriptedStream[] streams = [.. Vectors.Select(v => new ScriptedStream(v.Payload, chunk: 4096))];
         for (int pass = 0; pass < 3; pass++)
@@ -154,68 +151,59 @@ public sealed class ParserAllocationTests
         {
             foreach (Entry entry in entries)
             {
-                // shortcut: the minimum of N rounds can hide an intermittent allocation, assert every round once allocation
-                // measurement is isolated from other threads (§17.2).
-                long least = long.MaxValue;
-                for (int round = 0; round < 3 && least != 0; round++)
+                // Three rounds of four parses in one window: 0 B in total means 0 B in every round.
+                (byte[] payload, ReadOnlySequence<byte> sequence, ScriptedStream stream) = (Vectors[v].Payload, segmented[v], streams[v]);
+                long allocated = Allocations.OnThisThread(() =>
                 {
-                    long before = GC.GetAllocatedBytesForCurrentThread();
-                    for (int i = 0; i < 4; i++)
+                    for (int i = 0; i < 12; i++)
                     {
-                        ParseOnce(parser, entry, Vectors[v].Payload, segmented[v], streams[v]);
+                        ParseOnce(parser, entry, payload, sequence, stream);
                     }
+                });
 
-                    least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
-                }
-
-                if (least != 0)
+                if (allocated != 0)
                 {
-                    failures.Add($"{Vectors[v].Name} via {entry}: {least} B");
+                    failures.Add($"{Vectors[v].Name} via {entry}: {allocated} B");
                 }
             }
         }
 
-        Assert.IsEmpty(failures, string.Join("; ", failures));
+        Allocations.Check(() => Assert.IsEmpty(failures, string.Join("; ", failures)));
         Assert.AreEqual(0, pool.OutstandingBytes);
         Assert.AreEqual(events, Interlocked.Read(ref sink.Count) > 0, "the events path ran");
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     [DynamicData(nameof(Modes))]
     public void YieldingStream_AllocatesNothingAfterWarmUp(bool events)
     {
-        var sink = new CountingParseSink();
-        RpcBufferPool pool = EnvelopeTestKit.NewPool(capacity: 4);
+        var sink = new CountingSink();
+        RpcBufferPool pool = NewPool(capacity: 4);
         RpcParser parser = Parser(pool, events ? sink : null);
-        // A fixed worker count, as in IngestAllocationTests: thread injection allocates (the thread, its queues and
-        // its thread-static storage), and would land inside the measured window.
-        ThreadPool.GetMinThreads(out int minWorkers, out int minIo);
-        ThreadPool.GetMaxThreads(out int maxWorkers, out int maxIo);
-        int fixedWorkers = Math.Max(minWorkers, Environment.ProcessorCount);
-        try
+        foreach ((string name, byte[] payload) in Vectors[..2])
         {
-            Assert.IsTrue(ThreadPool.SetMaxThreads(fixedWorkers, maxIo) && ThreadPool.SetMinThreads(fixedWorkers, minIo));
-            foreach ((string name, byte[] payload) in Vectors[..2])
-            {
-                var stream = new ScriptedStream(payload, chunk: 1024, yieldEachRead: true);
-                for (int warm = 0; warm < 3; warm++)
+            ScriptedStream[] stream = [new ScriptedStream(payload, chunk: 1024, yieldEachRead: true)];
+            using ConcurrentReadRounds rounds = new(
+                stream,
+                latch: null,
+                iterations: name == "single" ? 200 : 40,
+                _ => parser.ParseRequestAsync(stream[0], null, Allocating, CancellationToken.None),
+                (_, result) =>
                 {
-                    _ = Await(MeasureYielding(parser, stream, 20));
-                }
+                    bool success = result.IsPayloadSuccess;
+                    if (success)
+                    {
+                        result.Envelope.Dispose();
+                    }
 
-                var rounds = new List<long>();
-                for (int round = 0; round < 8 && !rounds.Contains(0); round++)
-                {
-                    rounds.Add(Await(MeasureYielding(parser, stream, name == "single" ? 200 : 40)));
-                }
+                    return success;
+                },
+                IngestTestKit.HangTimeout);
 
-                Assert.Contains(0L, rounds, $"{name}: bytes per round {string.Join(", ", rounds)}");
-            }
-        }
-        finally
-        {
-            ThreadPool.SetMaxThreads(maxWorkers, maxIo);
-            ThreadPool.SetMinThreads(minWorkers, minIo);
+            IReadOnlyList<long> measured = rounds.Run(warmUp: 3, measured: 3);
+
+            Allocations.Check(() => Assert.IsTrue(measured.All(bytes => bytes == 0), $"{name}: bytes per round {string.Join(", ", measured)}"));
         }
 
         Assert.AreEqual(0, pool.OutstandingBytes);
@@ -224,9 +212,9 @@ public sealed class ParserAllocationTests
     [TestMethod]
     public void NoInput_RaisesAFirstChanceException()
     {
-        var sink = new CountingParseSink();
-        RpcParser strict = Parser(EnvelopeTestKit.NewPool(), sink);
-        RpcParser compatible = new(ParserKit.Options(ParserKit.Compatible, EnvelopeTestKit.NewPool(), ParseEventSink.Hub(new ParseEventSink())), ParserKit.Registry);
+        var sink = new CountingSink();
+        RpcParser strict = Parser(NewPool(), sink);
+        RpcParser compatible = new(ParserKit.Options(TestProfiles.Compatible, NewPool(), ParseEventSink.Hub(new ParseEventSink())), ParserKit.Registry);
         _exceptionsOnThisThread = 0;
         AppDomain.CurrentDomain.FirstChanceException += Count;
         try
@@ -255,10 +243,10 @@ public sealed class ParserAllocationTests
         Assert.AreEqual(0, _exceptionsOnThisThread);
     }
 
-    private static RpcParser Parser(RpcBufferPool pool, CountingParseSink? sink)
+    private static RpcParser Parser(RpcBufferPool pool, CountingSink? sink)
     {
         RpcEventHub.Builder? hub = sink is null ? null : new RpcEventHub.Builder().AddSink(sink).SetRateLimit(0);
-        return new RpcParser(ParserKit.Options(ParserKit.Strict, pool, hub), ParserKit.Registry);
+        return new RpcParser(ParserKit.Options(TestProfiles.Strict, pool, hub), ParserKit.Registry);
     }
 
     private static void ParseFourMiB(RpcParser parser, Entry entry, byte[] payload, in ReadOnlySequence<byte> sequence, ScriptedStream stream, bool declared)
@@ -319,36 +307,6 @@ public sealed class ParserAllocationTests
         {
             envelope.Dispose();
         }
-    }
-
-    // The first await yields and allocates the method's box; only the loop after it is measured.
-    private static async Task<long> MeasureYielding(RpcParser parser, ScriptedStream stream, int iterations)
-    {
-        stream.Reset();
-        (await parser.ParseRequestAsync(stream, null, Allocating, CancellationToken.None)).Envelope.Dispose();
-        long before = GC.GetTotalAllocatedBytes(precise: true);
-        for (int i = 0; i < iterations; i++)
-        {
-            stream.Reset();
-            RpcParseResult result = await parser.ParseRequestAsync(stream, null, Allocating, CancellationToken.None);
-            result.Envelope.Dispose();
-        }
-
-        return GC.GetTotalAllocatedBytes(precise: true) - before;
-    }
-
-    // Polls rather than blocking: a blocking wait on an unfinished task allocates its wait event, which can land inside
-    // the window the worker is measuring.
-    private static long Await(Task<long> task)
-    {
-        long deadline = Environment.TickCount64 + (long)IngestTestKit.HangTimeout.TotalMilliseconds;
-        while (!task.IsCompleted)
-        {
-            Assert.IsLessThan(deadline, Environment.TickCount64, "the measured loop hung");
-            Thread.Sleep(1);
-        }
-
-        return task.GetAwaiter().GetResult();
     }
 
     private static void Count(object? sender, FirstChanceExceptionEventArgs e) => _exceptionsOnThisThread++;

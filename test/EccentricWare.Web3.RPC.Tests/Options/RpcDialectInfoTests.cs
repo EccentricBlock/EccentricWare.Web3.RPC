@@ -63,16 +63,20 @@ public sealed class RpcDialectInfoTests
         Assert.AreSame(RpcDialectInfo.For(RpcDialect.Unknown), RpcDialectInfo.For((RpcDialect)value));
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
+    [DoNotParallelize]
     public void For_AllocatesNothing()
     {
         _ = RpcDialectInfo.For(RpcDialect.Geth);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1_000; i++)
+        long allocated = Allocations.OnThisThread(() =>
         {
-            _ = RpcDialectInfo.For((RpcDialect)(i % 8));
-        }
+            for (int i = 0; i < 1_000; i++)
+            {
+                _ = RpcDialectInfo.For((RpcDialect)(i % 8));
+            }
+        });
 
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
     }
 }

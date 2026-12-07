@@ -23,8 +23,8 @@ public sealed class RequestWalkInvariantTests
     [DataRow(new byte[] { 0xE2, 0x82 })]
     public void I1_InvalidUtf8_InsideAString_IsInvalidUtf8AtTheFirstBadByte(byte[] bad)
     {
-        byte[] head = WalkKit.Utf8("""{"jsonrpc":"2.0","id":1,"method":"eth_call","params":["ab""");
-        byte[] payload = [.. head, .. bad, .. WalkKit.Utf8("\"]}")];
+        byte[] head = TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"eth_call","params":["ab""");
+        byte[] payload = [.. head, .. bad, .. TestPayloads.Utf8("\"]}")];
         using WalkResult r = WalkKit.Walk(payload);
         r.AssertPayloadFailure(RpcParseStatus.InvalidUtf8, head.Length);
     }
@@ -32,9 +32,9 @@ public sealed class RequestWalkInvariantTests
     [TestMethod]
     public void I1_InvalidUtf8_AfterAStrippedBom_KeepsAbsoluteOffsets()
     {
-        byte[] head = [0xEF, 0xBB, 0xBF, .. WalkKit.Utf8("""{"id":1,"method":"a""")];
-        byte[] payload = [.. head, 0xFF, .. WalkKit.Utf8("\"}")];
-        using WalkResult r = WalkKit.Walk(payload, WalkKit.Compatible);
+        byte[] head = [0xEF, 0xBB, 0xBF, .. TestPayloads.Utf8("""{"id":1,"method":"a""")];
+        byte[] payload = [.. head, 0xFF, .. TestPayloads.Utf8("\"}")];
+        using WalkResult r = WalkKit.Walk(payload, TestProfiles.Compatible);
         r.AssertPayloadFailure(RpcParseStatus.InvalidUtf8, head.Length);
     }
 
@@ -91,7 +91,7 @@ public sealed class RequestWalkInvariantTests
     public void I3_TrailingContent_IsRejectedAtItsFirstByte(string tail)
     {
         using WalkResult r = WalkKit.Walk(Call + tail);
-        int expected = WalkKit.Utf8(Call).Length + WalkKit.Utf8(tail).AsSpan().IndexOfAnyExcept(" \t\r\n"u8);
+        int expected = TestPayloads.Utf8(Call).Length + TestPayloads.Utf8(tail).AsSpan().IndexOfAnyExcept(" \t\r\n"u8);
         r.AssertPayloadFailure(RpcParseStatus.TrailingContent, expected);
     }
 
@@ -138,7 +138,7 @@ public sealed class RequestWalkInvariantTests
     public void I6_FoldedEnvelopeName_IsFoldedMemberNameInEveryProfileAndDialect(string key)
     {
         string json = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"" + key + "\":1}";
-        foreach (RpcParserOptions profile in new[] { WalkKit.Strict, WalkKit.Compatible, WalkKit.Permissive })
+        foreach (RpcParserOptions profile in new[] { TestProfiles.Strict, TestProfiles.Compatible, TestProfiles.Permissive })
         {
             foreach (RpcDialect dialect in new[] { RpcDialect.Unknown, RpcDialect.Geth })
             {
@@ -166,7 +166,7 @@ public sealed class RequestWalkInvariantTests
             Assert.IsTrue(strict.Flags.HasFlag(RpcMessageFlags.OpaqueFoldDuplicate));
         }
 
-        foreach (RpcParserOptions options in new[] { WalkKit.Compatible, WalkKit.Permissive })
+        foreach (RpcParserOptions options in new[] { TestProfiles.Compatible, TestProfiles.Permissive })
         {
             using WalkResult r = WalkKit.Walk(json, options);
             r.AssertSuccess(RpcMessageFlags.OpaqueFoldDuplicate);
@@ -188,7 +188,7 @@ public sealed class RequestWalkInvariantTests
     [DataRow("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"params\":[[{\"a\\uDBFF\\u0041\":1}]]}", "\"a\\uDBFF")]
     public void I8_InvalidEscapeInAMemberName_IsInvalidEscapeInNameContext(string json, string at)
     {
-        using WalkResult r = WalkKit.Walk(json, WalkKit.Permissive);
+        using WalkResult r = WalkKit.Walk(json, TestProfiles.Permissive);
         r.AssertMessage(RpcMessageStatus.InvalidEscape, at);
         Assert.IsTrue(r.State.IsMessageErrorInMemberName(0), "-32600 context (§7.4)");
         Assert.AreEqual("1", r.Id);
@@ -199,13 +199,13 @@ public sealed class RequestWalkInvariantTests
     {
         // 100 bytes is past the envelope matcher's 54-byte escaped limit, so only the duplicate set unescapes it.
         string key = new string('k', 100) + "\\uDC00";
-        using (WalkResult envelope = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"" + key + "\":1}", WalkKit.Permissive))
+        using (WalkResult envelope = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"" + key + "\":1}", TestProfiles.Permissive))
         {
             envelope.AssertMessage(RpcMessageStatus.InvalidEscape, "\"kkk");
             Assert.IsTrue(envelope.State.IsMessageErrorInMemberName(0));
         }
 
-        using WalkResult nested = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"params\":[{\"" + key + "\":1}]}", WalkKit.Permissive);
+        using WalkResult nested = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"params\":[{\"" + key + "\":1}]}", TestProfiles.Permissive);
         nested.AssertMessage(RpcMessageStatus.InvalidEscape, "\"kkk");
     }
 
@@ -214,9 +214,9 @@ public sealed class RequestWalkInvariantTests
     {
         string key = new string('k', 1100) + "\\uDC00";
         string json = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"params\":[{\"" + key + "\":1}]}";
-        using WalkResult r = WalkKit.Walk(json, WalkKit.Permissive);
+        using WalkResult r = WalkKit.Walk(json, TestProfiles.Permissive);
         r.AssertMessage(RpcMessageStatus.KeyTooLong, "\"kkk");
-        using WalkResult raised = WalkKit.Walk(json, WalkKit.With(WalkKit.Permissive, l => l with { MaxKeyBytes = 2048 }));
+        using WalkResult raised = WalkKit.Walk(json, TestProfiles.WithLimits(TestProfiles.Permissive, l => l with { MaxKeyBytes = 2048 }));
         raised.AssertMessage(RpcMessageStatus.InvalidEscape, "\"kkk");
     }
 
@@ -226,7 +226,7 @@ public sealed class RequestWalkInvariantTests
     [DataRow("{\"jsonrpc\":\"2\\uD800.0\",\"id\":1,\"method\":\"a\"}", "\"2\\uD800")]
     public void I8_InvalidEscapeInAnInterpretedValue_IsInvalidEscapeInValueContext(string json, string at)
     {
-        using WalkResult r = WalkKit.Walk(json, WalkKit.Permissive);
+        using WalkResult r = WalkKit.Walk(json, TestProfiles.Permissive);
         r.AssertMessage(RpcMessageStatus.InvalidEscape, at);
         Assert.IsFalse(r.State.IsMessageErrorInMemberName(0), "-32602 context (§7.4)");
     }
@@ -258,7 +258,7 @@ public sealed class RequestWalkInvariantTests
     [DataRow("false")]
     public void I9_NonScalarOrBooleanId_IsInvalidId(string id)
     {
-        using WalkResult r = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"a\"}", WalkKit.Permissive);
+        using WalkResult r = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"a\"}", TestProfiles.Permissive);
         r.AssertMessage(RpcMessageStatus.InvalidId, id);
         Assert.AreEqual(string.Empty, r.Id);
         Assert.AreEqual(RpcMessageKind.Invalid, r.Message.Kind);
@@ -272,7 +272,7 @@ public sealed class RequestWalkInvariantTests
     [DataRow("[\"eth_call\"]")]
     public void I9_NonStringMethod_IsInvalidMethod(string method)
     {
-        using WalkResult r = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":" + method + "}", WalkKit.Permissive);
+        using WalkResult r = WalkKit.Walk("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":" + method + "}", TestProfiles.Permissive);
         r.AssertMessage(RpcMessageStatus.InvalidMethod, r.OffsetOf(method));
         Assert.AreEqual(string.Empty, r.Method);
         Assert.AreEqual("7", r.Id, "The id's own token is valid, so it is exposed (§7.1).");
@@ -286,7 +286,7 @@ public sealed class RequestWalkInvariantTests
     {
         // §20 DR9: geth rejects an empty method. The third row reaches the member through an escaped name; a non-empty
         // escaped value always decodes to at least one byte, so the check runs on the decoded name.
-        foreach (RpcParserOptions options in new[] { WalkKit.Strict, WalkKit.Compatible, WalkKit.Permissive })
+        foreach (RpcParserOptions options in new[] { TestProfiles.Strict, TestProfiles.Compatible, TestProfiles.Permissive })
         {
             using WalkResult r = WalkKit.Walk(json, options);
             r.AssertMessage(RpcMessageStatus.InvalidMethod, "\"\"");
@@ -311,7 +311,7 @@ public sealed class RequestWalkInvariantTests
             missing.AssertMessage(RpcMessageStatus.MissingJsonRpc, 0);
         }
 
-        using (WalkResult compatible = WalkKit.Walk("""{"id":1,"method":""}""", WalkKit.Compatible))
+        using (WalkResult compatible = WalkKit.Walk("""{"id":1,"method":""}""", TestProfiles.Compatible))
         {
             compatible.AssertMessage(RpcMessageStatus.InvalidMethod, "\"\"");
         }
@@ -339,7 +339,7 @@ public sealed class RequestWalkInvariantTests
             Assert.AreEqual(2, strict.Envelope.Count);
         }
 
-        using WalkResult compatible = WalkKit.Walk(Mixed, WalkKit.Compatible);
+        using WalkResult compatible = WalkKit.Walk(Mixed, TestProfiles.Compatible);
         Assert.AreEqual(RpcParseStatus.MixedBatch, compatible.Error.Status);
         Assert.AreEqual(RpcParseStatus.MixedBatch, compatible.Envelope.Status);
         Assert.AreEqual(1, compatible.Error.MessageIndex);
@@ -355,7 +355,7 @@ public sealed class RequestWalkInvariantTests
     public void I12_ResultOrErrorInARequest_IsForbiddenMemberInEveryProfile(string member, string value)
     {
         string json = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\",\"" + member + "\":" + value + "}";
-        foreach (RpcParserOptions options in new[] { WalkKit.Strict, WalkKit.Compatible, WalkKit.Permissive })
+        foreach (RpcParserOptions options in new[] { TestProfiles.Strict, TestProfiles.Compatible, TestProfiles.Permissive })
         {
             using WalkResult r = WalkKit.Walk(json, options);
             r.AssertMessage(RpcMessageStatus.ForbiddenMember, "\"" + member + "\"");
@@ -373,7 +373,7 @@ public sealed class RequestWalkInvariantTests
     [TestMethod]
     public void I13_AsciiEnvelopeKeys_AreAcceptedUnderUnknown()
     {
-        using WalkResult r = WalkKit.Walk("""{"jsonrpc":"2.0","id":1,"method":"a","x-trace":1}""", WalkKit.Compatible);
+        using WalkResult r = WalkKit.Walk("""{"jsonrpc":"2.0","id":1,"method":"a","x-trace":1}""", TestProfiles.Compatible);
         r.AssertSuccess(RpcMessageFlags.UnknownMembers);
     }
 
@@ -385,7 +385,7 @@ public sealed class RequestWalkInvariantTests
     public void I13_NonAsciiEnvelopeKey_IsNonAsciiKeyUnderUnknownInEveryProfile(string key)
     {
         string json = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"" + key + "\":1}";
-        using (WalkResult compatible = WalkKit.Walk(json, WalkKit.Compatible))
+        using (WalkResult compatible = WalkKit.Walk(json, TestProfiles.Compatible))
         {
             compatible.AssertMessage(RpcMessageStatus.NonAsciiKey, "\"" + key + "\"");
         }

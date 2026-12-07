@@ -1,7 +1,6 @@
 using System.Text;
 using EccentricWare.Web3.RPC.Buffers;
 using EccentricWare.Web3.RPC.Parsing;
-using EccentricWare.Web3.RPC.Tests.Envelope;
 using EccentricWare.Web3.RPC.Writing;
 
 namespace EccentricWare.Web3.RPC.Tests.Walk;
@@ -41,16 +40,16 @@ public sealed class RequestWalkFuzzTests
 
     private static readonly RpcParserOptions[] Profiles =
     [
-        WalkKit.Strict,
-        WalkKit.Compatible,
-        WalkKit.Permissive with { Dialect = RpcDialect.Geth },
-        WalkKit.With(WalkKit.Compatible, l => l with { MaxMembersPerObject = 3, MaxParams = 2, MaxKeyBytes = 8, MaxIdBytes = 4, MaxMethodBytes = 6, MaxDepth = 5 }),
+        TestProfiles.Strict,
+        TestProfiles.Compatible,
+        TestProfiles.Permissive with { Dialect = RpcDialect.Geth },
+        TestProfiles.WithLimits(TestProfiles.Compatible, l => l with { MaxMembersPerObject = 3, MaxParams = 2, MaxKeyBytes = 8, MaxIdBytes = 4, MaxMethodBytes = 6, MaxDepth = 5 }),
     ];
 
     [TestMethod]
     public void HundredThousandMutations_NeverThrow_StayInRange_AndAreDeterministic()
     {
-        RpcBufferPool pool = EnvelopeTestKit.NewPool();
+        RpcBufferPool pool = NewPool();
         int index = 0;
         int successes = 0;
         foreach (byte[] payload in Mutations(Seed, 100_000))
@@ -80,43 +79,8 @@ public sealed class RequestWalkFuzzTests
         Assert.IsGreaterThan(1_000, successes, "The mutator still produces parseable messages.");
     }
 
-    internal static IEnumerable<byte[]> Mutations(int seed, int count)
-    {
-        var random = new Random(seed);
-        byte[][] seeds = [.. Seeds.Select(Encoding.UTF8.GetBytes)];
-        for (int n = 0; n < count; n++)
-        {
-            var bytes = new List<byte>(seeds[random.Next(seeds.Length)]);
-            int operations = 1 + random.Next(4);
-            for (int op = 0; op < operations; op++)
-            {
-                int at = random.Next(bytes.Count + 1);
-                switch (random.Next(6))
-                {
-                    case 0 when bytes.Count > 0:
-                        bytes[Math.Min(at, bytes.Count - 1)] = (byte)random.Next(256);
-                        break;
-                    case 1 when bytes.Count > 0:
-                        bytes.RemoveRange(Math.Min(at, bytes.Count - 1), Math.Min(1 + random.Next(6), bytes.Count - Math.Min(at, bytes.Count - 1)));
-                        break;
-                    case 2:
-                    case 3:
-                        bytes.InsertRange(at, Tokens[random.Next(Tokens.Length)]);
-                        break;
-                    case 4 when bytes.Count > 2:
-                        int from = random.Next(bytes.Count - 1);
-                        int length = 1 + random.Next(Math.Min(24, bytes.Count - from));
-                        bytes.InsertRange(at, bytes.GetRange(from, length));
-                        break;
-                    case 5:
-                        bytes.RemoveRange(at, bytes.Count - at);
-                        break;
-                }
-            }
-
-            yield return [.. bytes];
-        }
-    }
+    internal static IEnumerable<byte[]> Mutations(int seed, int count) =>
+        SpliceMutations.Generate(seed, count, Seeds, Tokens, minOperations: 1, maxCopyLength: 24, minTruncateLength: 0);
 
     // Returns a fingerprint of everything the walk produced, after checking every range.
     private static string WalkAndCheck(RpcBufferPool pool, byte[] payload, RpcParserOptions options, bool borrowed)

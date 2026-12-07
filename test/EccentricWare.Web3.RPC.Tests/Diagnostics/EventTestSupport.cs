@@ -3,28 +3,6 @@ using EccentricWare.Web3.RPC.Methods;
 
 namespace EccentricWare.Web3.RPC.Tests.Diagnostics;
 
-/// <summary>A clock that moves only when a test advances it. Timestamps tick at <see cref="TimeSpan.TicksPerSecond"/>.</summary>
-internal sealed class ManualTimeProvider : TimeProvider
-{
-    private long _timestamp = 1_000;
-    private long _utcTicks = new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero).UtcTicks;
-
-    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-
-    public override long GetTimestamp() => Interlocked.Read(ref _timestamp);
-
-    public override DateTimeOffset GetUtcNow() => new(Interlocked.Read(ref _utcTicks), TimeSpan.Zero);
-
-    public void Advance(TimeSpan by)
-    {
-        Interlocked.Add(ref _timestamp, by.Ticks);
-        Interlocked.Add(ref _utcTicks, by.Ticks);
-    }
-
-    /// <summary>Moves only the wall clock, as an NTP step or a manual clock change does.</summary>
-    public void StepWallClock(TimeSpan by) => Interlocked.Add(ref _utcTicks, by.Ticks);
-}
-
 /// <summary>An owned copy of an event, for assertions after delivery.</summary>
 internal sealed record RecordedEvent(
     string Sink,
@@ -97,16 +75,6 @@ internal sealed class ThrowingFilterSink : IRpcEventSink
     public void OnEvent(in RpcEvent e)
     {
     }
-}
-
-/// <summary>Counts events without allocating.</summary>
-internal sealed class CountingSink(RpcEventLevel minimumLevel = RpcEventLevel.Trace) : IRpcEventSink
-{
-    public long Count;
-
-    public bool IsEnabled(RpcEventLevel level, RpcEventCategory category) => level >= minimumLevel;
-
-    public void OnEvent(in RpcEvent e) => Interlocked.Increment(ref Count);
 }
 
 /// <summary>A sink whose interest can change after the hub is built.</summary>

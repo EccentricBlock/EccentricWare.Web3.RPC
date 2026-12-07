@@ -180,24 +180,10 @@ public sealed class RpcErrorWriterTests
     [TestMethod]
     public void ShortSpanFromAForeignWriter_ReturnsResourceExhausted()
     {
-        ShortSpanWriter output = new();
+        ShortSpanWriter output = new(4);
         RpcErrorWriter writer = new(output);
 
         Assert.AreEqual(RpcWriteStatus.ResourceExhausted, writer.TryWriteError([], -32600, "m"u8));
         Assert.AreEqual(0, output.Advanced);
-    }
-
-    /// <summary>An <see cref="IBufferWriter{T}"/> that breaks its contract by returning 4 bytes whatever the hint.</summary>
-    private sealed class ShortSpanWriter : IBufferWriter<byte>
-    {
-        private readonly byte[] _buffer = new byte[4];
-
-        public int Advanced { get; private set; }
-
-        public void Advance(int count) => Advanced += count;
-
-        public Memory<byte> GetMemory(int sizeHint = 0) => _buffer;
-
-        public Span<byte> GetSpan(int sizeHint = 0) => _buffer;
     }
 }

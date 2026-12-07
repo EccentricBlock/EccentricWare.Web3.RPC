@@ -1,7 +1,7 @@
 using EccentricWare.Web3.RPC.Buffers;
 using EccentricWare.Web3.RPC.Parsing;
-using EccentricWare.Web3.RPC.Tests.Envelope;
 using static EccentricWare.Web3.RPC.Tests.Strings.StringsTestData;
+using static EccentricWare.Web3.RPC.Tests.TestSupport.TestPayloads;
 
 namespace EccentricWare.Web3.RPC.Tests.Strings;
 
@@ -18,7 +18,7 @@ public sealed class DuplicateKeySetFrameTests
     [TestMethod]
     public void WithoutBaseline_HoldsNothing_RentsEverything_AndResetReturnsIt()
     {
-        RpcBufferPool pool = EnvelopeTestKit.NewPool();
+        RpcBufferPool pool = NewPool();
         DuplicateKeySet set = DuplicateKeySet.CreateWithoutBaseline(pool);
 
         DuplicateKeyFrame outer = set.PushFrame();
@@ -35,7 +35,7 @@ public sealed class DuplicateKeySetFrameTests
     [TestMethod]
     public void WithoutBaseline_ARefusalIsBudgetExhausted_AndLeavesTheSetUnchanged()
     {
-        RpcBufferPool pool = EnvelopeTestKit.NewPool(budget: 8);
+        RpcBufferPool pool = NewPool(budget: 8);
         DuplicateKeySet set = DuplicateKeySet.CreateWithoutBaseline(pool);
         set.PushFrame();
         Assert.AreEqual(DuplicateKeySetStatus.BudgetExhausted, set.Add(Utf8("a"), out DuplicateKeyKind kind));
@@ -49,7 +49,7 @@ public sealed class DuplicateKeySetFrameTests
     [DataRow(true, DisplayName = "colliding keys")]
     public void Frames_IsolateNestedObjects_AndResumeTheParent(bool collide)
     {
-        RpcBufferPool pool = EnvelopeTestKit.NewPool();
+        RpcBufferPool pool = NewPool();
         DuplicateKeySet set = DuplicateKeySet.CreateWithoutBaseline(pool);
         string[] k = Keys(40, collide);
 
@@ -104,7 +104,7 @@ public sealed class DuplicateKeySetFrameTests
     [TestMethod]
     public void PopWithoutAFrame_DoesNothing()
     {
-        RpcBufferPool pool = EnvelopeTestKit.NewPool();
+        RpcBufferPool pool = NewPool();
         DuplicateKeySet set = new(pool);
         Assert.AreEqual(DuplicateKeyKind.None, Add(set, "a"));
         set.PopFrame(new DuplicateKeyFrame(5, 5, 5, 7));
@@ -118,7 +118,7 @@ public sealed class DuplicateKeySetFrameTests
     public void ALinearParent_IndexesOverAPoppedChildsBuckets(bool collide)
     {
         // The child is hashed at the bucket start the parent will use; the parent's later index must ignore its stale buckets.
-        RpcBufferPool pool = EnvelopeTestKit.NewPool();
+        RpcBufferPool pool = NewPool();
         DuplicateKeySet set = DuplicateKeySet.CreateWithoutBaseline(pool);
         string[] p = Keys(20, collide);
         string[] c = Keys(30, collide, skip: 20);
@@ -155,8 +155,8 @@ public sealed class DuplicateKeySetFrameTests
     [TestMethod]
     public void RefusedGrowth_UnderAPushedFrame_LeavesBothFramesUsable()
     {
-        var small = new SwitchablePool();
-        RpcBufferPool pool = EnvelopeTestKit.NewPool(smallPool: small);
+        var small = new SharedArrayPoolProbe();
+        RpcBufferPool pool = NewPool(smallPool: small);
         DuplicateKeySet set = DuplicateKeySet.CreateWithoutBaseline(pool);
         set.PushFrame();
         for (int i = 0; i < 12; i++)
@@ -198,20 +198,4 @@ public sealed class DuplicateKeySetFrameTests
     private static string[] Keys(int count, bool collide, int skip = 0) => collide
         ? [.. HashCollisions.Pairs.SelectMany(p => new[] { p.A, p.B }).Skip(skip).Take(count)]
         : [.. Enumerable.Range(skip, count).Select(i => $"k{i}")];
-
-    /// <summary>A small pool that, once <see cref="Refuse"/> is set, hands out empty arrays, which the budgeted pool refuses.</summary>
-    private sealed class SwitchablePool : System.Buffers.ArrayPool<byte>
-    {
-        public bool Refuse { get; set; }
-
-        public override byte[] Rent(int minimumLength) => Refuse ? [] : Shared.Rent(minimumLength);
-
-        public override void Return(byte[] array, bool clearArray = false)
-        {
-            if (array.Length != 0)
-            {
-                Shared.Return(array, clearArray);
-            }
-        }
-    }
 }

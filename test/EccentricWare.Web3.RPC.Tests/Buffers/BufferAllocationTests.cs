@@ -12,6 +12,7 @@ namespace EccentricWare.Web3.RPC.Tests.Buffers;
 public sealed class BufferAllocationTests
 {
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void SmallRentAndReturn_AllocateNothingAfterWarmUp()
     {
         // A dedicated pool: ArrayPool<byte>.Shared trims its per-thread arrays after Gen2 collections that other
@@ -19,37 +20,40 @@ public sealed class BufferAllocationTests
         RpcBufferPool pool = new(poisonReturnedBuffers: true, smallPool: System.Buffers.ArrayPool<byte>.Create(), maxOutstandingBytes: 1 << 20);
         RentAndReturn(pool, 100);
 
-        long allocated = Measure(() => RentAndReturn(pool, 10_000));
+        long allocated = Allocations.OnThisThread(() => RentAndReturn(pool, 10_000));
 
-        Assert.AreEqual(0, allocated);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
         Assert.AreEqual(0, pool.OutstandingBytes);
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void LargeRentAndReturn_AllocateNothingAfterWarmUp()
     {
         RpcBufferPool pool = new(poisonReturnedBuffers: false);
         LargeCycle(pool, 2);
 
-        long allocated = Measure(() => LargeCycle(pool, 50));
+        long allocated = Allocations.OnThisThread(() => LargeCycle(pool, 50));
 
-        Assert.AreEqual(0, allocated);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
         Assert.AreEqual(0, pool.OutstandingBytes);
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void RefusedRent_AllocatesNothing()
     {
         RpcBufferPool pool = new(poisonReturnedBuffers: false, maxOutstandingBytes: 100);
         Refuse(pool, 10);
 
-        long allocated = Measure(() => Refuse(pool, 10_000));
+        long allocated = Allocations.OnThisThread(() => Refuse(pool, 10_000));
 
-        Assert.AreEqual(0, allocated);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
         Assert.AreEqual(0, pool.OutstandingBytes);
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void ObjectPoolRentAndReturn_AllocateNothing()
     {
         BoundedObjectPool<object> pool = new(8);
@@ -57,43 +61,39 @@ public sealed class BufferAllocationTests
         pool.Return(item);
         ObjectPoolCycle(pool, 10);
 
-        long allocated = Measure(() => ObjectPoolCycle(pool, 10_000));
+        long allocated = Allocations.OnThisThread(() => ObjectPoolCycle(pool, 10_000));
 
-        Assert.AreEqual(0, allocated);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
         Assert.AreEqual(1, pool.Count);
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void PooledListAddAndClear_AllocateNothingAfterWarmUp()
     {
         using PooledList<long> list = new();
         ListCycle(list, 2);
 
-        long allocated = Measure(() => ListCycle(list, 1000));
+        long allocated = Allocations.OnThisThread(() => ListCycle(list, 1000));
 
-        Assert.AreEqual(0, allocated);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void PooledBufferWriter_10kWrites_AllocateNothingAfterWarmUp()
     {
         RpcBufferPool pool = new(poisonReturnedBuffers: true);
         using PooledBufferWriter writer = new(pool);
         WriteMany(writer, 10_000);
 
-        long allocated = Measure(() => WriteMany(writer, 10_000));
+        long allocated = Allocations.OnThisThread(() => WriteMany(writer, 10_000));
 
-        Assert.AreEqual(0, allocated);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
         writer.Dispose();
         Assert.AreEqual(0, pool.OutstandingBytes, "outgrown buffers were returned as the writer grew");
     }
 
-    private static long Measure(Action action)
-    {
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        action();
-        return GC.GetAllocatedBytesForCurrentThread() - before;
-    }
 
     private static void RentAndReturn(RpcBufferPool pool, int iterations)
     {

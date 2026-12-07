@@ -47,7 +47,7 @@ public sealed class JsonRpcSpecExamplesTests
         {
             foreach (Entry entry in ParserKit.AllEntries)
             {
-                using Parsed parsed = ParserKit.Parse(parser, ParserKit.Utf8(json), entry);
+                using Parsed parsed = ParserKit.Parse(parser, TestPayloads.Utf8(json), entry);
                 Assert.AreEqual(RpcParseStatus.Success, parsed.Status, $"{json} via {entry}");
                 Assert.IsFalse(parsed.Envelope.IsBatch);
                 Assert.AreEqual(1, parsed.Count);
@@ -71,7 +71,7 @@ public sealed class JsonRpcSpecExamplesTests
         {
             foreach (Entry entry in ParserKit.AllEntries)
             {
-                using Parsed parsed = ParserKit.Parse(parser, ParserKit.Utf8(json), entry);
+                using Parsed parsed = ParserKit.Parse(parser, TestPayloads.Utf8(json), entry);
                 string context = $"{profile} via {entry}";
                 Assert.AreEqual(RpcParseStatus.Success, parsed.Status, context);
                 if (profile == "Strict")
@@ -103,7 +103,7 @@ public sealed class JsonRpcSpecExamplesTests
         {
             foreach (Entry entry in ParserKit.AllEntries)
             {
-                using Parsed parsed = ParserKit.Parse(parser, ParserKit.Utf8(json), entry);
+                using Parsed parsed = ParserKit.Parse(parser, TestPayloads.Utf8(json), entry);
                 Assert.AreEqual(RpcParseStatus.Success, parsed.Status);
                 Assert.AreEqual(RpcMessageKind.Notification, parsed[0].Kind);
                 Assert.AreEqual(RpcMessageStatus.Success, parsed[0].Status);
@@ -131,7 +131,7 @@ public sealed class JsonRpcSpecExamplesTests
         {
             foreach (Entry entry in ParserKit.AllEntries)
             {
-                using Parsed parsed = ParserKit.Parse(parser, ParserKit.Utf8(Json), entry);
+                using Parsed parsed = ParserKit.Parse(parser, TestPayloads.Utf8(Json), entry);
                 Assert.AreEqual(RpcParseStatus.Success, parsed.Status, "§6.8: a single message carries its own failure");
                 Assert.AreNotEqual(RpcMessageStatus.Success, parsed[0].Status, $"{profile} via {entry}");
                 Rejection rejection = Write(parsed);
@@ -167,7 +167,7 @@ public sealed class JsonRpcSpecExamplesTests
         {
             foreach (Entry entry in ParserKit.AllEntries)
             {
-                using Parsed parsed = ParserKit.Parse(parser, ParserKit.Utf8(json), entry);
+                using Parsed parsed = ParserKit.Parse(parser, TestPayloads.Utf8(json), entry);
                 Assert.AreEqual(profile == "Strict" ? RpcParseStatus.InvalidItem : RpcParseStatus.Success, parsed.Status, $"{profile} via {entry}");
                 Assert.AreEqual(items, parsed.Count);
                 Rejection rejection = Write(parsed);
@@ -187,10 +187,10 @@ public sealed class JsonRpcSpecExamplesTests
             NullInvalidRequest + "," +
             E("\"5\"", -32602, "Invalid params") + "," +
             E("\"9\"", -32600, "Batch rejected") + "]";
-        RpcParser parser = ParserKit.Parser(ParserKit.Strict);
+        RpcParser parser = ParserKit.Parser(TestProfiles.Strict);
         foreach (Entry entry in ParserKit.AllEntries)
         {
-            using Parsed parsed = ParserKit.Parse(parser, ParserKit.Utf8(MixedBatch), entry);
+            using Parsed parsed = ParserKit.Parse(parser, TestPayloads.Utf8(MixedBatch), entry);
             Assert.AreEqual(RpcParseStatus.InvalidItem, parsed.Status);
             Assert.AreEqual(3, parsed.Error.MessageIndex, "the {\"foo\": \"boo\"} item");
             Assert.AreEqual(RpcMessageStatus.InvalidParamsShape, parsed[4].Status, "foo.get's by-name params under EVM (§6.5 object-params row)");
@@ -206,10 +206,10 @@ public sealed class JsonRpcSpecExamplesTests
     [DataRow("Permissive")]
     public void MixedBatch_NonStrict_KeepsTheValidItems(string profile)
     {
-        RpcParser parser = ParserKit.Parser(ParserKit.Profile(profile));
+        RpcParser parser = ParserKit.Parser(TestProfiles.ByName(profile));
         foreach (Entry entry in ParserKit.AllEntries)
         {
-            using Parsed parsed = ParserKit.Parse(parser, ParserKit.Utf8(MixedBatch), entry);
+            using Parsed parsed = ParserKit.Parse(parser, TestPayloads.Utf8(MixedBatch), entry);
             Assert.AreEqual(RpcParseStatus.Success, parsed.Status);
             Assert.AreEqual(6, parsed.Count);
             string[] ids = ["\"1\"", string.Empty, "\"2\"", string.Empty, "\"5\"", "\"9\""];
@@ -240,7 +240,7 @@ public sealed class JsonRpcSpecExamplesTests
         {
             foreach (Entry entry in ParserKit.AllEntries)
             {
-                using Parsed parsed = ParserKit.Parse(parser, ParserKit.Utf8(Json), entry);
+                using Parsed parsed = ParserKit.Parse(parser, TestPayloads.Utf8(Json), entry);
                 Assert.AreEqual(RpcParseStatus.Success, parsed.Status);
                 Assert.AreEqual(2, parsed.Count);
                 Assert.AreEqual(RpcMessageKind.Notification, parsed[0].Kind);
@@ -251,7 +251,7 @@ public sealed class JsonRpcSpecExamplesTests
     }
 
     private static IEnumerable<(string Profile, RpcParser Parser)> Parsers() =>
-        [("Strict", ParserKit.Parser(ParserKit.Strict)), ("Compatible", ParserKit.Parser(ParserKit.Compatible)), ("Permissive", ParserKit.Parser(ParserKit.Permissive))];
+        [("Strict", ParserKit.Parser(TestProfiles.Strict)), ("Compatible", ParserKit.Parser(TestProfiles.Compatible)), ("Permissive", ParserKit.Parser(TestProfiles.Permissive))];
 
     private static void AssertEveryProfile(string json, RpcParseStatus status, string expected, int httpStatus)
     {
@@ -259,7 +259,7 @@ public sealed class JsonRpcSpecExamplesTests
         {
             foreach (Entry entry in ParserKit.AllEntries)
             {
-                using Parsed parsed = ParserKit.Parse(parser, ParserKit.Utf8(json), entry);
+                using Parsed parsed = ParserKit.Parse(parser, TestPayloads.Utf8(json), entry);
                 Assert.AreEqual(status, parsed.Status, $"{profile} via {entry}");
                 Assert.AreEqual(0, parsed.Count, "a payload-level failure exposes no message and no id (§7.1)");
                 Rejection rejection = Write(parsed);

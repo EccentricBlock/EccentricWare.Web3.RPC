@@ -60,18 +60,22 @@ public sealed class RpcMethodRegistryTests
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
+    [DoNotParallelize]
     public void Lookup_OnSpanSlices_AllocatesNothing()
     {
         RpcMethodRegistry registry = new RpcMethodRegistryBuilder().Build();
         byte[] payload = "{\"method\":\"eth_call\"}"u8.ToArray();
         _ = registry.TryLookup(payload.AsSpan(11, 8), out _);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1_000; i++)
+        long allocated = Allocations.OnThisThread(() =>
         {
-            _ = registry.TryLookup(payload.AsSpan(11, 8), out _);
-        }
+            for (int i = 0; i < 1_000; i++)
+            {
+                _ = registry.TryLookup(payload.AsSpan(11, 8), out _);
+            }
+        });
 
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Allocations.Check(() => Assert.AreEqual(0, allocated));
     }
 }

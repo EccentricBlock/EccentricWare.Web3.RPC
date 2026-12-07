@@ -28,19 +28,20 @@ public sealed class RejectionAllocationTests
     ];
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void Rejection_OnPooledOutput_AllocatesNothingAfterWarmUp()
     {
         RpcBufferPool pool = WriterAssert.BudgetPool(long.MaxValue);
         using PooledBufferWriter output = new(pool);
-        Parsed[] parsed = ParseAll(ParserKit.Strict);
+        Parsed[] parsed = ParseAll(TestProfiles.Strict);
         try
         {
             Verify(parsed, output, StrictRejected, RpcWriteStatus.Success);
             WriteAll(parsed, output, 100);
 
-            long allocated = Measure(() => WriteAll(parsed, output, 10_000));
+            long allocated = Allocations.OnThisThread(() => WriteAll(parsed, output, 10_000));
 
-            Assert.AreEqual(0, allocated);
+            Allocations.Check(() => Assert.AreEqual(0, allocated));
         }
         finally
         {
@@ -49,18 +50,19 @@ public sealed class RejectionAllocationTests
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void Rejection_OnAForeignOutput_AllocatesNothingAfterWarmUp()
     {
         ArrayBufferWriter<byte> output = new(4096);
-        Parsed[] parsed = ParseAll(ParserKit.Compatible with { Profile = RpcProfile.Compatible with { AllowDuplicateBatchIds = false } });
+        Parsed[] parsed = ParseAll(TestProfiles.Compatible with { Profile = RpcProfile.Compatible with { AllowDuplicateBatchIds = false } });
         try
         {
             Verify(parsed, output, CompatibleRejected, RpcWriteStatus.Success);
             WriteAll(parsed, output, 100);
 
-            long allocated = Measure(() => WriteAll(parsed, output, 10_000));
+            long allocated = Allocations.OnThisThread(() => WriteAll(parsed, output, 10_000));
 
-            Assert.AreEqual(0, allocated);
+            Allocations.Check(() => Assert.AreEqual(0, allocated));
         }
         finally
         {
@@ -69,19 +71,20 @@ public sealed class RejectionAllocationTests
     }
 
     [TestMethod]
+    [TestCategory(Allocations.Category)]
     public void RefusedOutput_AllocatesNothing()
     {
         RpcBufferPool refusing = WriterAssert.BudgetPool(16);
         using PooledBufferWriter output = new(refusing);
-        Parsed[] parsed = ParseAll(ParserKit.Strict);
+        Parsed[] parsed = ParseAll(TestProfiles.Strict);
         try
         {
             Verify(parsed, output, StrictRejected, RpcWriteStatus.ResourceExhausted);
             WriteAll(parsed, output, 100);
 
-            long allocated = Measure(() => WriteAll(parsed, output, 10_000));
+            long allocated = Allocations.OnThisThread(() => WriteAll(parsed, output, 10_000));
 
-            Assert.AreEqual(0, allocated);
+            Allocations.Check(() => Assert.AreEqual(0, allocated));
             Assert.AreEqual(0, refusing.OutstandingBytes);
         }
         finally
@@ -113,7 +116,7 @@ public sealed class RejectionAllocationTests
     private static Parsed[] ParseAll(RpcParserOptions options)
     {
         RpcParser parser = ParserKit.Parser(options);
-        return [.. Payloads.Select(p => ParserKit.Parse(parser, ParserKit.Utf8(p)))];
+        return [.. Payloads.Select(p => ParserKit.Parse(parser, TestPayloads.Utf8(p)))];
     }
 
     private static void DisposeAll(Parsed[] parsed)
@@ -152,10 +155,4 @@ public sealed class RejectionAllocationTests
         }
     }
 
-    private static long Measure(Action action)
-    {
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        action();
-        return GC.GetAllocatedBytesForCurrentThread() - before;
-    }
 }
