@@ -152,8 +152,11 @@ public sealed class RpcEventHub
     /// </summary>
     /// <param name="e">The event.</param>
     /// <returns>
-    /// <see langword="false"/> when the event was rejected as invalid, or dropped because a sink emitted it while nested
-    /// deeper than the hub allows or the hub's <see cref="TimeProvider"/> threw; otherwise <see langword="true"/>.
+    /// <see langword="true"/> only when the event was delivered: at least one sink's
+    /// <see cref="IRpcEventSink.OnEvent"/> received it and returned without throwing. <see langword="false"/> when it
+    /// was rejected as invalid or dropped (§13.3, §20 DR7): no sink wants its level and category, every sink declined it
+    /// at delivery, the rate limiter suppressed it, a sink emitted it while nested deeper than the hub allows, the hub's
+    /// <see cref="TimeProvider"/> threw, or every sink that took it threw.
     /// </returns>
     public bool Emit(in RpcEvent e)
     {
@@ -164,7 +167,7 @@ public sealed class RpcEventHub
             return false;
         }
 
-        return !IsEnabled(e.Level, RpcEventCategory.Consumer) || PublishCore(in e, ConsumerBucket);
+        return IsEnabled(e.Level, RpcEventCategory.Consumer) && PublishCore(in e, ConsumerBucket);
     }
 
     /// <summary>
@@ -312,7 +315,8 @@ public sealed class RpcEventHub
     }
 
     // The hub reads its clock once per event: the same instant stamps the event and drives the rate limiter.
-    // Returns false when the event was dropped: nested too deep, or the clock threw.
+    // Returns whether a sink took the event (§20 DR7): false when nested too deep, the clock threw, the limiter
+    // suppressed it, or no sink accepted it without throwing.
     private bool PublishCore(in RpcEvent e, int bucket)
     {
         // Drop a too-deep nested event before it takes a token or a due summary; those would be consumed, then lost.
@@ -331,8 +335,7 @@ public sealed class RpcEventHub
                 return false;
             }
 
-            Deliver(in e, now);
-            return true;
+            return Deliver(in e, now);
         }
 
         if (!TryReadClock(out now))
@@ -341,9 +344,10 @@ public sealed class RpcEventHub
         }
 
         long ticks = now.UtcTicks;
+        bool delivered = false;
         if (e.Level > RpcEventLevel.Warning || limiter.TryAcquire(bucket, ticks))
         {
-            Deliver(in e, now);
+            delivered = Deliver(in e, now);
         }
         else
         {
@@ -357,7 +361,7 @@ public sealed class RpcEventHub
             ReportSuppressed(limiter, now);
         }
 
-        return true;
+        return delivered;
     }
 
     // The TimeProvider is consumer code; a throwing clock drops the event instead of escaping Emit.
@@ -377,7 +381,7 @@ public sealed class RpcEventHub
         }
     }
 
-    private void Deliver(in RpcEvent e, DateTimeOffset now)
+    private bool Deliver(in RpcEvent e, DateTimeOffset now)
     {
         // §13.2: an event the emitter left without a trace id gets the current activity's. Reading Activity.Current is
         // an async-local read, so an event with no activity allocates nothing.
@@ -387,20 +391,17 @@ public sealed class RpcEventHub
             traceId = activity.TraceId;
         }
 
-        if (e.Timestamp != default && traceId == e.TraceId && e.Excerpt.IsEmpty && (e.MethodName.IsEmpty || e.MethodId != RpcMethodId.None))
-        {
-            DeliverToSinks(in e, skipSink: -1);
-        }
-        else
-        {
-            DeliverSanitised(in e, now, traceId);
-        }
+        bool deliverAsIs = e.Timestamp != default && traceId == e.TraceId && e.Excerpt.IsEmpty
+            && (e.MethodName.IsEmpty || e.MethodId != RpcMethodId.None);
+        return deliverAsIs
+            ? DeliverToSinks(in e, skipSink: -1)
+            : DeliverSanitised(in e, now, traceId);
     }
 
     // Stamps the time and trace id, applies the unlisted-name rule and clears the excerpt (§13.5), then delivers the copy.
     // shortcut: Excerpt is always cleared, add IncludeExcerpts and MaxExcerptBytes with RpcRedactor in P5.
     [SkipLocalsInit]
-    private void DeliverSanitised(in RpcEvent e, DateTimeOffset now, ActivityTraceId traceId)
+    private bool DeliverSanitised(in RpcEvent e, DateTimeOffset now, ActivityTraceId traceId)
     {
         Span<byte> nameBuffer = stackalloc byte[MaxUnlistedMethodNameBytes];
         scoped ReadOnlySpan<byte> name = e.MethodName;
@@ -416,19 +417,21 @@ public sealed class RpcEventHub
             MethodName = name,
             Excerpt = default,
         };
-        DeliverToSinks(in sanitised, skipSink: -1);
+        return DeliverToSinks(in sanitised, skipSink: -1);
     }
 
     // skipSink >= 0 marks the delivery of a fault report: that sink is skipped, and faults here are counted, not reported.
+    // Returns whether at least one sink's OnEvent returned normally: the delivery Emit reports (§20 DR7).
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Sink exceptions are contained (§13.3).")]
-    private void DeliverToSinks(in RpcEvent e, int skipSink)
+    private bool DeliverToSinks(in RpcEvent e, int skipSink)
     {
         if (_deliveryDepth >= MaxDeliveryDepth)
         {
             Interlocked.Increment(ref _nestedEventsDropped);
-            return;
+            return false;
         }
 
+        bool delivered = false;
         _deliveryDepth++;
         try
         {
@@ -446,6 +449,7 @@ public sealed class RpcEventHub
                     if (sink.IsEnabled(e.Level, e.Category))
                     {
                         sink.OnEvent(in e);
+                        delivered = true;
                     }
                 }
                 catch (Exception exception)
@@ -458,6 +462,8 @@ public sealed class RpcEventHub
         {
             _deliveryDepth--;
         }
+
+        return delivered;
     }
 
     private void OnSinkFault(int sink, Exception exception, in RpcEvent faulted, bool report)

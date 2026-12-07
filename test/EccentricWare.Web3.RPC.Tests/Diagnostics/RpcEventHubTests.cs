@@ -26,7 +26,7 @@ public sealed class RpcEventHubTests
         }
 
         Assert.IsFalse(hub.IsEnabled(RpcEventId.PayloadRejected, out _));
-        Assert.IsTrue(hub.Emit(EventFactory.Consumer()), "a valid event is accepted even when nobody listens");
+        Assert.IsFalse(hub.Emit(EventFactory.Consumer()), "a valid event nobody listens to is not delivered (§20 DR7)");
     }
 
     [TestMethod]

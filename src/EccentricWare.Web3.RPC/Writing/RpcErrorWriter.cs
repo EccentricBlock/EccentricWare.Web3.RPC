@@ -262,9 +262,9 @@ public ref struct RpcErrorWriter
             ReadOnlySpan<byte> text;
             if (message.Status != RpcMessageStatus.Success)
             {
-                bool inMemberName = message.Status == RpcMessageStatus.InvalidEscape && envelope.IsMessageErrorInMemberName(i);
-                code = RpcErrorMapping.GetCode(message.Status, inMemberName);
-                text = mapping.GetMessageUtf8(message.Status, inMemberName);
+                // The public per-message lookups, so a consumer's own error reply matches this one (§7.4).
+                code = RpcErrorMapping.GetCode(envelope, i);
+                text = mapping.GetMessageUtf8(envelope, i);
             }
             else if (message.Kind == RpcMessageKind.Notification)
             {

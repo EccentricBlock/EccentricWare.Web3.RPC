@@ -13,7 +13,10 @@ namespace EccentricWare.Web3.RPC.Writing;
 /// Messages are stored as raw UTF-8. The writers escape them when they write the JSON string.
 /// <see cref="RpcMessageStatus.InvalidEscape"/> has two rows in §7.4: in a member name it maps to -32600, and in any
 /// string value, the <c>method</c> value included, it maps to -32602. The message-status lookups therefore take a
-/// required <c>inMemberName</c> argument, so every caller states the context.
+/// required <c>inMemberName</c> argument, so every caller states the context. To answer a message of a parsed
+/// envelope, use the <see cref="GetCode(RpcEnvelope, int)"/> and <see cref="GetMessageUtf8(RpcEnvelope, int)"/>
+/// overloads: they read the context from the envelope and give what <see cref="RpcErrorWriter.TryWriteRejection"/>
+/// writes.
 /// </remarks>
 public sealed class RpcErrorMapping
 {
@@ -163,6 +166,44 @@ public sealed class RpcErrorMapping
     }
 
     /// <summary>
+    /// Returns the JSON-RPC error code for failed message <paramref name="index"/> of <paramref name="envelope"/>. It
+    /// reads the <see cref="RpcMessageStatus.InvalidEscape"/> context from the envelope, so the code is the one
+    /// <see cref="RpcErrorWriter.TryWriteRejection"/> writes for that message (§7.4).
+    /// </summary>
+    /// <param name="envelope">A valid envelope.</param>
+    /// <param name="index">From 0 to <see cref="RpcEnvelope.Count"/> - 1, for a message whose status is not <c>Success</c>.</param>
+    /// <returns>The code, such as -32600.</returns>
+    /// <exception cref="ObjectDisposedException">The envelope is disposed or <c>default</c>, or was disposed during the call.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="index"/> is outside the envelope, or the message's status is <c>Success</c>: a valid message has no
+    /// error of its own.
+    /// </exception>
+    public static int GetCode(RpcEnvelope envelope, int index)
+    {
+        RpcMessageStatus status = ReadFailedStatus(envelope, index, out bool inMemberName);
+        return GetCode(status, inMemberName);
+    }
+
+    /// <summary>
+    /// Returns the UTF-8 message, unescaped, for failed message <paramref name="index"/> of
+    /// <paramref name="envelope"/>, with the <see cref="RpcMessageStatus.InvalidEscape"/> context read from the envelope, as
+    /// <see cref="RpcErrorWriter.TryWriteRejection"/> does (§7.4).
+    /// </summary>
+    /// <param name="envelope">A valid envelope.</param>
+    /// <param name="index">From 0 to <see cref="RpcEnvelope.Count"/> - 1, for a message whose status is not <c>Success</c>.</param>
+    /// <returns>The message bytes. They stay valid for the life of the mapping.</returns>
+    /// <exception cref="ObjectDisposedException">The envelope is disposed or <c>default</c>, or was disposed during the call.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="index"/> is outside the envelope, or the message's status is <c>Success</c>: a valid message has no
+    /// error of its own.
+    /// </exception>
+    public ReadOnlySpan<byte> GetMessageUtf8(RpcEnvelope envelope, int index)
+    {
+        RpcMessageStatus status = ReadFailedStatus(envelope, index, out bool inMemberName);
+        return GetMessageUtf8(status, inMemberName);
+    }
+
+    /// <summary>
     /// Returns the suggested HTTP status for a response that carries only this payload-level error: 400 for parse errors
     /// and broken bodies, 413 for payload size, 408 for timeouts, 503 for an exhausted budget, otherwise 200.
     /// </summary>
@@ -232,6 +273,20 @@ public sealed class RpcErrorMapping
             _ => 0,
         };
         return code != 0;
+    }
+
+    // Each envelope read is generation-checked, and a generation never returns, so a recycle between the two reads
+    // makes the second one throw rather than mix two payloads.
+    private static RpcMessageStatus ReadFailedStatus(RpcEnvelope envelope, int index, out bool inMemberName)
+    {
+        RpcMessageStatus status = envelope[index].Status;
+        if (status == RpcMessageStatus.Success)
+        {
+            throw new ArgumentOutOfRangeException(nameof(index), index, "The message succeeded, so it has no error code or message.");
+        }
+
+        inMemberName = status == RpcMessageStatus.InvalidEscape && envelope.IsMessageErrorInMemberName(index);
+        return status;
     }
 
     private static byte[] DefaultMessage(int code) => code switch

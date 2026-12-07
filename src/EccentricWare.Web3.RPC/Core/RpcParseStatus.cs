@@ -22,6 +22,13 @@ public enum RpcParseStatus : byte
     PayloadTruncated = 4,
 
     /// <summary>The read exceeded <c>MaxReadDuration</c> or fell below the minimum data rate.</summary>
+    /// <remarks>
+    /// The parser stops reading at the deadline and leaves the rest of the body unread, so the host cannot drain it to
+    /// reuse the connection. Kestrel, for example, logs that automatic draining of the request body failed, then closes
+    /// the connection. To close it yourself, send the error reply, complete the response, then abort the connection (in
+    /// ASP.NET Core: <c>await context.Response.CompleteAsync()</c>, then <c>context.Abort()</c>). See
+    /// <see cref="Parsing.RpcParser.ParseRequestAsync"/>.
+    /// </remarks>
     PayloadTimeout = 5,
 
     /// <summary>The buffer pool refused a rent because the outstanding-bytes budget is spent.</summary>

@@ -26,9 +26,10 @@ namespace EccentricWare.Web3.RPC;
 /// disposes and reuses the state during the call: the call throws instead.
 /// </para>
 /// <para>
-/// <b>Spans and references</b> (<see cref="Slice"/>, <see cref="GetFields"/>, <see cref="GetMethodName"/>,
-/// <see cref="GetIdToken"/>, <see cref="GetRef"/>) are checked once, when you take them. Anything you take before
-/// <see cref="Dispose"/> points into returned buffers afterwards (R6), so copy what you need first.
+/// <b>Spans and references</b> (<see cref="GetPayload"/>, <see cref="Slice"/>, <see cref="GetFields"/>,
+/// <see cref="GetMethodName"/>, <see cref="GetIdToken"/>, <see cref="GetRef"/>) are checked when you take them.
+/// Anything you take before <see cref="Dispose"/> points into returned buffers afterwards (R6), so copy what you need
+/// first.
 /// </para>
 /// <para>
 /// <b>Threading.</b> An envelope is not thread-safe (§4.5). One logical request path uses it, and it may cross
@@ -252,6 +253,68 @@ public readonly struct RpcEnvelope : IDisposable, IEquatable<RpcEnvelope>
         }
 
         return (message.Status, offset);
+    }
+
+    /// <summary>
+    /// Returns the payload exactly as it was received: all <see cref="PayloadLength"/> bytes the parser read, a
+    /// byte-order mark included, and nothing from the arena. The span is invalid after <see cref="Dispose"/>.
+    /// </summary>
+    /// <returns>The payload bytes.</returns>
+    /// <exception cref="ObjectDisposedException">The envelope is disposed or <c>default</c>, or was disposed during the call.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A borrowed payload is no longer readable: its <see cref="MemoryManager{T}"/> threw, for example because it was
+    /// disposed before the envelope.
+    /// </exception>
+    /// <remarks>
+    /// <para>
+    /// <b>Forwarding raw.</b> Send these bytes upstream only when <see cref="RpcParseResult.AllMessagesSucceeded"/> is
+    /// <see langword="true"/> (for the synchronous overloads: the payload status and every message status are
+    /// <c>Success</c>) and, for every message, rules 3, 6 and 7 of the package README's consumer contract hold: no
+    /// flag in <see cref="RpcFlagSets.RawForwardingUnsafe(Parsing.RpcDialect)"/> for the dialect you parsed with, a
+    /// method you allow explicitly (every 0.1.0 method is <c>Unlisted</c>), and no
+    /// <see cref="RpcFlagSets.InspectionIncomplete"/> flag you have not decided to accept (§15.3, §20 DR27). A payload with a failed message must never go upstream
+    /// raw: the node would run the failed message too, perhaps as a method other than the one inspected (§20 DR17).
+    /// Otherwise re-frame from the <see cref="RpcMessage.Range"/> slices of the remaining <c>Success</c> messages, or
+    /// reject the payload.
+    /// </para>
+    /// <para>
+    /// <b>Byte-order mark.</b> The bytes include any byte-order mark. <c>Strict</c> rejects one
+    /// (<see cref="RpcParseStatus.BomNotAllowed"/>); <c>Compatible</c> and <c>Permissive</c> skip it while parsing, but
+    /// it stays in these bytes, so a body forwarded raw still starts with it. A node that refuses a byte-order mark
+    /// rejects that body, which fails closed. Re-framing drops it.
+    /// </para>
+    /// <para>
+    /// <b>Source.</b> Every entry point leaves the payload contiguous, so this is always one span. For
+    /// <see cref="Parsing.RpcParser.TryParseRequestBorrowed"/> it is the caller's memory (its array, or its memory
+    /// manager's span), which must stay unmodified until disposal. For the span, sequence and stream entry points it is
+    /// the envelope's pooled copy, so it never includes bytes read past the payload.
+    /// </para>
+    /// <para>
+    /// <b>After disposal.</b> The span is checked only when you take it (R6). Used after <see cref="Dispose"/>, including
+    /// a concurrent one on another thread, it points into buffers the pool may already have handed to another payload,
+    /// so it can show another client's request bytes, not just stale or cleared ones. Never keep it past disposal or
+    /// across an <c>await</c>.
+    /// </para>
+    /// <para>
+    /// To keep the bytes past <see cref="Dispose"/>, copy them, for example with <see cref="CopyTo"/> and
+    /// <c>new JsonRange(0, PayloadLength)</c>; there is no <see cref="Memory{T}"/> accessor (§5.3).
+    /// </para>
+    /// </remarks>
+    public ReadOnlySpan<byte> GetPayload()
+    {
+        EnvelopeState state = Enter();
+        bool resolved = state.TryResolve(new JsonRange(0, state.PayloadLength), out ReadOnlySpan<byte> payload);
+
+        // The length comes from the state, not the caller, so check the generation again (seqlock, §5.3): a recycle
+        // during the call could otherwise return another payload's bytes, or an empty span read as an empty body. A
+        // memory manager's GetSpan is caller code and may even dispose this envelope.
+        Exit(state);
+        if (!resolved)
+        {
+            ThrowPayloadUnreadable();
+        }
+
+        return payload;
     }
 
     /// <summary>
@@ -615,6 +678,11 @@ public readonly struct RpcEnvelope : IDisposable, IEquatable<RpcEnvelope>
     [DoesNotReturn]
     private static void ThrowRangeOutOfBounds(JsonRange range) =>
         throw new ArgumentOutOfRangeException(nameof(range), $"The range ({range.Offset}, {range.Length}) does not lie inside the payload or one arena chunk.");
+
+    [DoesNotReturn]
+    private static void ThrowPayloadUnreadable() =>
+        throw new InvalidOperationException(
+            "The borrowed payload is no longer readable; keep it alive and unmodified until the envelope is disposed.");
 
     [DoesNotReturn]
     private static void ThrowInconsistent() =>

@@ -59,7 +59,8 @@ using (envelope)
         RpcMessage message = envelope[i];
         if (message.Status != RpcMessageStatus.Success || (message.Flags & rawUnsafe) != 0)
         {
-            // Never forwarded: answer it with an error (a failed message keeps its id for that).
+            // Never forwarded: answer it with an error (a failed message keeps its id for that). For a failed
+            // message, RpcErrorMapping.GetCode(envelope, i) gives the code TryWriteRejection would write.
             forwardRaw = false;
             continue;
         }
@@ -79,6 +80,10 @@ using (envelope)
 
     // forwardRaw: the body may go upstream exactly as received. With ParseRequestAsync, start from
     // result.AllMessagesSucceeded instead of the status.
+    if (forwardRaw)
+    {
+        ReadOnlySpan<byte> raw = envelope.GetPayload(); // the received bytes; send or copy them before disposal
+    }
 }
 
 // Your policy: an exact allowlist of method names.
@@ -97,6 +102,9 @@ those arrive in a later version. Until then:
    synchronous overloads: the payload status and every message status are `Success`) **and no message has a flag in
    `RpcFlagSets.RawForwardingUnsafe(dialect)`**, where `dialect` is the `Dialect` of the parser options you parsed with.
    A `Compatible` or `Permissive` batch forwarded raw would carry its failed items to the node.
+   `RpcEnvelope.GetPayload()` returns the received bytes; rules 3, 6 and 7 must hold for every message too. Those
+   bytes include any byte-order mark, which `Compatible` and `Permissive` accept and skip; a node that refuses one
+   rejects the forwarded body, which fails closed.
 3. **Reject every message that carries a `RawForwardingUnsafe` flag.** 0.1.0 has no canonical forwarding, which is the
    only safe way to forward such a message; it arrives in a later version.
 4. **To drop failed items, re-frame:** build a new body from the `Range` slices of the remaining `Success` messages (a

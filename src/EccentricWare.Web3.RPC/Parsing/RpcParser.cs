@@ -144,6 +144,21 @@ public sealed class RpcParser : IRpcPayloadParseStep
     /// a defined <see cref="RpcProtocol"/> value (§7.1, §20 DR10). Thrown synchronously, before anything is rented or emitted.
     /// </exception>
     /// <exception cref="OperationCanceledException">Thrown when awaited, if <paramref name="cancellationToken"/> was cancelled.</exception>
+    /// <remarks>
+    /// <b>After <see cref="RpcParseStatus.PayloadTimeout"/>.</b> The parser stops reading at the deadline and leaves
+    /// the rest of the body unread. A host that keeps connections alive then cannot drain the body: Kestrel, for example,
+    /// logs that automatic draining of the request body failed, then closes the connection. The reply still reaches the
+    /// client. To end the connection yourself, and avoid the log entry, use either of these:
+    /// <list type="bullet">
+    /// <item>Send the error reply, complete the response, then abort the connection. In ASP.NET Core:
+    /// <c>await context.Response.CompleteAsync();</c> then <c>context.Abort();</c>. The client receives the reply,
+    /// then a connection reset.</item>
+    /// <item>Give the host its own minimum body data rate, set so that the host ends a stalled body before the limits
+    /// in <see cref="Ingest.RpcIngestOptions"/> do (for example, with a shorter grace period). In Kestrel:
+    /// <c>KestrelServerLimits.MinRequestBodyDataRate</c>. The body read then fails, so the status is <see cref="RpcParseStatus.PayloadAborted"/> (HTTP 400), not
+    /// <c>PayloadTimeout</c>.</item>
+    /// </list>
+    /// </remarks>
     public ValueTask<RpcParseResult> ParseRequestAsync(Stream body, long? declaredLength, RpcParseContext context, CancellationToken cancellationToken)
     {
         ThrowIfNoProtocol(in context);

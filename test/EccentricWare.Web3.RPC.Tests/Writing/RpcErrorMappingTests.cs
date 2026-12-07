@@ -156,7 +156,7 @@ public sealed class RpcErrorMappingTests
         System.Reflection.MethodInfo[] lookups = typeof(RpcErrorMapping).GetMethods()
             .Where(m => m.Name is nameof(RpcErrorMapping.GetCode) or nameof(RpcErrorMapping.GetHttpStatus))
             .ToArray();
-        Assert.HasCount(4, lookups);
+        Assert.HasCount(5, lookups, "GetCode for a payload status, a message status and an envelope message; GetHttpStatus for both statuses");
         foreach (System.Reflection.MethodInfo method in lookups)
         {
             Assert.IsTrue(method.IsStatic, method.ToString());
