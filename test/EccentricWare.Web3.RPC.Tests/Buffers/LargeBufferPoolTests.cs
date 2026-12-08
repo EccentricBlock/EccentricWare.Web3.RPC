@@ -20,11 +20,10 @@ public sealed class LargeBufferPoolTests
 
         Assert.AreEqual(0, pool.OutstandingBytes);
 
+        // The first four rents reuse the four retained arrays (in an order that depends on the stripes the thread ran
+        // on); the fifth return found the class full.
         byte[][] again = RentMany(pool, 5, 2 * MiB);
-        for (int i = 0; i < 4; i++)
-        {
-            Assert.AreSame(originals[i], again[i], $"Rent {i} should reuse return {i}.");
-        }
+        CollectionAssert.AreEquivalent(originals.Take(4).ToArray(), again.Take(4).ToArray(), "the four retained arrays are reused");
 
         Assert.IsFalse(originals.Any(o => ReferenceEquals(o, again[4])), "The fifth return was dropped, so the fifth rent allocates.");
         Assert.AreEqual(10 * MiB, pool.OutstandingBytes);

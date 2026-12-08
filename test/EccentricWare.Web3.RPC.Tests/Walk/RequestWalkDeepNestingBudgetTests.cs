@@ -81,10 +81,13 @@ public sealed class RequestWalkDeepNestingBudgetTests
         Allocations.Check(() => Assert.IsLessThan(FixedBaselineBytes + (4_096L * 48) + (32 * 1024), deepBytes, "baselines plus per-depth bookkeeping only"));
     }
 
-    // The bytes a walk allocates on a fresh pool and state, with a borrowed payload so nothing is rented for it.
+    private static readonly System.Buffers.ArrayPool<byte> WarmBytes = System.Buffers.ArrayPool<byte>.Create();
+
+    // The bytes a walk allocates on a fresh pool and state, with a borrowed payload so nothing is rented for it. The
+    // byte pool is shared and warm, so the count is the state's own unbudgeted storage, not a cold pool's first rents.
     private static long ColdWalkAllocation(byte[] payload)
     {
-        RpcBufferPool pool = NewPool(capacity: 1);
+        RpcBufferPool pool = NewPool(smallPool: WarmBytes, capacity: 1);
         EnvelopeState state;
         long allocated;
         using (GcFreeWindow window = GcFreeWindow.Open())

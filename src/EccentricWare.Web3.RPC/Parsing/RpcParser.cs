@@ -221,11 +221,7 @@ public sealed class RpcParser : IRpcPayloadParseStep
     }
 
     // No handle exists; moving the generation on keeps the released state off every issued generation.
-    private static void Recycle(EnvelopeState state)
-    {
-        Interlocked.Increment(ref state.Generation);
-        state.ReleaseAndReturn();
-    }
+    private static void Recycle(EnvelopeState state) => state.Recycle();
 
     // The walk and its events. Duration covers the walk only, not ingest, so the sync and stream paths report the same thing.
     private RpcParseError Parse(EnvelopeState state)

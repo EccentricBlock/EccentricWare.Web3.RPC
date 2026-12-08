@@ -11,7 +11,7 @@ internal sealed class ScriptedStream : Stream, IValueTaskSource<int>, IThreadPoo
 {
     private readonly byte[] _body;
     private readonly int _chunk;
-    private readonly bool _yield;
+    private bool _yield;
     private int _position;
     private int _reads;
 
@@ -31,6 +31,13 @@ internal sealed class ScriptedStream : Stream, IValueTaskSource<int>, IThreadPoo
     }
 
     public int Reads => Volatile.Read(ref _reads);
+
+    /// <summary>Whether reads complete on <see cref="Loop"/> or the thread pool rather than synchronously. Change it only between reads.</summary>
+    public bool Yield
+    {
+        get => _yield;
+        set => _yield = value;
+    }
 
     /// <summary>When set, every read's requested length is recorded in <see cref="RequestedLengths"/>.</summary>
     public bool RecordRequests { get; set; }

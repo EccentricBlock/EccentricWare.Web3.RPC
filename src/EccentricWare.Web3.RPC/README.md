@@ -118,6 +118,24 @@ those arrive in a later version. Until then:
    `ParamsNotExtracted`.
 8. Compare flags and enum values for equality; never rely on enum order.
 9. Keep a borrowed payload unmodified until the envelope is disposed.
+10. Do not dispose an envelope from a finaliser (or from work a finaliser starts); dispose it from ordinary code. The
+    library tolerates it without pooling: a state the collector has already found unreachable is released but never
+    reused, so its own pending finaliser cannot touch another request. It still costs a new state later, and the
+    envelope holds its buffers and budget until the collector runs.
+
+## Memory and pooling
+
+- **One pool per process or listener.** Each `RpcBufferPool` keeps its own pooled envelope states and buffers, and never
+  trims them. Create one per process or per listener and share it; never create one per connection or request.
+- **Retention follows the peak, within a cap.** A pool keeps only buffers that came back to it, so its retained memory
+  is the historical peak of buffers live at the same time. With C = `EnvelopeStateCapacity` (default 4 × processor
+  count), the default small-buffer pool keeps at most `max(C, min(4C, 4 MiB / size))` buffers per power-of-two size up to
+  1 MiB: at worst about C × 2 MiB, which is 136 MiB at C = 64 and 2,056 MiB at C = 1,024. `maxOutstandingBytes` caps it
+  too: the small pool never keeps more than that. It is also the budget for outstanding rents, so a tight value makes
+  parses fail with `ResourceExhausted` once the live buffers reach it.
+- **Table-retention budget.** A pooled state also keeps its message, field and other side tables, up to 128 KiB each,
+  within a fixed 32 MiB per pool. Past that, tables fall back to the shared .NET array pool, and allocation-free parsing
+  under contention is no longer guaranteed for them.
 
 ## Dependency warning: EF Core arrives transitively
 

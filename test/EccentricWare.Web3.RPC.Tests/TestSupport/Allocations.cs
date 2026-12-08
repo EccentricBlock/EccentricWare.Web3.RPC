@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime;
 
 namespace EccentricWare.Web3.RPC.Tests.TestSupport;
@@ -206,15 +207,17 @@ internal sealed class GcFreeWindow : IDisposable
 /// <summary>One-time runtime initialisation that would otherwise land inside a measured window.</summary>
 internal static class RuntimeWarmUp
 {
+    private static readonly TimeSpan WaitEventTimeout = TimeSpan.FromSeconds(10);
     private static int _timerQueueLocksWarmed;
 
     /// <summary>
-    /// Contends every timer queue's lock until each has created its wait event. A runtime <see cref="Lock"/> allocates
-    /// that event (56 B) the first time a thread has to wait for it, and the library's per-read
-    /// <see cref="ITimer.Change"/> takes the lock of a per-processor timer queue, so the first wait on each queue (against
-    /// the timer thread or another reader) otherwise shows up as a one-time allocation in whichever round it happens.
-    /// Timers bind to the queue of the processor that creates them, so many threads create timers and then change them
-    /// concurrently for a second. A queue this misses fails a measurement (56 B), it never passes one.
+    /// Makes every runtime timer-queue <see cref="Lock"/> create its wait event now. A <see cref="Lock"/> allocates that
+    /// event (280 B on .NET 10) the first time a thread has to wait for it, and the library's per-read
+    /// <see cref="ITimer.Change"/> takes the lock of a per-processor timer queue (<c>TimerQueue.SharedLock</c>); the timer
+    /// thread takes <c>s_timerEventLock</c>. Without this, the first contended wait on each lock lands as a one-time
+    /// allocation in whichever measured round it happens. For every such lock, found by reflection, one thread holds it
+    /// while another enters, and the holder lets go only once the lock's <c>_waitEvent</c> exists. A missing member
+    /// (a runtime that changed shape) or an event that never appears fails the test, never passes it.
     /// </summary>
     public static void TimerQueueLocks()
     {
@@ -223,41 +226,71 @@ internal static class RuntimeWarmUp
             return;
         }
 
-        long end = Environment.TickCount64 + 1000;
-        Thread[] threads = new Thread[4 * Environment.ProcessorCount];
-        for (int t = 0; t < threads.Length; t++)
+        const BindingFlags Any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance;
+        Type queueType = typeof(Timer).Assembly.GetType("System.Threading.TimerQueue", throwOnError: true)!;
+        PropertyInfo instances = Require(queueType.GetProperty("Instances", Any), "TimerQueue.Instances");
+        PropertyInfo sharedLock = Require(queueType.GetProperty("SharedLock", Any), "TimerQueue.SharedLock");
+        FieldInfo eventLock = Require(queueType.GetField("s_timerEventLock", Any), "TimerQueue.s_timerEventLock");
+        FieldInfo waitEvent = Require(typeof(Lock).GetField("_waitEvent", Any), "Lock._waitEvent");
+
+        // Kept as the objects reflection returns: converting a Lock to object is what CS9216 warns about.
+        List<object> locks = [];
+        foreach (object queue in (Array)instances.GetValue(null)!)
         {
-            threads[t] = new Thread(() => ChangeTimersUntil(end));
-            threads[t].Start();
+            locks.Add(sharedLock.GetValue(queue)!);
         }
 
-        foreach (Thread thread in threads)
+        locks.Add(eventLock.GetValue(null)!);
+        Assert.IsGreaterThan(1, locks.Count, "at least one timer queue plus the timer-event lock");
+        foreach (object gate in locks)
         {
-            thread.Join();
+            Assert.IsInstanceOfType<Lock>(gate);
+            ForceWaitEvent(gate, waitEvent);
         }
     }
 
-    private static void ChangeTimersUntil(long end)
+    private static T Require<T>(T? member, string name)
+        where T : MemberInfo
     {
-        ITimer[] timers = new ITimer[32];
-        for (int i = 0; i < timers.Length; i++)
+        Assert.IsNotNull(member, $"{name} is missing: the runtime changed shape, so the timer-lock warm-up cannot run.");
+        return member;
+    }
+
+    // Holds the lock until a second thread, blocked on Enter, has made the lock create its wait event.
+    private static void ForceWaitEvent(object reflected, FieldInfo waitEvent)
+    {
+        if (waitEvent.GetValue(reflected) is not null)
         {
-            timers[i] = TimeProvider.System.CreateTimer(static _ => { }, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-            Thread.Yield();
+            return;
         }
 
-        while (Environment.TickCount64 < end)
+        Lock gate = (Lock)reflected;
+        Thread? waiter = null;
+        gate.Enter();
+        try
         {
-            foreach (ITimer timer in timers)
+            waiter = new Thread(() =>
             {
-                timer.Change(TimeSpan.FromMinutes(1), Timeout.InfiniteTimeSpan);
-                timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                gate.Enter();
+                gate.Exit();
+            });
+            waiter.Start();
+            long deadline = Environment.TickCount64 + (long)WaitEventTimeout.TotalMilliseconds;
+            while (waitEvent.GetValue(reflected) is null)
+            {
+                if (Environment.TickCount64 > deadline)
+                {
+                    Assert.Fail("A timer-queue lock never created its wait event.");
+                }
+
+                Thread.Sleep(1);
             }
         }
-
-        foreach (ITimer timer in timers)
+        finally
         {
-            timer.Dispose();
+            gate.Exit();
         }
+
+        Assert.IsTrue(waiter!.Join(WaitEventTimeout), "the waiting thread did not finish");
     }
 }

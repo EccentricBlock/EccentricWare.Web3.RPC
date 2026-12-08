@@ -386,25 +386,39 @@ internal sealed class DuplicateKeySet
         }
 
         current.AsSpan(0, keep).CopyTo(rented);
-        Release(ref region);
+
+        // The new array is in place before the old one goes back: a pool whose Return throws then leaves the region
+        // holding its new array (returned by the next reset), not leaking it and its budget charge.
+        byte[]? old = region.Rented;
+        int oldDirty = region.Dirty;
         region.Rented = rented;
         region.Dirty = keep;
+        ReleaseDetached(ref region, old, oldDirty);
         return true;
     }
 
     private void Release(ref Region region)
     {
-        if (region.Rented is null)
+        // Detached before the return: if a supplied pool's Return throws (RpcBufferPool.Return still releases the budget
+        // in its finally block), the next reset must not return the same array, and release its charge, a second time.
+        byte[]? rented = region.Rented;
+        int dirty = region.Dirty;
+        region.Rented = null;
+        region.Dirty = 0;
+        ReleaseDetached(ref region, rented, dirty);
+    }
+
+    // Returns a detached array, or zeroes the baseline's dirty bytes when the region was on its baseline.
+    private void ReleaseDetached(ref Region region, byte[]? rented, int dirty)
+    {
+        if (rented is null)
         {
-            region.Baseline.AsSpan(0, region.Dirty).Clear();
+            region.Baseline.AsSpan(0, dirty).Clear();
         }
         else
         {
-            _pool.Return(region.Rented, region.Dirty);
-            region.Rented = null;
+            _pool.Return(rented, dirty);
         }
-
-        region.Dirty = 0;
     }
 
     private ReadOnlySpan<byte> ExactOf(in Entry entry) => _keys.Array.AsSpan(entry.Offset, entry.ExactLength);

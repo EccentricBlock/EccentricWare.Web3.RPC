@@ -61,7 +61,7 @@ public sealed class EnvelopeAllocationTests
 
     [TestMethod]
     [TestCategory(Allocations.Category)]
-    public void LiveEnvelopesBeyondPoolCapacity_AllocateAtMostOneStatePerExcessEnvelope()
+    public void LiveEnvelopesBeyondPoolCapacity_AllocateExactlyOneStatePerExcessEnvelope()
     {
         const int Capacity = 4;
         const int Excess = 3;
@@ -73,10 +73,9 @@ public sealed class EnvelopeAllocationTests
         // Each run overflows the pool by the same three envelopes, so a repeated (disturbed) window measures the same.
         long allocated = Allocations.OnThisThread(() => HoldAndRelease(pool, live, 1));
 
-        // shortcut: the bound absorbs an allocation on every rent miss, as it charges each excess envelope a whole state;
-        // tighten it once a pool rent miss no longer allocates.
-        Allocations.Check(() => Assert.IsGreaterThan(0, allocated, "the excess envelopes need new states"));
-        Allocations.Check(() => Assert.IsLessThanOrEqualTo(Excess * oneState, allocated));
+        // The pools are exact: each excess envelope costs exactly one new state and nothing else (§20 DR3).
+        Allocations.Check(() => Assert.IsGreaterThan(0, oneState, "a new state allocates"));
+        Allocations.Check(() => Assert.AreEqual(Excess * oneState, allocated, "exactly one state per excess envelope"));
         Assert.AreEqual(0, pool.OutstandingBytes);
     }
 

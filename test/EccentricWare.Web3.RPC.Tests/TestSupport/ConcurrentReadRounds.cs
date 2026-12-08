@@ -9,13 +9,22 @@ namespace EccentricWare.Web3.RPC.Tests.TestSupport;
 /// always on loop <c>i % loops</c>. A round starts every worker, waits for all of them and reports the bytes allocated
 /// inside the brackets: every item the loops run, and the test thread's own share, inside a <see cref="GcFreeWindow"/>.
 /// Work the reads hand to any other thread is not in that count; the process-wide cross-check holds it to
-/// <see cref="Allocations.HostAllowanceBytes"/>, measuring a round again when it is over. A disturbed round is run again. With a <see cref="YieldLatch"/>, each round holds every worker's first completion until
-/// all of them are pending, so all reads are live at once.
+/// <see cref="Allocations.HostAllowanceBytes"/>, measuring a round again when it is over. A disturbed round is run again.
+/// With a <see cref="YieldLatch"/>, each round holds every worker's first completion until all of them are pending, so
+/// all reads are live at once.
 /// </summary>
 /// <remarks>
+/// <para>
+/// Steady state needs the pools at peak demand before measuring. The state and buffer pools are exact (a rent fails only
+/// when nothing of that kind is pooled), so they allocate only on a new peak. <see cref="Run"/> therefore starts with a
+/// priming round that holds every worker's first read pending at once, whatever the row's own latch and yield setting,
+/// so the state pool reaches one state per worker and every state parses the workload; the caller pre-fills the byte
+/// pool for the shorter-lived rents (<see cref="TestPools.Prefill"/>). Every measured round is then asserted.
+/// </para>
+/// <para>
 /// One loop interleaves every worker on one thread: all reads are still live at once (the §20 DR3 condition), and the
-/// result is deterministic. Several loops run the workers in parallel, where the pools allocate in some rounds under
-/// contention (<see cref="ParallelLoops"/>).
+/// result is deterministic. Several loops run the workers in parallel (<see cref="ParallelLoops"/>).
+/// </para>
 /// </remarks>
 internal sealed class ConcurrentReadRounds : IDisposable
 {
@@ -65,12 +74,7 @@ internal sealed class ConcurrentReadRounds : IDisposable
         }
     }
 
-    /// <summary>
-    /// The loop count that runs <paramref name="workers"/> in parallel: one loop per core at most. Under true parallelism
-    /// the pools allocate in some rounds: <c>BoundedObjectPool</c> reports a spurious empty or full pool when a thread is
-    /// preempted mid-operation (by design, one state per event), and <see cref="System.Buffers.ArrayPool{T}.Shared"/> and
-    /// the byte pools allocate an array when contention leaves the bucket a thread looks in empty.
-    /// </summary>
+    /// <summary>The loop count that runs <paramref name="workers"/> in parallel: one loop per core at most.</summary>
     /// <param name="workers">The number of workers.</param>
     /// <returns>The loop count.</returns>
     public static int ParallelLoops(int workers) => Math.Min(workers, Environment.ProcessorCount);
@@ -81,14 +85,22 @@ internal sealed class ConcurrentReadRounds : IDisposable
     /// <summary>Total reads started so far.</summary>
     public int Reads => RoundsRun * _streams.Length * _iterations;
 
-    /// <summary>Runs <paramref name="warmUp"/> unmeasured rounds, then <paramref name="measured"/> rounds in GC-free windows.</summary>
+    /// <summary>
+    /// Runs a priming round (see the remarks) unless <paramref name="warmUp"/> is 0, then <paramref name="warmUp"/>
+    /// unmeasured rounds, then <paramref name="measured"/> rounds in GC-free windows.
+    /// </summary>
     /// <returns>The bytes each measured round allocated.</returns>
     public IReadOnlyList<long> Run(int warmUp, int measured)
     {
         List<long> bytes = [];
+        if (warmUp > 0)
+        {
+            Prime();
+        }
+
         for (int i = 0; i < warmUp; i++)
         {
-            _ = RunRound(measure: false);
+            _ = RunRound(measure: false, _latch);
         }
 
         // A round over the process-wide allowance still adds its exact count, so measuring again never hides one.
@@ -100,7 +112,7 @@ internal sealed class ConcurrentReadRounds : IDisposable
             string last = "";
             for (int attempt = 1; ; attempt++)
             {
-                (long? counted, long unattributed) = RunRound(measure: true);
+                (long? counted, long unattributed) = RunRound(measure: true, _latch);
                 if (counted is long allocated)
                 {
                     bytes.Add(allocated);
@@ -127,28 +139,26 @@ internal sealed class ConcurrentReadRounds : IDisposable
     }
 
     /// <summary>
-    /// Runs <paramref name="warmUp"/> unmeasured rounds, then measured rounds until one allocates nothing, at most
-    /// <paramref name="maxRounds"/>. A per-operation allocation shows in every round, so it still fails; an allocation in
-    /// some rounds only does not.
+    /// One unmeasured round with every worker's first read held pending until all are, on yielding reads, so the state
+    /// pool holds one warm state per worker before measuring.
     /// </summary>
-    /// <returns>The bytes each measured round allocated; the last is 0 unless every round allocated.</returns>
-    // shortcut: passes once any round allocates 0 B, weaker than asserting every round (and than the former minimum of
-    // 8), because the pools allocate in some rounds under parallel contention; assert every round once the
-    // pools are contention-free.
-    public IReadOnlyList<long> RunUntilZero(int warmUp, int maxRounds)
+    private void Prime()
     {
-        List<long> bytes = [];
-        for (int i = 0; i < warmUp; i++)
+        YieldLatch latch = _latch ?? new YieldLatch(_streams.Length);
+        bool[] yields = new bool[_streams.Length];
+        for (int i = 0; i < _streams.Length; i++)
         {
-            _ = RunRound(measure: false);
+            yields[i] = _streams[i].Yield;
+            _streams[i].Yield = true;
+            _streams[i].Latch = latch;
         }
 
-        while (bytes.Count < maxRounds && (bytes.Count == 0 || bytes[^1] != 0))
+        _ = RunRound(measure: false, latch);
+        for (int i = 0; i < _streams.Length; i++)
         {
-            bytes.AddRange(Run(warmUp: 0, measured: 1));
+            _streams[i].Yield = yields[i];
+            _streams[i].Latch = _latch;
         }
-
-        return bytes;
     }
 
     public void Dispose()
@@ -163,7 +173,7 @@ internal sealed class ConcurrentReadRounds : IDisposable
 
     // The bytes the brackets counted (null when a collection disturbed the window), and what the process allocated
     // beyond them during the window.
-    private (long? Counted, long Unattributed) RunRound(bool measure)
+    private (long? Counted, long Unattributed) RunRound(bool measure, YieldLatch? latch)
     {
         RoundsRun++;
         int count = _streams.Length;
@@ -176,7 +186,7 @@ internal sealed class ConcurrentReadRounds : IDisposable
             workers[i] = Worker(starts[i], i, round);
         }
 
-        _latch?.Close();
+        latch?.Close();
         _ledger.Reset();
         long? measuredBytes;
         long process;
@@ -191,12 +201,12 @@ internal sealed class ConcurrentReadRounds : IDisposable
 
             // Polls rather than blocking on a task, which would allocate inside the window.
             long deadline = Stopwatch.GetTimestamp() + (long)(_timeout.TotalSeconds * Stopwatch.Frequency);
-            while (_latch is not null && _latch.HeldCount < count)
+            while (latch is not null && latch.HeldCount < count)
             {
                 WaitOrFail(deadline, workers, "Not every first read became pending.");
             }
 
-            _latch?.Open();
+            latch?.Open();
 
             // Done is set inside the last worker's loop item, so also wait for every bracket but this thread's to close.
             while (!Volatile.Read(ref round.Done) || _ledger.Open != 1)

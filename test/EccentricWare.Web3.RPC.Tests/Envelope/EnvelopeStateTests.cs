@@ -150,8 +150,8 @@ public sealed class EnvelopeStateTests
         _ = facts.Add(RpcFact.FromUInt64(0xFFFF_FFFF_FFFF_FFFF));
         _ = fields.Add(Field(ToField, new JsonRange(7, 7)));
 
-        facts.Reset();
-        fields.Reset();
+        facts.Reset(keepArray: true);
+        fields.Reset(keepArray: true);
 
         Assert.AreEqual(0, facts.Count);
         Assert.AreEqual(0, fields.Count);
@@ -174,7 +174,7 @@ public sealed class EnvelopeStateTests
 
         Assert.AreEqual(EnvelopeState.InlineFactCount + 1, facts.Count);
         Assert.AreEqual(RpcFactKind.UInt64, facts[EnvelopeState.InlineFactCount].Kind);
-        facts.Reset();
+        facts.Reset(keepArray: true);
         Assert.AreEqual(SpillTable<RpcFact, InlineFacts>.InlineCapacity, facts.Snapshot.Length, "back on the inline storage");
         foreach (RpcFact fact in facts.Snapshot)
         {
@@ -317,6 +317,6 @@ public sealed class EnvelopeStateTests
         _ = spill.Add(item);
         Assert.AreNotEqual(inline, spill.Snapshot.Length, $"{table}: did not spill one past the inline capacity");
         Assert.AreEqual(inline + 1, spill.Count);
-        spill.Reset();
+        spill.Reset(keepArray: false);
     }
 }

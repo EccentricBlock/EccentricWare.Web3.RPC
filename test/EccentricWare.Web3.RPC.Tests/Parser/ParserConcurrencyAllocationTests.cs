@@ -14,10 +14,10 @@ namespace EccentricWare.Web3.RPC.Tests.Parser;
 /// <see cref="ConcurrentReadRounds"/>: the asserted count is what the work-loop threads and the test thread allocate inside
 /// their brackets, and allocations on any other thread are held to a small allowance by the process-wide cross-check. §20 DR3: the rows raise the state pool's
 /// capacity above the concurrency, and every row passes a small array pool (the public <c>smallPool</c> argument) that
-/// retains a buffer for every live read. With the default <see cref="System.Buffers.ArrayPool{T}.Shared"/>, which keeps
-/// about 32 arrays per size per core, the 1,000 row is not expected to reach 0 B; consumers who need the 1,000 gate must
-/// size both pools. A separate run at the default state capacity asserts at most one state allocated per excess
-/// envelope. The harness follows <see cref="IngestAllocationTests"/>.
+/// retains a buffer for every live read: the default pool keeps at most 4 MiB per size class (256 buffers of 16 KiB at
+/// this capacity), short of the 1,000 row's need, so consumers who need the 1,000 gate size both pools. Every measured
+/// round is asserted, in parallel too. Separate runs at the default state capacity assert exactly one state allocated
+/// per excess envelope, for a single call and for a batch. The harness follows <see cref="IngestAllocationTests"/>.
 /// </summary>
 [TestClass]
 [DoNotParallelize]
@@ -77,11 +77,7 @@ public sealed class ParserConcurrencyAllocationTests
         }
 
         Allocations.Check(() => Assert.IsTrue(run.Measured.All(bytes => bytes == 0), $"bytes allocated by {concurrency} x {iterations} parses ({payload}, yield: {yieldEachRead}, events: {events}); rounds: {string.Join(", ", run.Measured)}"));
-
-        // shortcut: in parallel the pools allocate in some rounds under contention (ConcurrentReadRounds.ParallelLoops), so
-        // this phase fails only on an allocation in every round, such as a per-parse one; assert every parallel round once
-        // the state and array pools are contention-free, or §5.7 states the contention allowance.
-        Allocations.Check(() => Assert.IsTrue(run.Parallel.Count == 0 || run.Parallel[^1] == 0, $"in parallel, every round allocated: {string.Join(", ", run.Parallel)}"));
+        Allocations.Check(() => Assert.IsTrue(run.Parallel.All(bytes => bytes == 0), $"in parallel, bytes per round: {string.Join(", ", run.Parallel)}"));
         Assert.AreEqual(0, run.Pool.OutstandingBytes);
         Assert.AreEqual(run.ExpectedParses, Volatile.Read(ref run.Parses.Value), "every parse ran and reached its expected status");
         Assert.AreEqual(events, Interlocked.Read(ref run.Sink.Count) > 0, "the events path ran");
@@ -89,7 +85,27 @@ public sealed class ParserConcurrencyAllocationTests
 
     [TestMethod]
     [TestCategory(Allocations.Category)]
-    public void ParseRequestAsync_BeyondTheDefaultStateCapacity_AllocatesAtMostOneStatePerExcessEnvelope()
+    [DataRow(true, Payload.Call)]
+    [DataRow(false, Payload.Call)]
+    [DataRow(true, Payload.BatchOf100)]
+    public void ParseRequestAsync_OnTheDefaultSmallPool_InParallel_AllocatesNothingAfterWarmUp(bool yieldEachRead, Payload payload)
+    {
+        // The rows above supply an ArrayPool.Create small pool; this one uses the pool's own default small pool, with the
+        // real walk and every event delivered, interleaved and then on every core.
+        int concurrency = Environment.ProcessorCount;
+        int capacity = Math.Max(4 * Environment.ProcessorCount, concurrency + 24);
+        Run run = Measure(concurrency, yieldEachRead, Iterations(concurrency, payload), capacity, payload, events: true, parallel: true, defaultSmallPool: true);
+
+        Assert.IsInstanceOfType<SmallBufferPool>(run.Pool.SmallPool);
+        Allocations.Check(() => Assert.IsTrue(run.Measured.All(bytes => bytes == 0), $"interleaved rounds: {string.Join(", ", run.Measured)}"));
+        Allocations.Check(() => Assert.IsTrue(run.Parallel.All(bytes => bytes == 0), $"parallel rounds: {string.Join(", ", run.Parallel)}"));
+        Assert.AreEqual(0, run.Pool.OutstandingBytes);
+        Assert.AreEqual(run.ExpectedParses, Volatile.Read(ref run.Parses.Value));
+    }
+
+    [TestMethod]
+    [TestCategory(Allocations.Category)]
+    public void ParseRequestAsync_BeyondTheDefaultStateCapacity_AllocatesExactlyOneStatePerExcessEnvelope()
     {
         // §20 DR3 default-capacity gate (default state capacity; the small array pool is still sized for the run, so only
         // states are counted). One parse per worker, every first read held pending, so exactly `concurrency` envelopes
@@ -99,29 +115,45 @@ public sealed class ParserConcurrencyAllocationTests
         const int Concurrency = 1000;
         Assert.IsGreaterThan(capacity, Concurrency, "the run must exceed the default capacity");
 
-        // What one new state costs on this path, without any fixed per-round cost: the difference between rounds with
-        // two excess envelopes and with one. The fixed cost is what the one-excess round allocates beyond that.
+        // What one new state costs on this path: the difference between rounds with two excess envelopes and with one.
+        // The pools are exact, so the one-excess round costs exactly one state and nothing else.
         Run one = Measure(capacity + 1, yieldEachRead: true, iterations: 1, capacity: null, Payload.Call, events: false, parallel: false);
         Run two = Measure(capacity + 2, yieldEachRead: true, iterations: 1, capacity: null, Payload.Call, events: false, parallel: false);
         Run many = Measure(Concurrency, yieldEachRead: true, iterations: 1, capacity: null, Payload.Call, events: false, parallel: false);
 
-        // Exact counts make every round of a run allocate the same: the same envelopes overflow the pool each time.
         string rounds = $"one: {string.Join(", ", one.Measured)}; two: {string.Join(", ", two.Measured)}; many: {string.Join(", ", many.Measured)}";
-        Allocations.Check(() => Assert.AreEqual(1, one.Measured.Distinct().Count(), rounds));
-        Allocations.Check(() => Assert.AreEqual(1, two.Measured.Distinct().Count(), rounds));
         long perState = two.Measured[0] - one.Measured[0];
-        long fixedCost = one.Measured[0] - perState;
-        Allocations.Check(() => Assert.IsGreaterThan(0, perState, $"each excess envelope needs a new state; {rounds}"));
-        Allocations.Check(() => Assert.IsGreaterThanOrEqualTo(0, fixedCost, rounds));
         int excess = Concurrency - capacity;
-
-        // shortcut: the bound absorbs an allocation on every rent miss, as it charges each excess envelope a whole state;
-        // tighten it once a pool rent miss no longer allocates.
-        Allocations.Check(() => Assert.IsTrue(
-            many.Measured.All(bytes => bytes <= fixedCost + (excess * perState)),
-            $"{excess} excess envelopes at {perState} B per state plus {fixedCost} B per round; {rounds}"));
+        Allocations.Check(() => Assert.IsGreaterThan(0, perState, $"each excess envelope needs a new state; {rounds}"));
+        Allocations.Check(() => Assert.IsTrue(one.Measured.All(bytes => bytes == perState), $"one excess envelope costs exactly one state; {rounds}"));
+        Allocations.Check(() => Assert.IsTrue(two.Measured.All(bytes => bytes == 2 * perState), rounds));
+        Allocations.Check(() => Assert.IsTrue(many.Measured.All(bytes => bytes == excess * perState), $"{excess} excess envelopes at {perState} B per state; {rounds}"));
         Assert.AreEqual(0, many.Pool.OutstandingBytes);
         Assert.AreEqual(capacity, many.Pool.EnvelopeStates.Count, "the pool keeps its capacity and drops the excess states");
+    }
+
+    [TestMethod]
+    [TestCategory(Allocations.Category)]
+    public void ParseRequestAsync_BatchBeyondTheDefaultStateCapacity_AllocatesExactlyOneStatePerExcessEnvelope()
+    {
+        // The same gate for a batch of 100, whose tables spill: a dropped state hands its kept tables back to
+        // ArrayPool<T>.Shared, where the next excess state finds them (one thread, a few arrays per size), so an excess
+        // envelope still costs exactly one state and its walk scratch. A modest excess keeps every returned table within
+        // the shared pool's retention, which is what makes the count exact.
+        int capacity = new RpcBufferPool().EnvelopeStateCapacity;
+        const int Excess = 8;
+        Run one = Measure(capacity + 1, yieldEachRead: true, iterations: 1, capacity: null, Payload.BatchOf100, events: false, parallel: false);
+        Run two = Measure(capacity + 2, yieldEachRead: true, iterations: 1, capacity: null, Payload.BatchOf100, events: false, parallel: false);
+        Run many = Measure(capacity + Excess, yieldEachRead: true, iterations: 1, capacity: null, Payload.BatchOf100, events: false, parallel: false);
+
+        string rounds = $"one: {string.Join(", ", one.Measured)}; two: {string.Join(", ", two.Measured)}; many: {string.Join(", ", many.Measured)}";
+        long perState = two.Measured[0] - one.Measured[0];
+        Allocations.Check(() => Assert.IsGreaterThan(0, perState, rounds));
+        Allocations.Check(() => Assert.IsTrue(one.Measured.All(bytes => bytes == perState), rounds));
+        Allocations.Check(() => Assert.IsTrue(two.Measured.All(bytes => bytes == 2 * perState), rounds));
+        Allocations.Check(() => Assert.IsTrue(many.Measured.All(bytes => bytes == Excess * perState), rounds));
+        Assert.AreEqual(0, many.Pool.OutstandingBytes);
+        Assert.IsLessThanOrEqualTo(RpcBufferPool.TableRetentionLimit, many.Pool.RetainedTableBytes);
     }
 
     private static int Iterations(int concurrency, Payload payload) => (concurrency, payload) switch
@@ -141,11 +173,12 @@ public sealed class ParserConcurrencyAllocationTests
         _ => TestPayloads.Utf8("""{"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"to":"0x00000000000000000000"""),
     };
 
-    private static Run Measure(int concurrency, bool yieldEachRead, int iterations, int? capacity, Payload payload, bool events, bool parallel)
+    private static Run Measure(int concurrency, bool yieldEachRead, int iterations, int? capacity, Payload payload, bool events, bool parallel, bool defaultSmallPool = false)
     {
         // A small pool that retains a buffer for every live read; ArrayPool<byte>.Shared keeps about 32 per size per core.
-        ArrayPool<byte> small = ArrayPool<byte>.Create(1 << 20, Math.Max(64, 4 * concurrency));
+        ArrayPool<byte>? small = defaultSmallPool ? null : ArrayPool<byte>.Create(1 << 20, Math.Max(64, 4 * concurrency));
         RpcBufferPool pool = new(poisonReturnedBuffers: false, smallPool: small, envelopeStateCapacity: capacity);
+        TestPools.Prefill(pool, 2 * concurrency, 16 * 1024);
         CountingSink sink = new();
         RpcEventHub.Builder? hub = events ? new RpcEventHub.Builder().AddSink(sink).SetRateLimit(0) : null;
         RpcParser parser = ParserKit.Parser(TestProfiles.Strict, pool, hub);
@@ -191,7 +224,7 @@ public sealed class ParserConcurrencyAllocationTests
         if (parallel)
         {
             using ConcurrentReadRounds rounds = new(streams, latch, iterations, read, accept, RoundTimeout, ConcurrentReadRounds.ParallelLoops(concurrency));
-            inParallel = rounds.RunUntilZero(warmUp: 3, maxRounds: 16);
+            inParallel = rounds.Run(warmUp: 3, measured: 8);
             reads += rounds.Reads;
         }
 

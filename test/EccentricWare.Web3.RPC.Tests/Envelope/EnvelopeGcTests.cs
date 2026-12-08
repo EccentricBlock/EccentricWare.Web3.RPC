@@ -101,7 +101,10 @@ public sealed class EnvelopeGcTests
         Assert.HasCount(2, recording.Returns, "the finaliser found nothing left to return");
         Assert.AreEqual(1, recording.ReturnCountFor(recording.Returns[0].Array));
         Assert.AreEqual(1, recording.ReturnCountFor(recording.Returns[1].Array));
-        Assert.AreEqual(1, Interlocked.Read(ref pool.FinalisedEnvelopeStates), "a state whose release failed keeps its finaliser");
+        // The failed release still claimed the lease and handed every buffer back, so the finaliser finds the lease
+        // released and does nothing (§5.3): no buffer is returned twice and nothing is counted as a leak.
+        Assert.AreEqual(0, Interlocked.Read(ref pool.FinalisedEnvelopeStates), "the finaliser of a released lease does nothing");
+        Assert.AreEqual(0, pool.RetainedTableBytes, "the abandoned state's kept tables went back with their charge");
     }
 
     [TestMethod]

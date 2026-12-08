@@ -114,6 +114,65 @@ using (SourceCountingListener listener = new())
     Console.WriteLine($"EventSources seen by an EventListener: {listener.SourceCount}");
 }
 
+// §5.7 under Native AOT: after warm-up, span and stream parses with disposal allocate nothing on this thread (the
+// state pool, the default small pool and the kept tables). Measured in a no-GC region, so a collection cannot skew the
+// per-thread counter.
+byte[] call = """{"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"to":"0x0000000000000000000000000000000000000001","data":"0x70a08231"},"latest"]}"""u8.ToArray();
+byte[] batch100 = Encoding.UTF8.GetBytes("[" + string.Join(",", Enumerable.Range(0, 100).Select(i => $$"""{"jsonrpc":"2.0","id":{{i}},"method":"eth_getBalance","params":["0x0000000000000000000000000000000000000001","latest"]}""")) + "]");
+using MemoryStream callStream = new(call, writable: false);
+void SteadyParses(int iterations)
+{
+    for (int i = 0; i < iterations; i++)
+    {
+        parser.TryParseRequest(call, in context, out RpcEnvelope a, out _);
+        a.Dispose();
+        parser.TryParseRequest(batch100, in context, out RpcEnvelope b, out _);
+        b.Dispose();
+        callStream.Position = 0;
+        ValueTask<RpcParseResult> read = parser.ParseRequestAsync(callStream, call.Length, context, CancellationToken.None);
+        if (!read.IsCompletedSuccessfully)
+        {
+            throw new InvalidOperationException("a memory stream read completes synchronously");
+        }
+
+        read.Result.Envelope.Dispose();
+    }
+}
+
+SteadyParses(500);
+
+// The process's first 64 MiB no-GC region reports a fixed few KB (5,672 B on .NET 10.0.15) even though every later
+// window of the same work reads 0 B: one-time runtime set-up, not the library. One full window is measured and
+// discarded first, so the asserted window is exact.
+long steadyBytes = -1;
+for (int window = 0; window < 2; window++)
+{
+    if (GC.TryStartNoGCRegion(64L << 20))
+    {
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        SteadyParses(2_000);
+        steadyBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        GC.EndNoGCRegion();
+    }
+    else
+    {
+        steadyBytes = -1;
+    }
+}
+
+Check(steadyBytes == 0, $"steady state: span, batch and stream parses allocate {steadyBytes} B (0 expected)");
+
+// The one-time cost a first contended wait has under Native AOT, where Monitor is built on Lock: reported for the docs
+// (StreamReadOperation._gate is a monitor), not asserted.
+Console.WriteLine($"first contended wait: Monitor {FirstContendedWaitBytes(new object())} B, Lock {FirstContendedWaitBytes(null)} B; second Monitor wait {SecondMonitorWaitBytes()} B");
+
+// The runtime behaviours EnvelopeState's resurrection guard rests on, under Native AOT. The finaliser thread is held
+// inside a blocker's finaliser, so a collected target's finaliser can only be queued: (1) its short weak reference is
+// already cleared, and (2) SuppressFinalize on it (reached through a long weak reference) stops the queued finaliser.
+(bool shortCleared, bool queuedFinaliserRan) = CheckFinaliserAssumptions();
+Check(shortCleared, "runtime: a short weak reference is cleared when its target's finaliser is queued");
+Check(!queuedFinaliserRan, "runtime: SuppressFinalize stops an already-queued finaliser");
+
 // DataTypes is rooted whole in the csproj; this call proves its code runs under AOT too.
 Check(uint256.TryParse("0x1a", null, out uint256 value) && (ulong)value == 26UL, "DataTypes: uint256 parses 0x1a");
 
@@ -147,6 +206,111 @@ void CheckRejection(RpcEnvelope envelope, RpcParseStatus status, bool expectReje
     }
 }
 
+static (bool ShortCleared, bool QueuedFinaliserRan) CheckFinaliserAssumptions()
+{
+    using ManualResetEventSlim entered = new();
+    using ManualResetEventSlim release = new();
+    MakeBlocker(entered, release);
+    GC.Collect();
+    if (!entered.Wait(TimeSpan.FromSeconds(10)))
+    {
+        return (false, true);
+    }
+
+    bool shortCleared;
+    try
+    {
+        (WeakReference shortRef, WeakReference longRef) = MakeTarget();
+        GC.Collect();
+        shortCleared = shortRef.Target is null;
+        object? queued = longRef.Target;
+        if (queued is null)
+        {
+            return (shortCleared, true);
+        }
+
+#pragma warning disable CA1816 // Deliberately suppresses another object's queued finaliser: the behaviour under test.
+        GC.SuppressFinalize(queued);
+#pragma warning restore CA1816
+    }
+    finally
+    {
+        release.Set();
+    }
+
+    GC.WaitForPendingFinalizers();
+    return (shortCleared, FinalisableTarget.Finalised);
+}
+
+[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+static void MakeBlocker(ManualResetEventSlim entered, ManualResetEventSlim release) => _ = new FinaliserBlocker(entered, release);
+
+[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+static (WeakReference Short, WeakReference Long) MakeTarget()
+{
+    FinalisableTarget target = new();
+    return (new WeakReference(target, trackResurrection: false), new WeakReference(target, trackResurrection: true));
+}
+
+// The bytes the waiting thread allocates the first time it waits on a fresh monitor (or, with null, a fresh Lock).
+static long FirstContendedWaitBytes(object? monitor)
+{
+    Lock gate = new();
+    long waited = -1;
+    using ManualResetEventSlim held = new();
+    Thread holder = new(() =>
+    {
+        if (monitor is null)
+        {
+            gate.Enter();
+        }
+        else
+        {
+            Monitor.Enter(monitor);
+        }
+
+        held.Set();
+        Thread.Sleep(200);
+        if (monitor is null)
+        {
+            gate.Exit();
+        }
+        else
+        {
+            Monitor.Exit(monitor);
+        }
+    });
+    holder.Start();
+    held.Wait();
+    Thread waiter = new(() =>
+    {
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        if (monitor is null)
+        {
+            gate.Enter();
+            gate.Exit();
+        }
+        else
+        {
+            Monitor.Enter(monitor);
+            Monitor.Exit(monitor);
+        }
+
+        waited = GC.GetAllocatedBytesForCurrentThread() - before;
+    });
+    waiter.Start();
+    waiter.Join();
+    holder.Join();
+    return waited;
+}
+
+static long SecondMonitorWaitBytes()
+{
+    object monitor = new();
+    _ = FirstContendedWaitBytes(monitor);
+    return FirstContendedWaitBytes(monitor);
+}
+
 internal sealed class SourceCountingListener : EventListener
 {
     public int SourceCount { get; private set; }
@@ -156,4 +320,21 @@ internal sealed class SourceCountingListener : EventListener
         SourceCount++;
         base.OnEventSourceCreated(eventSource);
     }
+}
+
+// Holds the finaliser thread until released (CheckFinaliserAssumptions).
+internal sealed class FinaliserBlocker(ManualResetEventSlim entered, ManualResetEventSlim release)
+{
+    ~FinaliserBlocker()
+    {
+        entered.Set();
+        release.Wait(TimeSpan.FromSeconds(30));
+    }
+}
+
+internal sealed class FinalisableTarget
+{
+    public static volatile bool Finalised;
+
+    ~FinalisableTarget() => Finalised = true;
 }

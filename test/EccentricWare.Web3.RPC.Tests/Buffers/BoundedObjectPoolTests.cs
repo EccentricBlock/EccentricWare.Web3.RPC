@@ -22,9 +22,10 @@ public sealed class BoundedObjectPoolTests
     }
 
     [TestMethod]
-    public void Return_ThenTryRent_YieldsSameObjectsInOrder()
+    public void Return_ThenTryRent_YieldsSameObjectsLastInFirstOut()
     {
-        BoundedObjectPool<object> pool = new(4);
+        // One stripe: the order is last in, first out within a stripe.
+        BoundedObjectPool<object> pool = new(4, null, maxStripes: 1);
         object a = new();
         object b = new();
 
@@ -34,8 +35,8 @@ public sealed class BoundedObjectPoolTests
         Assert.AreEqual(2, pool.Count);
         Assert.IsTrue(pool.TryRent(out object? first));
         Assert.IsTrue(pool.TryRent(out object? second));
-        Assert.AreSame(a, first);
-        Assert.AreSame(b, second);
+        Assert.AreSame(b, first);
+        Assert.AreSame(a, second);
         Assert.IsFalse(pool.TryRent(out _));
     }
 
@@ -43,7 +44,7 @@ public sealed class BoundedObjectPoolTests
     public void Return_FullPool_DropsAndInvokesCallbackForEachExtra()
     {
         List<object> dropped = [];
-        BoundedObjectPool<object> pool = new(3, dropped.Add);
+        BoundedObjectPool<object> pool = new(3, dropped.Add, maxStripes: 1);
         object[] items = [new(), new(), new(), new(), new()];
 
         foreach (object item in items)
@@ -55,7 +56,7 @@ public sealed class BoundedObjectPoolTests
         Assert.HasCount(2, dropped);
         Assert.AreSame(items[3], dropped[0]);
         Assert.AreSame(items[4], dropped[1]);
-        for (int i = 0; i < 3; i++)
+        for (int i = 2; i >= 0; i--)
         {
             Assert.IsTrue(pool.TryRent(out object? rented));
             Assert.AreSame(items[i], rented);
@@ -102,10 +103,10 @@ public sealed class BoundedObjectPoolTests
     }
 
     [TestMethod]
-    public void ManyLaps_KeepFifoOrderAndCapacity()
+    public void ManyLaps_KeepLifoOrderAndCapacity()
     {
         int drops = 0;
-        BoundedObjectPool<object> pool = new(3, _ => drops++);
+        BoundedObjectPool<object> pool = new(3, _ => drops++, maxStripes: 1);
 
         for (int lap = 0; lap < 50; lap++)
         {
@@ -115,7 +116,7 @@ public sealed class BoundedObjectPoolTests
                 pool.Return(item);
             }
 
-            for (int i = 0; i < 3; i++)
+            for (int i = 2; i >= 0; i--)
             {
                 Assert.IsTrue(pool.TryRent(out object? rented));
                 Assert.AreSame(items[i], rented);
@@ -130,8 +131,8 @@ public sealed class BoundedObjectPoolTests
     [TestMethod]
     public void CapacityOne_SecondReturnDropsAndRentsDoNotHang()
     {
-        // Regression: a one-slot Vyukov ring cannot tell full from free, so it overwrote the first object and the next
-        // TryRent spun for ever.
+        // Regression (from the former ring): a one-slot Vyukov ring could not tell full from free, so it overwrote the
+        // first object and the next TryRent spun for ever.
         List<object> dropped = [];
         BoundedObjectPool<object> pool = new(1, dropped.Add);
         object a = new();
@@ -159,7 +160,7 @@ public sealed class BoundedObjectPoolTests
     public void CapacityTwo_ManyLapsKeepBound()
     {
         int drops = 0;
-        BoundedObjectPool<object> pool = new(2, _ => drops++);
+        BoundedObjectPool<object> pool = new(2, _ => drops++, maxStripes: 1);
 
         for (int lap = 0; lap < 20; lap++)
         {
@@ -172,8 +173,8 @@ public sealed class BoundedObjectPoolTests
             Assert.AreEqual(2, pool.Count);
             Assert.IsTrue(pool.TryRent(out object? x));
             Assert.IsTrue(pool.TryRent(out object? y));
-            Assert.AreSame(items[0], x);
-            Assert.AreSame(items[1], y);
+            Assert.AreSame(items[1], x);
+            Assert.AreSame(items[0], y);
             Assert.IsFalse(pool.TryRent(out _));
         }
 

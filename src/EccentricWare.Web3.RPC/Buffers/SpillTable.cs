@@ -23,6 +23,7 @@ internal struct SpillTable<T, TInline>
     where TInline : struct
 {
     private readonly bool _clearOnReset;
+    private readonly RpcBufferPool? _retention;
     private TInline _inline;
     private PooledList<T>? _list;
     private int _count;
@@ -33,9 +34,11 @@ internal struct SpillTable<T, TInline>
     /// Whether <see cref="Reset"/> zeroes the inline storage and the pooled list zeroes its slots on return (§5.5: fact
     /// tables yes, offset-only tables no).
     /// </param>
-    public SpillTable(bool clearOnReset)
+    /// <param name="retention">The pool whose table budget a kept array is charged to (§5.4), or <see langword="null"/> to keep none.</param>
+    public SpillTable(bool clearOnReset, RpcBufferPool? retention = null)
     {
         _clearOnReset = clearOnReset;
+        _retention = retention;
     }
 
     /// <summary>The number of inline elements.</summary>
@@ -127,19 +130,25 @@ internal struct SpillTable<T, TInline>
     }
 
     /// <summary>
-    /// Empties the table and returns the pooled array. The list object stays for reuse, so a pooled owner allocates it
-    /// at most once.
+    /// Empties the table. The list object stays for reuse, so a pooled owner allocates it at most once. With
+    /// <paramref name="keepArray"/>, a spilled array stays with the table for its next use when the table budget allows
+    /// (§5.4, <see cref="PooledList{T}.Retain"/>); without it, any array goes back to the array pool and its charge is released.
     /// </summary>
-    public void Reset()
+    /// <param name="keepArray">Whether the owner stays in use (a state going back to its pool) rather than being dropped.</param>
+    public void Reset(bool keepArray)
     {
         if (_clearOnReset)
         {
             Inline.Clear();
         }
 
-        if (_spilled)
+        if (!keepArray)
         {
-            _list!.Dispose();
+            _list?.Dispose();
+        }
+        else if (_spilled)
+        {
+            _list!.Retain();
         }
 
         _spilled = false;
@@ -148,7 +157,7 @@ internal struct SpillTable<T, TInline>
 
     private void Spill()
     {
-        PooledList<T> list = _list ??= new PooledList<T>(clearOnReturn: _clearOnReset);
+        PooledList<T> list = _list ??= new PooledList<T>(clearOnReturn: _clearOnReset, retention: _retention);
         foreach (T item in Inline[.._count])
         {
             list.Add(item);

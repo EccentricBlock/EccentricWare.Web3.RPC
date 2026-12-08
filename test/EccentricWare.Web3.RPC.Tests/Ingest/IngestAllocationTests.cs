@@ -33,8 +33,8 @@ public sealed class IngestAllocationTests
         /// <summary>A 40,000-byte body: the probe and two growth steps on every read.</summary>
         Growth,
 
-        /// <summary>The default small pool, <see cref="ArrayPool{T}.Shared"/>.</summary>
-        SharedArrayPool,
+        /// <summary>The default small pool: the <see cref="RpcBufferPool"/>'s own exact, bounded pool.</summary>
+        DefaultPool,
     }
 
     [TestMethod]
@@ -51,8 +51,9 @@ public sealed class IngestAllocationTests
     [DataRow(ProcessorCountMarker, true, 400, Variant.StreamRegistersOnToken)]
     [DataRow(1, false, 500, Variant.Growth)]
     [DataRow(ProcessorCountMarker, true, 100, Variant.Growth)]
-    [DataRow(1, true, 2000, Variant.SharedArrayPool)]
-    [DataRow(ProcessorCountMarker, true, 400, Variant.SharedArrayPool)]
+    [DataRow(1, true, 2000, Variant.DefaultPool)]
+    [DataRow(ProcessorCountMarker, true, 400, Variant.DefaultPool)]
+    [DataRow(ProcessorCountMarker, false, 400, Variant.DefaultPool)]
     public void StreamRead_AllocatesNothingAfterWarmUp(int concurrency, bool yieldEachRead, int iterations, Variant variant)
     {
         if (concurrency == ProcessorCountMarker)
@@ -61,8 +62,8 @@ public sealed class IngestAllocationTests
         }
 
         // §20 DR3: the gate holds while live envelopes stay within the state pool, so the 1,000 run raises its capacity.
-        // The array pool must also retain a buffer per live read; ArrayPool<byte>.Shared keeps about 32 per size per
-        // core, so the 1,000 run supplies a pool that retains 2,000 (disclosed in the ingest report).
+        // The byte pool must also retain a buffer per live read. The default pool keeps at least one per pooled state in
+        // every class (1,024 buffers of 16 KiB at this capacity); the private pool rows supply ArrayPool.Create instead.
         int capacity = Math.Max(4 * Environment.ProcessorCount, concurrency + 24);
         (IReadOnlyList<long> measured, IReadOnlyList<long> parallel, RpcBufferPool pool, int statesAfterGate, int expectedParses, StubParseStep step) =
             Measure(concurrency, yieldEachRead, iterations, capacity, variant, parallel: concurrency > 1);
@@ -73,11 +74,7 @@ public sealed class IngestAllocationTests
         }
 
         Allocations.Check(() => Assert.IsTrue(measured.All(bytes => bytes == 0), $"bytes allocated by {concurrency} x {iterations} reads (yield: {yieldEachRead}, {variant}); rounds: {string.Join(", ", measured)}"));
-
-        // shortcut: in parallel the pools allocate in some rounds under contention (ConcurrentReadRounds.ParallelLoops), so
-        // this phase fails only on an allocation in every round, such as a per-read one; assert every parallel round once
-        // the state and array pools are contention-free, or §5.7 states the contention allowance.
-        Allocations.Check(() => Assert.IsTrue(parallel.Count == 0 || parallel[^1] == 0, $"in parallel, every round allocated: {string.Join(", ", parallel)}"));
+        Allocations.Check(() => Assert.IsTrue(parallel.All(bytes => bytes == 0), $"in parallel, bytes per round: {string.Join(", ", parallel)}"));
         Assert.AreEqual(0, pool.OutstandingBytes);
         Assert.AreEqual(expectedParses, step.ParseCount, "every read parsed");
     }
@@ -96,8 +93,9 @@ public sealed class IngestAllocationTests
     private static (IReadOnlyList<long> Measured, IReadOnlyList<long> Parallel, RpcBufferPool Pool, int StatesAfterGate, int ExpectedParses, StubParseStep Step) Measure(
         int concurrency, bool yieldEachRead, int iterations, int capacity, Variant variant, bool parallel)
     {
-        ArrayPool<byte>? small = variant == Variant.SharedArrayPool ? null : ArrayPool<byte>.Create(1 << 20, Math.Max(64, 2 * concurrency));
+        ArrayPool<byte>? small = variant == Variant.DefaultPool ? null : ArrayPool<byte>.Create(1 << 20, Math.Max(64, 2 * concurrency));
         RpcBufferPool pool = new(poisonReturnedBuffers: false, smallPool: small, envelopeStateCapacity: capacity);
+        TestPools.Prefill(pool, 2 * Math.Min(concurrency, capacity), variant == Variant.Growth ? 64 * 1024 : 16 * 1024);
         RpcOptions options = NewOptions(pool);
         StubParseStep step = new();
         int bodyLength = variant == Variant.Growth ? 40_000 : 200;
@@ -142,7 +140,7 @@ public sealed class IngestAllocationTests
         if (parallel)
         {
             using ConcurrentReadRounds rounds = new(streams, latch, iterations, read, accept, RoundTimeout, ConcurrentReadRounds.ParallelLoops(concurrency));
-            inParallel = rounds.RunUntilZero(warmUp: 3, maxRounds: 16);
+            inParallel = rounds.Run(warmUp: 3, measured: 8);
             reads += rounds.Reads;
         }
 

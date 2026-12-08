@@ -72,6 +72,61 @@ public sealed class DuplicateKeySetStorageTests
     }
 
     [TestMethod]
+    public void Reset_WhenTheSuppliedPoolThrowsOnce_NeverReturnsAnArrayTwice()
+    {
+        // A supplied pool whose Return throws: RpcBufferPool.Return still releases the budget in its finally block, so a
+        // region that kept its array would return it, and release its charge, a second time at the next reset.
+        RpcBufferPool pool = RecordingPool(out RecordingArrayPool<byte> small);
+        DuplicateKeySet set = new(pool);
+        AddLargeObject(set, 500, 40);
+        Assert.IsGreaterThan(0L, pool.OutstandingBytes, "the keys outgrew the baseline and rented storage");
+
+        small.ReturnFailure = new InvalidOperationException("pool failure");
+        Assert.ThrowsExactly<InvalidOperationException>(set.Reset);
+        small.ReturnFailure = null;
+        set.Reset();
+
+        Assert.AreEqual(0, pool.OutstandingBytes, "every charge released exactly once");
+        foreach ((byte[] array, byte[] _) in small.Returns)
+        {
+            Assert.AreEqual(1, small.ReturnCountFor(array), "an array was returned twice");
+        }
+    }
+
+    [TestMethod]
+    public void Growth_WhenReturningTheOldArrayThrows_KeepsTheNewArray()
+    {
+        // A growth rents the larger array, then returns the old one. If that return throws, the new array must already
+        // be in the region, so the next reset returns it instead of leaking it and its charge.
+        RpcBufferPool pool = RecordingPool(out RecordingArrayPool<byte> small);
+        DuplicateKeySet set = new(pool);
+        AddLargeObject(set, 200, 40);
+        small.ReturnFailure = new InvalidOperationException("pool failure");
+        bool threw = false;
+        for (int i = 0; i < 5_000 && !threw; i++)
+        {
+            try
+            {
+                _ = Add(set, $"grow{i:D6}".PadRight(40, 'y'), out _);
+            }
+            catch (InvalidOperationException)
+            {
+                threw = true;
+            }
+        }
+
+        small.ReturnFailure = null;
+        Assert.IsTrue(threw, "a growth returned an old array");
+        set.Reset();
+
+        Assert.AreEqual(0, pool.OutstandingBytes, "the new array came back with the reset; nothing leaked");
+        foreach ((byte[] array, byte[] _) in small.Returns)
+        {
+            Assert.AreEqual(1, small.ReturnCountFor(array), "an array was returned twice");
+        }
+    }
+
+    [TestMethod]
     [DataRow(false, DisplayName = "clear on return")]
     [DataRow(true, DisplayName = "poison on return")]
     public void Reset_LeavesNoKeyBytesInReturnedArrays(bool poison)

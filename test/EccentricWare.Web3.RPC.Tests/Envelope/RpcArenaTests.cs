@@ -24,7 +24,7 @@ public sealed class RpcArenaTests
         int[] expectedPrefix = [4 * KiB, 8 * KiB, 16 * KiB, 32 * KiB, 64 * KiB, 128 * KiB, 256 * KiB, 256 * KiB];
         CollectionAssert.AreEqual(expectedPrefix, capacities.Take(expectedPrefix.Length).ToList());
         Assert.IsTrue(capacities.Skip(6).All(c => c == 256 * KiB), "chunks stop growing at 256 KiB");
-        arena.Release();
+        arena.Release(keepTable: true);
     }
 
     [TestMethod]
@@ -46,7 +46,7 @@ public sealed class RpcArenaTests
         }
 
         Assert.IsGreaterThan(5, capacities.Count);
-        arena.Release();
+        arena.Release(keepTable: true);
     }
 
     [TestMethod]
@@ -66,7 +66,7 @@ public sealed class RpcArenaTests
         CollectionAssert.AreEqual(new[] { 64 * KiB, 128 * KiB }, capacities);
         Assert.AreEqual(64 * KiB, second.Offset);
         Assert.AreEqual(128 * KiB, third.Offset);
-        arena.Release();
+        arena.Release(keepTable: true);
     }
 
     [TestMethod]
@@ -86,7 +86,7 @@ public sealed class RpcArenaTests
         Assert.AreEqual(first.End, second.Offset, "the regular chunk keeps filling after the dedicated one");
         Assert.IsTrue(Resolve(arena, dedicated).SequenceEqual(large));
         Assert.IsTrue(Resolve(arena, second).SequenceEqual("second"u8));
-        arena.Release();
+        arena.Release(keepTable: true);
     }
 
     [TestMethod]
@@ -114,7 +114,7 @@ public sealed class RpcArenaTests
             BufferAssert.All(bytes, mark);
         }
 
-        arena.Release();
+        arena.Release(keepTable: true);
     }
 
     [TestMethod]
@@ -136,7 +136,7 @@ public sealed class RpcArenaTests
         Assert.IsFalse(arena.TryResolve(60, int.MaxValue, out _));
         Assert.IsTrue(arena.TryResolve(fill.Offset, fill.Length, out ReadOnlySpan<byte> whole));
         Assert.AreEqual(RpcArena.FirstChunkBytes, whole.Length);
-        arena.Release();
+        arena.Release(keepTable: true);
     }
 
     [TestMethod]
@@ -165,7 +165,7 @@ public sealed class RpcArenaTests
         Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[4 * KiB], out _));
         CollectionAssert.AreEqual(new[] { 4 * KiB, 8 * KiB, 4 * KiB }, capacities, "the third chunk is clamped to the 4 KiB left");
         Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.Append("x"u8, out _));
-        arena.Release();
+        arena.Release(keepTable: true);
         Assert.AreEqual(0, pool.OutstandingBytes);
     }
 
@@ -183,7 +183,7 @@ public sealed class RpcArenaTests
         Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[24 * KiB], out _), "the first chunk's tail still fills");
         Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[36 * KiB], out _), "a chunk clamped to the room left");
         CollectionAssert.AreEqual(new[] { 64 * KiB, 36 * KiB }, capacities);
-        arena.Release();
+        arena.Release(keepTable: true);
     }
 
     [TestMethod]
@@ -197,7 +197,7 @@ public sealed class RpcArenaTests
         Assert.AreEqual(RpcMessageStatus.Success, atLimit.Append(new byte[limit], out _));
         Assert.AreEqual(RpcMessageStatus.ArenaExhausted, overLimit.Append(new byte[limit + 1], out _));
         Assert.AreEqual(0, overPool.OutstandingBytes, "no chunk was rented");
-        atLimit.Release();
+        atLimit.Release(keepTable: true);
     }
 
     [TestMethod]
@@ -219,7 +219,7 @@ public sealed class RpcArenaTests
 
         Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.Append("x"u8, out _), "the 8 KiB chunk exceeds the budget");
         Assert.AreEqual(4 * KiB, pool.OutstandingBytes, "only the first chunk");
-        arena.Release();
+        arena.Release(keepTable: true);
         Assert.AreEqual(0, pool.OutstandingBytes);
     }
 
@@ -234,7 +234,7 @@ public sealed class RpcArenaTests
         Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[100], out JsonRange range));
         Assert.AreEqual(RpcArena.AddressSpaceEnd, range.End);
         Assert.AreEqual(RpcMessageStatus.ArenaExhausted, arena.Append("x"u8, out _));
-        arena.Release();
+        arena.Release(keepTable: true);
 
         RpcArena beyond = NewArena(NewPool(), RpcArena.AddressSpaceEnd + 5, maxArenaBytes: 8 << 20);
         Assert.AreEqual(RpcMessageStatus.ArenaExhausted, beyond.Append("x"u8, out _), "no space is left");
@@ -254,7 +254,7 @@ public sealed class RpcArenaTests
         Assert.AreEqual(new JsonRange(0, 3), first);
         Assert.AreEqual(new JsonRange(3, 3), second, "the next item starts at the committed end");
         Assert.IsTrue(Resolve(arena, new JsonRange(0, 6)).SequenceEqual("abcdef"u8));
-        arena.Release();
+        arena.Release(keepTable: true);
     }
 
     [TestMethod]
@@ -268,7 +268,7 @@ public sealed class RpcArenaTests
         Assert.AreEqual(new JsonRange(0, 4), arena.Commit(4));
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => arena.Commit(1), "a reservation commits once");
         Assert.AreEqual(default, arena.Commit(0));
-        arena.Release();
+        arena.Release(keepTable: true);
     }
 
     [TestMethod]
@@ -296,7 +296,7 @@ public sealed class RpcArenaTests
         Assert.AreEqual(RpcMessageStatus.Success, arena.Append(new byte[RpcArena.DedicatedThreshold + 1], out _));
         int chunks = capacities.Count;
 
-        arena.Release();
+        arena.Release(keepTable: true);
 
         Assert.AreEqual(0, pool.OutstandingBytes);
         Assert.HasCount(chunks, recording.Returns);
@@ -310,7 +310,7 @@ public sealed class RpcArenaTests
         Assert.AreEqual(RpcMessageStatus.Success, arena.Append("again"u8, out JsonRange again));
         Assert.AreEqual(new JsonRange(0, 5), again);
         Assert.AreEqual(RpcArena.FirstChunkBytes, capacities[^1], "growth restarts at 4 KiB");
-        arena.Release();
+        arena.Release(keepTable: true);
     }
 
     [TestMethod]
@@ -320,7 +320,7 @@ public sealed class RpcArenaTests
         Assert.AreEqual(RpcMessageStatus.Success, arena.Append("x"u8, out _));
 
         Assert.ThrowsExactly<InvalidOperationException>(() => arena.Configure(10, 8 << 20));
-        arena.Release();
+        arena.Release(keepTable: true);
     }
 
     [TestMethod]

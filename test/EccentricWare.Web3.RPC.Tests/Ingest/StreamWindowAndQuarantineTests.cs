@@ -6,7 +6,7 @@ using static EccentricWare.Web3.RPC.Tests.Ingest.IngestTestKit;
 namespace EccentricWare.Web3.RPC.Tests.Ingest;
 
 /// <summary>
-/// §5.6 stream limits added in remediation: the sliding-window data rate (§20 DR18), completion at the deadline with a
+/// §5.6 stream limits: the sliding-window data rate (§20 DR18), completion at the deadline with a
 /// quarantined buffer when the stream ignores cancellation (§20 DR19), and corrupt-body exceptions mapped to
 /// <c>PayloadAborted</c> (§20 DR20). Time is fake.
 /// </summary>

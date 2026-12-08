@@ -9,8 +9,21 @@ namespace EccentricWare.Web3.RPC.Buffers;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Buffers up to 1 MiB come from a small pool (<see cref="ArrayPool{T}.Shared"/> unless you supply one). Larger buffers
-/// come from a bounded pool with one power-of-two size class per length from 2 MiB to 1 GiB, keeping
+/// Buffers up to 1 MiB come from a small pool: unless you supply one, a pool owned by this instance with one exact,
+/// bounded, striped stack per power-of-two size class from 16 bytes to 1 MiB. With C = <see cref="EnvelopeStateCapacity"/>,
+/// each class keeps at most <c>max(C, min(4C, 4 MiB / length))</c> arrays: at least one buffer per pooled state, so C
+/// live envelopes reuse their buffers whatever the payload size. While demand stays within that, a rent never allocates,
+/// however many threads contend (§5.7).
+/// </para>
+/// <para>
+/// Retention is per instance and never trims: retained memory is the historical peak of buffers live at the same time.
+/// Its worst case is about C × 2 MiB of array data for the classes from 32 KiB to 1 MiB, plus the smaller classes: 136 MiB
+/// at C = 64 (the default on 16 cores) and 2,056 MiB at C = 1,024. With a budget (<see cref="MaxOutstandingBytes"/>), the
+/// small pool also never keeps more than the budget. Create one pool per process or per listener, never one per
+/// connection or request.
+/// </para>
+/// <para>
+/// Larger buffers come from a bounded pool with one power-of-two size class per length from 2 MiB to 1 GiB, keeping
 /// <see cref="LargeBufferRetention"/> arrays per class for classes up to <see cref="MaxRetainedBufferBytes"/>. Larger
 /// buffers are still served, up to 1 GiB, but never kept after return. A rent of exactly a power of two, such as 4 MiB, gets an array
 /// of exactly that length.
@@ -54,22 +67,43 @@ public sealed class RpcBufferPool
     private const long DefaultMaxRetainedBufferBytes = 32L << 20;
     private const int MaxEnvelopeStateCapacity = 1 << 20;
 
-    // ArrayPool<byte>.Shared hands out at least 16 bytes; the prediction below assumes the same floor.
+    // The default small pool and ArrayPool<byte>.Shared hand out at least 16 bytes; the prediction below assumes the same floor.
     private const int SmallestPooledLength = 16;
 
+    // §5.4: a pooled state keeps a spilled table array of at most this many bytes for its next tenant, within the
+    // retention budget below; a larger array goes back to ArrayPool<T>.Shared. 128 KiB covers every table the request
+    // limits allow (100 messages of up to 64 fields: 6,400 × 16 B = 100 KiB of fields).
+    internal const int MaxRetainedTableBytes = 128 << 10;
+
+    // §5.4: the most table bytes all pooled states keep together. 32 MiB covers the default capacity at the worst case per
+    // state (about 300 KiB: messages 72 KiB, fields 128 KiB, facts 96 KiB, about 11 KiB other; 64 states on 16 cores need
+    // 19 MiB) and 1,024 states holding a batch of 100 each (about 14 KiB, so 14 MiB). Past it, tables go back to
+    // ArrayPool<T>.Shared, as every table did before: still pooled, just not exact.
+    internal const long TableRetentionLimit = 32L << 20;
+
     private readonly ArrayPool<byte> _smallPool;
+    private long _retainedTableBytes;
     private readonly LargeBufferPool _largePool;
     private BoundedObjectPool<EnvelopeState>? _envelopeStates;
 
     // Test seam: a finaliser that runs on a state with nothing left to release, or that a dropped state suppressed,
     // has no other observable effect; the leak tests read this count.
     internal long FinalisedEnvelopeStates;
+
+    // Test seams: releases ignored because the state's lease was already released (a bug in a caller, §5.3), and states
+    // dropped instead of pooled because the collector had found them unreachable (a consumer finaliser disposed them).
+    internal long DuplicateStateReleases;
+    internal long ResurrectedEnvelopeStates;
     private long _outstandingBytes;
 
     /// <summary>
     /// Creates a pool. Every parameter has a default, so <c>new RpcBufferPool()</c> matches <see cref="Shared"/>.
     /// </summary>
-    /// <param name="smallPool">The pool for buffers up to 1 MiB. Defaults to <see cref="ArrayPool{T}.Shared"/>.</param>
+    /// <param name="smallPool">
+    /// The pool for buffers up to 1 MiB. Defaults to a bounded, exact pool owned by this instance (see the remarks). A
+    /// supplied pool keeps the zero-allocation guarantee only if its rents never allocate while it holds a buffer of the
+    /// size asked for; <see cref="ArrayPool{T}.Create(int, int)"/> pools do, and <see cref="ArrayPool{T}.Shared"/> does not.
+    /// </param>
     /// <param name="maxOutstandingBytes">The budget of live rented bytes. Defaults to <see cref="long.MaxValue"/> (unlimited). Must be positive.</param>
     /// <param name="largeBufferRetention">Arrays kept per large size class. Defaults to 4. Must be from 0 to 1,024.</param>
     /// <param name="maxRetainedBufferBytes">
@@ -113,7 +147,7 @@ public sealed class RpcBufferPool
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(stateCapacity, nameof(envelopeStateCapacity));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(stateCapacity, MaxEnvelopeStateCapacity, nameof(envelopeStateCapacity));
 
-        _smallPool = smallPool ?? ArrayPool<byte>.Shared;
+        _smallPool = smallPool ?? new SmallBufferPool(stateCapacity, maxOutstandingBytes);
         _largePool = new LargeBufferPool(largeBufferRetention, maxRetainedBufferBytes);
         MaxOutstandingBytes = maxOutstandingBytes;
         LargeBufferRetention = largeBufferRetention;
@@ -146,6 +180,39 @@ public sealed class RpcBufferPool
 
     /// <summary>Whether a return fills the whole array with <see cref="PoisonByte"/>.</summary>
     internal bool PoisonReturnedBuffers { get; }
+
+    /// <summary>The pool for buffers up to 1 MiB: the one supplied, or this instance's <see cref="SmallBufferPool"/>.</summary>
+    internal ArrayPool<byte> SmallPool => _smallPool;
+
+    /// <summary>The table bytes pooled states keep, charged against <see cref="TableRetentionLimit"/> (§5.4).</summary>
+    internal long RetainedTableBytes => Volatile.Read(ref _retainedTableBytes);
+
+    /// <summary>Charges a table array a pooled state is about to keep. Called only when an array is first kept.</summary>
+    /// <param name="bytes">The array's size in bytes.</param>
+    /// <returns><see langword="false"/> when keeping it would pass <see cref="TableRetentionLimit"/>; nothing is charged then.</returns>
+    internal bool TryRetainTable(long bytes)
+    {
+        long current = Volatile.Read(ref _retainedTableBytes);
+        while (true)
+        {
+            if (bytes > TableRetentionLimit - current)
+            {
+                return false;
+            }
+
+            long seen = Interlocked.CompareExchange(ref _retainedTableBytes, current + bytes, current);
+            if (seen == current)
+            {
+                return true;
+            }
+
+            current = seen;
+        }
+    }
+
+    /// <summary>Releases the charge of a kept table array that is replaced or goes back to the shared pool.</summary>
+    /// <param name="bytes">The bytes <see cref="TryRetainTable"/> charged.</param>
+    internal void ReleaseTable(long bytes) => Interlocked.Add(ref _retainedTableBytes, -bytes);
 
     /// <summary>
     /// The pool of envelope states, holding up to <see cref="EnvelopeStateCapacity"/> (§5.3). Created on first use, so

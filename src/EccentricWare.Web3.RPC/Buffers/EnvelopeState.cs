@@ -17,15 +17,52 @@ namespace EccentricWare.Web3.RPC.Buffers;
 /// winner calls <see cref="ReleaseAndReturn"/>. A full pool drops the state and suppresses its finaliser.
 /// </para>
 /// <para>
+/// <b>Lease.</b> Every release claims the state's lease (<c>_lease</c>, in use to released) by compare-and-swap before it
+/// touches anything: <see cref="ReleaseAndReturn"/>, called by the winner of the handle's dispose swap or by a recycle,
+/// and the finaliser. A second claim on the same lease, which only a bug can cause, is ignored and counted in
+/// <see cref="RpcBufferPool.DuplicateStateReleases"/>, so a state is not released or pooled twice for one rent.
+/// <see cref="Rent"/> reopens the lease, so the guard holds only until the state is rented again: a duplicate that
+/// arrives after that is indistinguishable from the new tenant's release. The callers close that gap themselves: a
+/// handle's dispose is a compare-and-swap on its own generation, and a stream read's <c>GetResult</c> claims its
+/// recycle against its own value-task version.
+/// </para>
+/// <para>
 /// <b>Finaliser.</b> A rented state that becomes unreachable (a leaked envelope, or a stream read abandoned at its
-/// deadline whose stream never completed it) returns its buffers and budget from the finaliser. The finaliser does not put the state back in the pool: resurrecting it would need
-/// <see cref="GC.ReRegisterForFinalize"/> and would hand the pool an object that the finaliser thread touched last.
-/// A leak is a bug, so it costs one state allocation on a later pool miss instead. Pooled states are reachable from the
-/// pool, so their finaliser never runs in steady state; if the whole pool dies, it finds nothing to release.
+/// deadline whose stream never completed it) returns its buffers and budget from the finaliser, which claims the lease
+/// first and so runs at most once per lease. The finaliser never puts the state back in the pool. A leak is a bug, so it
+/// costs one state allocation on a later pool miss. Pooled states are reachable from the pool, so their finaliser never
+/// runs in steady state; if the whole pool dies, the lease is already released and it does nothing.
+/// </para>
+/// <para>
+/// <b>Resurrection.</b> A consumer object whose own finaliser disposes the envelope it holds resurrects the state: both
+/// were unreachable at the same collection, so the state's finaliser is already queued when the consumer's runs. Pooling
+/// that state would let its queued finaliser release the buffers of the next tenant (another thread can rent it at
+/// once) and use up the state's only finalisation, stranding the budget of a later real leak. So
+/// <see cref="ReleaseAndReturn"/> checks a short weak reference to the state itself: the collector clears it whenever it
+/// finds the state unreachable, before finalisers run, so a cleared reference means a finaliser may be queued. Such a
+/// state releases its resources, suppresses its finaliser (a queued finaliser whose object was suppressed does not run)
+/// and is dropped, never pooled, whichever thread disposes it: the finaliser thread or one a finaliser handed it to.
+/// <see cref="Rent"/> applies the same check to a pooled state, which the collector finds unreachable only when its
+/// whole pool died with it while a finaliser still parses with that pool.
+/// </para>
+/// <para>
+/// <b>Runtime behaviour relied on.</b> (1) A short weak reference (<see cref="WeakReference{T}"/> created with
+/// <c>trackResurrection: false</c>) is cleared by the collection that finds its target unreachable, before the target's
+/// finaliser is queued, and a finaliser that resurrects the target does not restore it. (2) <see cref="GC.SuppressFinalize"/>
+/// on an object whose finaliser is already queued stops that finaliser from running: the runtime marks the object's header
+/// and the finaliser thread checks the mark before each queued call. Both are checked deterministically, with the
+/// finaliser thread held so the target's finaliser can only be queued, by
+/// <c>EnvelopeLeaseTests.RuntimeAssumptions_ShortWeakReferenceIsClearedAndSuppressStopsAQueuedFinaliser</c> (CoreCLR) and
+/// by the Native AOT smoke app. A manual probe on .NET 10.0.15 (a holder whose finaliser suppresses the state it holds,
+/// both aged to gen2) also confirmed them on CoreCLR and Native AOT with workstation and server GC. Server GC changes
+/// neither property; it can change the order in which queued finalisers run, which the lease makes irrelevant. Should (2)
+/// ever fail, the finaliser still finds the lease released and does nothing.
 /// </para>
 /// <para>
 /// <b>Tables.</b> One message, 24 fields and 4 facts live inline (§5.4), so a single call rents only its payload.
-/// Larger tables spill to pooled lists. The fact table is cleared on return; the offset-only tables are not (§5.5).
+/// Larger tables spill to pooled lists, which a state going back to the pool keeps for its next tenant, within the
+/// table budget (<see cref="RpcBufferPool.TableRetentionLimit"/>); a dropped or finalised state returns them. The fact
+/// table is cleared on return; the offset-only tables are not (§5.5).
 /// </para>
 /// <para>
 /// <b>Threading.</b> One owner populates and reads a state (§4.5). The <c>TryRead*</c> and <see cref="TryResolve"/>
@@ -56,13 +93,22 @@ internal sealed class EnvelopeState
     /// </summary>
     internal long Generation;
 
+    private const int LeaseInUse = 0;
+    private const int LeaseReleased = 1;
+
     private readonly RpcBufferPool _pool;
     private readonly RpcArena _arena;
-    private SpillTable<RpcMessage, RpcMessage> _messages = new(clearOnReset: false);
-    private SpillTable<RpcField, InlineFields> _fields = new(clearOnReset: false);
-    private SpillTable<RpcFact, InlineFacts> _facts = new(clearOnReset: true);
-    private SpillTable<int, int> _errorOffsets = new(clearOnReset: false);
-    private SpillTable<bool, bool> _errorInMemberName = new(clearOnReset: false);
+
+    // A short weak reference to this state: cleared by the collector once it finds the state unreachable (see Resurrection).
+    private readonly WeakReference<EnvelopeState> _self;
+    private SpillTable<RpcMessage, RpcMessage> _messages;
+    private SpillTable<RpcField, InlineFields> _fields;
+    private SpillTable<RpcFact, InlineFacts> _facts;
+    private SpillTable<int, int> _errorOffsets;
+    private SpillTable<bool, bool> _errorInMemberName;
+
+    // LeaseInUse while rented (or new), LeaseReleased once released, pooled, dropped or finalised.
+    private int _lease;
 
     private byte[]? _payloadArray;
 
@@ -79,13 +125,26 @@ internal sealed class EnvelopeState
     {
         _pool = pool;
         _arena = new RpcArena(pool);
+        _self = new WeakReference<EnvelopeState>(this);
+        _messages = new(clearOnReset: false, pool);
+        _fields = new(clearOnReset: false, pool);
+        _facts = new(clearOnReset: true, pool);
+        _errorOffsets = new(clearOnReset: false, pool);
+        _errorInMemberName = new(clearOnReset: false, pool);
     }
 
     /// <summary>Returns the buffers of a leaked state; see the class remarks.</summary>
     ~EnvelopeState()
     {
-        // No handle can reach an unreachable state, but moving the generation on keeps the invariant that released
-        // state never matches a live generation.
+        // A released lease (pooled, dropped, already finalised, or disposed by a consumer finaliser first) has nothing to
+        // release, and must not be touched: it may belong to a pool that is being collected with it.
+        if (Interlocked.CompareExchange(ref _lease, LeaseReleased, LeaseInUse) != LeaseInUse)
+        {
+            return;
+        }
+
+        // A handle resurrected with this state now fails its generation check instead of reading released buffers, and a
+        // later Dispose of it loses the swap and releases nothing.
         Interlocked.Increment(ref Generation);
         Interlocked.Increment(ref _pool.FinalisedEnvelopeStates);
 #pragma warning disable CA1031 // An exception escaping a finaliser ends the process; a supplied pool's Return may throw.
@@ -102,7 +161,7 @@ internal sealed class EnvelopeState
 
         try
         {
-            ReleaseResources();
+            ReleaseResources(keepTables: false);
         }
         catch (Exception)
         {
@@ -202,9 +261,26 @@ internal sealed class EnvelopeState
         ArgumentNullException.ThrowIfNull(pool);
         ArgumentOutOfRangeException.ThrowIfNegative(maxArenaBytes);
 
-        if (!pool.EnvelopeStates.TryRent(out EnvelopeState? state))
+        EnvelopeState? state;
+        while (true)
         {
-            state = new EnvelopeState(pool);
+            if (!pool.EnvelopeStates.TryRent(out state))
+            {
+                state = new EnvelopeState(pool);
+                break;
+            }
+
+            if (state._self.TryGetTarget(out _))
+            {
+                // The pool hands each state to one renter; Volatile.Write orders the reopened lease before any later claim.
+                Volatile.Write(ref state._lease, LeaseInUse);
+                break;
+            }
+
+            // A pooled state the collector found unreachable: its pool died with it, and a finaliser is renting from that
+            // pool. Its own finaliser may be queued, so it must not serve a tenant (see Resurrection); drop it.
+            Interlocked.Increment(ref pool.ResurrectedEnvelopeStates);
+            state.SuppressFinalizer();
         }
 
         state.Direction = direction;
@@ -225,6 +301,7 @@ internal sealed class EnvelopeState
     internal void SuppressFinalizer()
     {
         GC.SuppressFinalize(this);
+        ReturnTables();
 #pragma warning disable CA1031 // A supplied clock's timer must not fail the envelope's Dispose or GetResult that dropped this state.
         try
         {
@@ -329,9 +406,9 @@ internal sealed class EnvelopeState
     /// </summary>
     internal void ClearMessages()
     {
-        _messages.Reset();
-        _errorOffsets.Reset();
-        _errorInMemberName.Reset();
+        _messages.Reset(keepArray: true);
+        _errorOffsets.Reset(keepArray: true);
+        _errorInMemberName.Reset(keepArray: true);
 
         // The refusal itself stays recorded (BudgetRefused); only the per-message records go with the messages.
         FirstBudgetRefusedMessage = -1;
@@ -517,10 +594,71 @@ internal sealed class EnvelopeState
     /// Returns every buffer and table, then the state itself to the pool. Only the winner of the dispose
     /// compare-and-swap calls it, after the generation has moved on.
     /// </summary>
-    internal void ReleaseAndReturn()
+    internal void ReleaseAndReturn() => Release(advanceGeneration: false);
+
+    /// <summary>
+    /// Releases a state no handle was issued for (an ingest or walk outcome without an envelope, §7.1): moves the
+    /// generation on, so released state never matches an issued generation, then releases and returns it as
+    /// <see cref="ReleaseAndReturn"/> does. A repeat call on the same lease does nothing (see Lease in the remarks).
+    /// </summary>
+    internal void Recycle() => Release(advanceGeneration: true);
+
+    private void Release(bool advanceGeneration)
     {
-        ReleaseResources();
+        if (Interlocked.CompareExchange(ref _lease, LeaseReleased, LeaseInUse) != LeaseInUse)
+        {
+            // A second release of the same lease (see Lease in the class remarks): releasing or pooling again would hand
+            // one state to two tenants, and moving the generation again could invalidate the next tenant's handle.
+            Interlocked.Increment(ref _pool.DuplicateStateReleases);
+            return;
+        }
+
+        if (advanceGeneration)
+        {
+            Interlocked.Increment(ref Generation);
+        }
+
+        try
+        {
+            ReleaseResources(keepTables: true);
+        }
+        catch
+        {
+            // After a throwing return the state is left for the GC, as before; its kept tables go back first so their
+            // budget charge is not stranded. The finaliser finds the lease released and does nothing.
+            ReturnTables();
+            throw;
+        }
+
+        if (!_self.TryGetTarget(out _))
+        {
+            // Found unreachable since it was created: a consumer finaliser resurrected it (see Resurrection).
+            Interlocked.Increment(ref _pool.ResurrectedEnvelopeStates);
+            SuppressFinalizer();
+            return;
+        }
+
         _pool.EnvelopeStates.Return(this);
+    }
+
+    /// <summary>Returns every kept table array to the array pool and releases its table-budget charge.</summary>
+    private void ReturnTables()
+    {
+        _messages.Reset(keepArray: false);
+        _fields.Reset(keepArray: false);
+        _facts.Reset(keepArray: false);
+        _errorOffsets.Reset(keepArray: false);
+        _errorInMemberName.Reset(keepArray: false);
+#pragma warning disable CA1031 // The arena holds no chunks here; only its table goes back, which cannot reach a supplied pool.
+        try
+        {
+            _arena.Release(keepTable: false);
+        }
+        catch (Exception)
+        {
+            // Unreachable: the chunks were returned (or detached) before the table.
+        }
+#pragma warning restore CA1031
     }
 
     private void AttachPayload(byte[] array, int start, int length, bool owned)
@@ -574,7 +712,7 @@ internal sealed class EnvelopeState
 #pragma warning restore CA1031
     }
 
-    private void ReleaseResources()
+    private void ReleaseResources(bool keepTables)
     {
         // Each buffer is detached before its return, and every buffer is attempted even if a supplied pool throws, so
         // no budget stays charged and nothing is returned twice. The first exception is rethrown at the end.
@@ -604,7 +742,7 @@ internal sealed class EnvelopeState
 
         try
         {
-            _arena.Release();
+            _arena.Release(keepTables);
         }
         catch (Exception ex)
         {
@@ -612,11 +750,11 @@ internal sealed class EnvelopeState
         }
 #pragma warning restore CA1031
 
-        _messages.Reset();
-        _fields.Reset();
-        _facts.Reset();
-        _errorOffsets.Reset();
-        _errorInMemberName.Reset();
+        _messages.Reset(keepTables);
+        _fields.Reset(keepTables);
+        _facts.Reset(keepTables);
+        _errorOffsets.Reset(keepTables);
+        _errorInMemberName.Reset(keepTables);
 
         Status = default;
         Flags = default;

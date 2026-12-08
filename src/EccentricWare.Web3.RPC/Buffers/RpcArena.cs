@@ -47,7 +47,7 @@ internal sealed class RpcArena
     internal const int AddressSpaceEnd = (1 << 30) - 1;
 
     private readonly RpcBufferPool _pool;
-    private readonly PooledList<Chunk> _chunks = new();
+    private readonly PooledList<Chunk> _chunks;
     private int _baseOffset;
     private int _limit;
     private int _reserved;
@@ -61,6 +61,7 @@ internal sealed class RpcArena
     internal RpcArena(RpcBufferPool pool)
     {
         _pool = pool;
+        _chunks = new PooledList<Chunk>(retention: pool);
     }
 
     /// <summary>The first virtual address of the arena: the payload length.</summary>
@@ -211,8 +212,12 @@ internal sealed class RpcArena
     /// Each chunk is detached before its return and every chunk is attempted, so a throwing pool strands no budget and
     /// a repeat call returns no chunk twice.
     /// </summary>
+    /// <param name="keepTable">
+    /// Whether the chunk table's array stays for the owning state's next tenant (§5.4); <see langword="false"/> when the
+    /// state is being dropped, so the array goes back to the array pool and its table-budget charge is released.
+    /// </param>
     /// <exception cref="Exception">The first exception a supplied pool threw, rethrown after every chunk was handed back.</exception>
-    internal void Release()
+    internal void Release(bool keepTable)
     {
         // A throwing pool must not strand the remaining chunks: their budget would stay charged for good. Each chunk is
         // detached, then handed back once; RpcBufferPool.Return releases its budget in a finally block even if it throws.
@@ -237,7 +242,15 @@ internal sealed class RpcArena
             }
         }
 
-        _chunks.Dispose();
+        if (keepTable)
+        {
+            _chunks.Retain();
+        }
+        else
+        {
+            _chunks.Dispose();
+        }
+
         _reserved = 0;
         _current = -1;
         _nextChunkBytes = FirstChunkBytes;

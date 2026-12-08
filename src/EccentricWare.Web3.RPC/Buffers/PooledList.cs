@@ -18,6 +18,14 @@ namespace EccentricWare.Web3.RPC.Buffers;
 /// fields, error offsets, chunks) leave it off. When <typeparamref name="T"/> holds references, the list clears the used
 /// slots in either mode, so the pool does not keep those objects alive.
 /// </para>
+/// <para>
+/// Retention (§5.4): a list owned by a pooled state can keep its array for the state's next tenant (<see cref="Retain"/>)
+/// instead of returning it, so a warm state rents no table again and its tables never meet the shared pool's contention.
+/// A kept array is charged once to the owning <see cref="RpcBufferPool"/>'s table budget, when first kept, and released
+/// when it is replaced or returned; arrays over <see cref="RpcBufferPool.MaxRetainedTableBytes"/> or past the budget go
+/// back to the array pool as before. A kept array is emptied as a return would empty it (above); the next tenant writes
+/// over its stale slots, and every reader is bounded by <see cref="Count"/>.
+/// </para>
 /// </remarks>
 /// <typeparam name="T">The element type.</typeparam>
 internal sealed class PooledList<T> : IDisposable
@@ -27,17 +35,24 @@ internal sealed class PooledList<T> : IDisposable
     // Not charged to the RpcBufferPool budget: parser limits (MaxBatchItems, MaxFieldsPerMessage, …) bound every table.
     private readonly ArrayPool<T> _pool;
     private readonly bool _clearOnReturn;
+    private readonly RpcBufferPool? _retention;
     private T[] _items = [];
     private int _count;
+
+    // Whether _items is charged to _retention's table budget.
+    private bool _retained;
 
     /// <summary>Creates an empty list. It rents nothing until the first <see cref="Add"/>.</summary>
     /// <param name="pool">The array pool. Defaults to <see cref="ArrayPool{T}.Shared"/>.</param>
     /// <param name="clearOnReturn">Whether to zero used slots on return and on <see cref="Clear"/> for every element type.</param>
-    public PooledList(ArrayPool<T>? pool = null, bool clearOnReturn = false)
+    /// <param name="retention">The pool whose table budget <see cref="Retain"/> charges, or <see langword="null"/> to never keep an array.</param>
+    public PooledList(ArrayPool<T>? pool = null, bool clearOnReturn = false, RpcBufferPool? retention = null)
     {
         _pool = pool ?? ArrayPool<T>.Shared;
         _clearOnReturn = clearOnReturn;
+        _retention = retention;
     }
+
 
     /// <summary>The number of elements.</summary>
     public int Count => _count;
@@ -91,11 +106,29 @@ internal sealed class PooledList<T> : IDisposable
         _count = 0;
     }
 
+    /// <summary>
+    /// Empties the list and keeps the array for the owner's next use when it fits <see cref="RpcBufferPool.MaxRetainedTableBytes"/>
+    /// and the table budget; otherwise returns it, as <see cref="Dispose"/> does. Only a newly kept array is charged.
+    /// </summary>
+    public void Retain()
+    {
+        if (_items.Length != 0
+            && (_retained || (_retention is not null && ArrayBytes(_items) <= RpcBufferPool.MaxRetainedTableBytes && _retention.TryRetainTable(ArrayBytes(_items)))))
+        {
+            _retained = true;
+            Clear();
+            return;
+        }
+
+        Dispose();
+    }
+
     /// <summary>Empties the list and returns the array. The list stays usable and rents again on the next <see cref="Add"/>.</summary>
     public void Dispose()
     {
         T[] items = _items;
         int count = _count;
+        ReleaseCharge();
         _items = [];
         _count = 0;
         ReturnArray(items, count);
@@ -117,8 +150,20 @@ internal sealed class PooledList<T> : IDisposable
         T[] grown = _pool.Rent(_items.Length == 0 ? FirstCapacity : _items.Length * 2);
         _items.AsSpan(0, _count).CopyTo(grown);
         T[] old = _items;
+        ReleaseCharge();
         _items = grown;
         ReturnArray(old, _count);
+    }
+
+    private static long ArrayBytes(T[] items) => (long)items.Length * Unsafe.SizeOf<T>();
+
+    private void ReleaseCharge()
+    {
+        if (_retained)
+        {
+            _retained = false;
+            _retention!.ReleaseTable(ArrayBytes(_items));
+        }
     }
 
     private void ReturnArray(T[] items, int count)

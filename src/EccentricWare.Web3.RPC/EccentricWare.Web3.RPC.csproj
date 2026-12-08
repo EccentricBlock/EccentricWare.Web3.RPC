@@ -41,6 +41,8 @@
     <InternalsVisibleTo Include="EccentricWare.Web3.RPC.Tests" />
     <!-- The fuzz harnesses call internal types (JsonUnescaper) in this assembly, the one scripts/fuzz.sh instruments. -->
     <InternalsVisibleTo Include="EccentricWare.Web3.RPC.FuzzTests" />
+    <!-- The benchmarks measure internal hot paths (the tokeniser, the state and buffer pools) directly. -->
+    <InternalsVisibleTo Include="EccentricWare.Web3.RPC.Benchmarks" />
   </ItemGroup>
 
   <ItemGroup>

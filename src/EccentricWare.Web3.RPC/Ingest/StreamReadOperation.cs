@@ -70,11 +70,22 @@ namespace EccentricWare.Web3.RPC.Ingest;
 [SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "Pooled with its EnvelopeState for the process lifetime; a dropped operation's timer is idle and its token source has nothing to release.")]
 internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
 {
+    private const int ResultRecycles = 1;
+    private const int ResultReleasesHold = 2;
+    private const int ActionMask = 3;
+
     private static readonly TimerCallback OnTimerCallback = static state => ((StreamReadOperation)state!).OnTimer();
     private static readonly Action<object?> OnCallerCancelledCallback = static state => ((StreamReadOperation)state!).OnCallerCancelled();
 
     private readonly EnvelopeState _state;
-    private readonly Lock _gate = new();
+    // A monitor rather than System.Threading.Lock: on CoreCLR a contended Monitor allocates nothing on the managed heap
+    // (its wait event is native), while a Lock allocates its wait event (280 B on .NET 10) the first time a thread waits
+    // on it, once per pooled state (§5.7). On Native AOT, Monitor is built on Lock, so the first contended wait on each
+    // state's gate allocates once there (184 B, measured by the AOT smoke app; a Lock costs 120 B). Contention needs a
+    // timer or caller-cancellation callback to race the read path, so it is rare, and it costs at most once per state.
+#pragma warning disable IDE0330 // Use System.Threading.Lock: see above.
+    private readonly object _gate = new();
+#pragma warning restore IDE0330
     private readonly Action _onReadCompleted;
 
     // The one-byte limit probe (§5.6): ReadAsync needs Memory<byte>, so each pooled state owns this array (§20 DR13).
@@ -108,7 +119,12 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
     private long _bytesRead;
     private RpcParseStatus _outcome;
     private Exception? _exception;
-    private bool _recycleOnResult;
+    // What GetResult must do once the caller takes the result: ResultRecycles or ResultReleasesHold, tagged with the
+    // value-task version it belongs to (version << 2 | action). GetResult claims it by compare-and-swap against its own
+    // token's version, so of two GetResult calls on one value task (a caller bug) only one acts, and a stale call that
+    // is preempted while the state is recycled and rented again cannot take the next operation's action. A false match
+    // needs the 16-bit version to wrap (65,536 operations on this state) while that call is suspended.
+    private int _onResult;
 
     // The limits are set before the read starts; the sliding window is guarded by _gate.
     private readonly ReadTimeLimits _limits = new();
@@ -128,7 +144,6 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
     // A quarantined read is released by two parties: the caller's GetResult and the stream's late completion. The
     // last of them returns the state to the pool.
     private int _quarantineHolds;
-    private bool _releaseOnResult;
 
     /// <summary>Creates the operation for <paramref name="state"/>. It lives as long as the state.</summary>
     /// <param name="state">The owning state.</param>
@@ -177,8 +192,7 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
         _handedOut = 0;
         _outcome = RpcParseStatus.Success;
         _exception = null;
-        _recycleOnResult = false;
-        _releaseOnResult = false;
+        Volatile.Write(ref _onResult, 0);
         _limits.Configure(ingest);
         Volatile.Write(ref _bytesRead, 0);
         int initial = Math.Min(Math.Min(declaredLength ?? ingest.InitialBufferBytes, ingest.TrustDeclaredLengthUpTo), _limit);
@@ -239,10 +253,10 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
             return _core.GetResult(token);
         }
 
-        bool recycle = _recycleOnResult;
-        bool release = _releaseOnResult;
-        _recycleOnResult = false;
-        _releaseOnResult = false;
+        int pending = Volatile.Read(ref _onResult);
+        int action = pending >> 2 == (ushort)token && Interlocked.CompareExchange(ref _onResult, 0, pending) == pending ? pending & ActionMask : 0;
+        bool recycle = action == ResultRecycles;
+        bool release = action == ResultReleasesHold;
         try
         {
             return _core.GetResult(token);
@@ -289,7 +303,7 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
         }
 
         RpcParseResult result = Conclude(out Exception? exception, out bool recycle);
-        _recycleOnResult = recycle;
+        SetOnResult(recycle ? ResultRecycles : 0);
 
         // Last touch: the caller's continuation may run inline, call GetResult and recycle the state.
         if (exception is null)
@@ -662,10 +676,13 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
         return new RpcParseResult(default, error);
     }
 
+    // Before the core completes, so GetResult sees it: tags the action with the version the caller's token carries.
+    private void SetOnResult(int action) => Volatile.Write(ref _onResult, action == 0 ? 0 : ((ushort)_core.Version << 2) | action);
+
     // Last touch for the abandoning thread: the caller may take the result inline and release its hold.
     private void CompleteAbandoned(RpcParseResult result, Exception? exception)
     {
-        _releaseOnResult = true;
+        SetOnResult(ResultReleasesHold);
         if (exception is null)
         {
             _core.SetResult(result);
@@ -732,20 +749,17 @@ internal sealed class StreamReadOperation : IValueTaskSource<RpcParseResult>
 
     private void ReturnBuffer()
     {
-        byte[]? buffer = _buffer;
-        _buffer = null;
+        // Claimed atomically: a quarantined read's late completion and the state's finaliser can both get here, and
+        // only one of them may hand the buffer back (otherwise two tenants share it and the budget is refunded twice).
+        byte[]? buffer = Interlocked.Exchange(ref _buffer, null);
         if (buffer is not null)
         {
             _state.Pool.Return(buffer, _handedOut);
         }
     }
 
-    private void RecycleState()
-    {
-        // No handle exists on these paths; moving the generation on keeps released state off every issued generation.
-        Interlocked.Increment(ref _state.Generation);
-        _state.ReleaseAndReturn();
-    }
+    // No handle exists on these paths; Recycle moves the generation on and ignores a repeat on the same lease.
+    private void RecycleState() => _state.Recycle();
 
     private void BeginTimeLimits(TimeProvider time)
     {
