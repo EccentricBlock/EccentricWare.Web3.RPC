@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    SharpFuzz harnesses for libFuzzer (spec §16.1, §17.5). Linux only; never packed (IsPackable is false repo-wide).
+    A plain build needs no fuzz tooling: scripts/fuzz.sh publishes this project, instruments the published
+    EccentricWare.Web3.RPC.dll with the sharpfuzz tool and runs it under the libfuzzer-dotnet driver.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Replay mode points SharpFuzz's trace bitmap at native memory (Program.Replay). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\EccentricWare.Web3.RPC\EccentricWare.Web3.RPC.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SharpFuzz" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Spec §5.3: returned buffers are poisoned with 0xDB, so a read of a returned buffer shows up as wrong data. -->
+    <RuntimeHostConfigurationOption Include="EccentricWare.Web3.RPC.PoisonReturnedBuffers" Value="true" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,1 @@
+[{"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"to":"0x01","data":"0x"},"latest"]},{"jsonrpc":"2.0","method":"eth_subscription","params":["0x1"]}]

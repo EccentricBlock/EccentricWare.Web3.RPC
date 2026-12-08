@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>EccentricWare.Web3.RPC</id>
+    <version>0.0.1</version>
+    <authors>EccentricBlock</authors>
+    <license type="file">LICENSE</license>
+    <licenseUrl>https://aka.ms/deprecateLicenseUrl</licenseUrl>
+    <readme>README.md</readme>
+    <projectUrl>https://github.com/EccentricBlock/EccentricWare.Web3.RPC</projectUrl>
+    <description>Allocation-free JSON-RPC 2.0 codec, interception pipeline and HTTP/WebSocket transport for EVM nodes, with fail-closed parsing of untrusted input.</description>
+    <tags>ethereum evm json-rpc web3 rpc firewall websocket</tags>
+    <repository type="git" url="https://github.com/EccentricBlock/EccentricWare.Web3.RPC" branch="refs/heads/feature/rpc-codec-foundation" commit="08b630cc69703dbdc43c08ee192b7d0175793811" />
+    <dependencies>
+      <group targetFramework="net10.0">
+        <dependency id="EccentricWare.Web3.DataTypes" version="[2.1.0, 3.0.0)" exclude="Build,Analyzers" />
+      </group>
+    </dependencies>
+  </metadata>
+</package>

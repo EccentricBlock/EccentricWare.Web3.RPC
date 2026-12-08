@@ -1,0 +1,11 @@
+# Test copy of scripts/g6-known-violations.txt: the DataTypes 2.1.0 -> EF Core chain.
+Microsoft.EntityFrameworkCore/10.0.15
+Microsoft.EntityFrameworkCore.Abstractions/10.0.15
+Microsoft.Extensions.Caching.Abstractions/10.0.15
+Microsoft.Extensions.Caching.Memory/10.0.15
+Microsoft.Extensions.DependencyInjection/10.0.15
+Microsoft.Extensions.DependencyInjection.Abstractions/10.0.15
+Microsoft.Extensions.Logging/10.0.15
+Microsoft.Extensions.Logging.Abstractions/10.0.15
+Microsoft.Extensions.Options/10.0.15
+Microsoft.Extensions.Primitives/10.0.15

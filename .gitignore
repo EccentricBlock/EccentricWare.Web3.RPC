@@ -55,3 +55,9 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Closed-source reference code (never commit)
+ChainDall-Pro
+
+# Private working documents: the design specification and plans are maintained privately (never commit)
+docs/
