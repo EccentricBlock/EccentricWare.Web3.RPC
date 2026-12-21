@@ -21,16 +21,16 @@ public sealed class LibraryAssemblyTests
     }
 
     [TestMethod]
-    public void LibraryAssembly_Version_Is010()
+    public void LibraryAssembly_Version_Is100()
     {
         Assembly library = LoadLibrary();
 
-        // Spec §16.5: P1 is 0.1.0.
-        Assert.AreEqual(new Version(0, 1, 0, 0), library.GetName().Version);
+        // The version comes from <Version> in Directory.Build.props, and release.yml requires the v* tag to equal it.
+        Assert.AreEqual(new Version(1, 0, 0, 0), library.GetName().Version);
         string? informational = library.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         Assert.IsNotNull(informational);
-        // SourceLink appends "+<commit>"; the SemVer part must be exactly 0.1.0.
-        Assert.AreEqual("0.1.0", informational.Split('+')[0]);
+        // SourceLink appends "+<commit>"; the SemVer part must be exactly 1.0.0.
+        Assert.AreEqual("1.0.0", informational.Split('+')[0]);
     }
 
     [TestMethod]
