@@ -118,9 +118,16 @@ jobs:
     # Publish only from a v* tag, and only after every gate passed.
     if: startsWith(github.ref, 'refs/tags/v') && needs.gates.outputs.version != ''
     runs-on: ubuntu-24.04
-    environment: nuget
-    # This job holds the secret, so it never restores, builds, packs or runs package code.
-    # setup-dotnet is here only because the dotnet nuget push CLI needs an SDK.
+    environment: production
+    # id-token: write lets this job request a GitHub OIDC token for nuget.org Trusted Publishing. It is
+    # set here only: the gates job runs package code and must not be able to mint a token. A job-level
+    # permissions block replaces the workflow default, so contents: read is repeated for checkout.
+    permissions:
+      contents: read
+      id-token: write
+    # Every step in this job could request an OIDC token, so every action here is pinned to a commit
+    # and the job never restores, builds, packs or runs package code. setup-dotnet is here only
+    # because the dotnet nuget push CLI needs an SDK.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -163,14 +170,27 @@ jobs:
           echo "$RECORD_SHA256  publish-gates.sha256" | sha256sum --check --strict
           sha256sum --check --strict publish-gates.sha256
 
-      # The only step that sees the secret. --push checks the tag version against the downloaded
+      # Trusted Publishing: exchanges the job's GitHub OIDC token for a short-lived nuget.org API key
+      # (valid for about an hour, masked in logs). It runs after the gate-record check so a failed check
+      # never mints a key, and directly before the push so the key does not wait on anything else.
+      # NUGET_USER is the nuget.org profile name that owns the Trusted Publishing policy, not an email
+      # address and not an API key. nuget.org accepts the token only from the repository, workflow file
+      # (release.yml) and environment (production) named in that policy.
+      - name: NuGet login (OIDC to a temporary API key)
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      # The only step that sees the key. --push checks the tag version against the downloaded
       # .nupkg and the hashes against the record, then runs only dotnet nuget push. It does not pass
       # --skip-duplicate: re-releasing a version nuget.org already holds fails here (409 Conflict).
       # If the .nupkg push succeeds and the .snupkg push fails, a re-run fails with 409 too. Recover by
-      # pushing the symbols by hand from the "packages" artifact:
+      # pushing the symbols by hand from the "packages" artifact, with an API key you create on nuget.org
+      # (the run's own key is masked and only reaches this step):
       #   dotnet nuget push EccentricWare.Web3.RPC.<version>.snupkg --api-key <key> --source https://api.nuget.org/v3/index.json
       - name: Push
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
           VERSION: ${{ needs.gates.outputs.version }}
         run: scripts/publish.sh --push --confirm "$VERSION"

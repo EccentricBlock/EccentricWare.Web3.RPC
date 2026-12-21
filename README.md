@@ -66,19 +66,23 @@ Narrow `--filter` to a class, for example `'*RequestParse*'`. Reports go to `art
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` builds, tests, runs the script tests, replays the fuzz seeds, packs, runs the G6 check (known violations allowed) and the Native AOT smoke on every pull request and push to `main`. A weekly schedule runs the long tokeniser differential and the libFuzzer runs. `.github/workflows/release.yml` runs the same gates plus the strict G6 gate on a `v*` tag, then pushes from a separate job that alone holds the API key.
+`.github/workflows/ci.yml` builds, tests, runs the script tests, replays the fuzz seeds, packs, runs the G6 check (known violations allowed) and the Native AOT smoke on every pull request and push to `main`. A weekly schedule runs the long tokeniser differential and the libFuzzer runs. `.github/workflows/release.yml` runs the same gates plus the strict G6 gate on a `v*` tag, then pushes from a separate job that alone can obtain a push key (nuget.org Trusted Publishing).
 
 ## Releasing
 
-`release.yml` runs on a `v*` tag. Its gates job builds, tests, packs and runs every gate without any secret: the licence gate, the README gate (it fails while the package README still holds the consumer-contract placeholder), the strict G6 gate, the script tests, the fuzz seed replay and the Native AOT smoke. A separate publish job then pushes the recorded package files.
+`release.yml` runs on a `v*` tag. Its gates job builds, tests, packs and runs every gate without any secret: the licence gate, the README gate (it fails while the package README still holds the consumer-contract placeholder), the strict G6 gate, the script tests, the fuzz seed replay and the Native AOT smoke. A separate publish job then pushes the recorded package files. It authenticates with nuget.org Trusted Publishing: the job exchanges its GitHub OIDC token for an API key that lasts about an hour, so no long-lived key is stored anywhere. The tag must equal the package version (`<Version>` in `Directory.Build.props`), for example `v1.0.0` for `1.0.0`.
 
-**Before the first release, create the `nuget` environment** (repository Settings, Environments). The publish job names it, and GitHub creates a missing environment on first use without any protection. Configure it with:
+**Before the first release, set up both sides:**
 
-- required reviewers, so every push to nuget.org waits for approval;
-- a deployment rule that allows only tags matching `v*`;
-- the `NUGET_API_KEY` secret, stored in this environment only (not as a repository secret), with a key scoped to pushing `EccentricWare.Web3.RPC`.
+1. Create the `production` environment (repository Settings, Environments). The publish job names it, and GitHub creates a missing environment on first use without any protection. Configure it with:
+   - required reviewers, so every push to nuget.org waits for approval;
+   - a deployment rule that allows only tags matching `v*`;
+   - the `NUGET_USER` secret, stored in this environment only: your nuget.org username (profile name, not an email address). It is an identifier, not a credential.
 
-A version nuget.org already holds is never skipped: the push fails with 409 Conflict. If the `.nupkg` push succeeds but the `.snupkg` push fails, re-running the release therefore fails too. Recover by downloading the run's `packages` artifact and pushing the symbols by hand:
+   The OIDC token does not pin a ref, so the `v*` deployment rule and the required reviewers are the only gates on who can publish. Also add a tag ruleset (Settings, Rules) that restricts who can create `v*` tags.
+2. Create a Trusted Publishing policy on nuget.org (username menu, Trusted Publishing) with repository owner `EccentricBlock`, repository `EccentricWare.Web3.RPC`, workflow file `release.yml` (file name only, no path) and environment `production`. Scope it to the package glob `EccentricWare.Web3.RPC`, and allow publishing new packages for the first release: a policy applies to every package its owner holds, so the glob keeps it narrow. For a private repository nuget.org first holds the policy active for 7 days, and a successful publish within that window makes it permanent.
+
+A version nuget.org already holds is never skipped: the push fails with 409 Conflict. If the `.nupkg` push succeeds but the `.snupkg` push fails, re-running the release therefore fails too. Recover by downloading the run's `packages` artifact and pushing the symbols by hand, with a push-scoped API key you create on nuget.org for the occasion (the workflow's own key is not exposed):
 
 ```bash
 dotnet nuget push EccentricWare.Web3.RPC.<version>.snupkg --api-key <key> --source https://api.nuget.org/v3/index.json
