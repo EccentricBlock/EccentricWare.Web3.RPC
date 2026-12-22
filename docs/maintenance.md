@@ -40,7 +40,7 @@ Use Release to judge pass or fail. CI also runs the suite in Debug so that `Debu
 | `test/EccentricWare.Web3.RPC.FuzzTests` | SharpFuzz harnesses (`unescaper`, `request`); replays files when run on its own. |
 | `test/EccentricWare.Web3.RPC.AotSmoke` | Native AOT smoke app. |
 | `test/EccentricWare.Web3.RPC.ConsumerSmoke` | Consumes the packed `.nupkg` from `artifacts/packages` like an outside consumer; used by the G6 dependency check. Not in the `.slnx`, because it restores from a packed package. |
-| `EccentricWare.Web3.RPC.Benchmarks` | BenchmarkDotNet benchmarks (tokeniser, parser, events, pools and baselines). |
+| `bench/EccentricWare.Web3.RPC.Benchmarks` | BenchmarkDotNet benchmarks (tokeniser, parser, events, pools and baselines). |
 | `test/corpus/fuzz` | Committed fuzz seed corpora and dictionary. Byte-exact: `.gitattributes` disables line-ending conversion. |
 
 Other folders: `scripts/` (below), `.github/workflows/` (CI and release), `docs/` (this documentation), `artifacts/` (git-ignored build, package, benchmark and fuzz output) and `.config/dotnet-tools.json` (the `sharpfuzz` tool used by `scripts/fuzz.sh`).
@@ -87,7 +87,7 @@ Internal types you meet when you change parsing, pooling or writing behaviour:
 ## Benchmarks
 
 ```bash
-dotnet run -c Release --project EccentricWare.Web3.RPC.Benchmarks -- --filter '*'
+dotnet run -c Release --project bench/EccentricWare.Web3.RPC.Benchmarks -- --filter '*'
 ```
 
 Narrow `--filter` to a class, for example `'*RequestParse*'`; `-- --list flat` lists every benchmark. Reports go to `artifacts/benchmarks` (`--artifacts` overrides). Close fuzzers and other heavy work first and record the machine load. The suites, their jobs and the measured baselines are described in [maintenance/development.md](maintenance/development.md#benchmarks); the stored results are in [benchmarks/](benchmarks/).

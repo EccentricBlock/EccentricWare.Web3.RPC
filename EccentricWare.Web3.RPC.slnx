@@ -7,5 +7,7 @@
     <Project Path="test/EccentricWare.Web3.RPC.AotSmoke/EccentricWare.Web3.RPC.AotSmoke.csproj" />
     <Project Path="test/EccentricWare.Web3.RPC.FuzzTests/EccentricWare.Web3.RPC.FuzzTests.csproj" />
   </Folder>
-  <Project Path="EccentricWare.Web3.RPC.Benchmarks/EccentricWare.Web3.RPC.Benchmarks.csproj" />
+  <Folder Name="/bench/">
+    <Project Path="bench/EccentricWare.Web3.RPC.Benchmarks/EccentricWare.Web3.RPC.Benchmarks.csproj" />
+  </Folder>
 </Solution>

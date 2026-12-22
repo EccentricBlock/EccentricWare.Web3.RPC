@@ -5,7 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\src\EccentricWare.Web3.RPC\EccentricWare.Web3.RPC.csproj" />
+    <ProjectReference Include="..\..\src\EccentricWare.Web3.RPC\EccentricWare.Web3.RPC.csproj" />
   </ItemGroup>
 
   <ItemGroup>
