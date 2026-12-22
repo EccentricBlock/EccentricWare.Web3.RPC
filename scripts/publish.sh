@@ -8,7 +8,7 @@
 #       while this process still holds the key, so for a real release prefer the two modes below.
 #   scripts/publish.sh --gates-only --confirm <version>
 #       Runs the licence gate, the README gate (README.md present, no consumer-contract placeholder) and
-#       the strict G6 gate, and records the package hashes in <package dir>/publish-gates.sha256.
+#       the G6 gate (known violations only), and records the package hashes in <package dir>/publish-gates.sha256.
 #       Refuses to run if NUGET_API_KEY is set.
 #   NUGET_API_KEY=<key> scripts/publish.sh --push --confirm <version>
 #       Pushes only. Refuses unless --gates-only passed for these exact package files.
@@ -134,8 +134,11 @@ run_gates() {
   [[ "$readme" != *"$readme_placeholder"* ]] ||
     die "README gate failed: the packed README still contains the consumer-contract placeholder"
 
-  # G6 gate (spec §4.4): publishing is blocked while forbidden dependencies remain.
-  "$check_dependencies" --strict || die "G6 gate failed; publishing is blocked (risk R5)"
+  # G6 gate (spec §4.4). The maintainer waived the strict form on 2026-12-22 for the first publish: the 10
+  # packages in scripts/g6-known-violations.txt (DataTypes 2.1.0 -> EF Core) are tolerated at those exact
+  # versions, and any other forbidden dependency still blocks publishing (risk R5).
+  # shortcut: waiver for the DataTypes 2.1.0 EF Core chain, switch to --strict and delete the list when DataTypes ships without EF Core.
+  "$check_dependencies" --allow-known || die "G6 gate failed; publishing is blocked by a forbidden dependency that is not on scripts/g6-known-violations.txt (risk R5)"
 
   after="$(package_hashes)" || die "cannot hash the package files"
   [[ "$after" == "$before" ]] || die "package files changed while the gates ran; no gate record written"

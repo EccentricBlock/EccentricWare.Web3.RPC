@@ -9,9 +9,9 @@ Entry document for an LLM coding agent that has no prior context on this reposit
 Release status:
 
 - `v0.1.0` has not been tagged and nothing is on nuget.org.
-- The strict G6 dependency gate blocks the release. `EccentricWare.Web3.DataTypes` 2.1.0 pulls in EF Core and `Microsoft.Extensions.*`; `scripts/g6-known-violations.txt` tolerates those 10 packages in CI only (risk R5, spec §4.4). See [docs/maintenance.md](docs/maintenance.md).
-- `PublicAPI.Shipped.txt` holds only `#nullable enable`. At the first publish it must be filled from `PublicAPI.Unshipped.txt` (spec §16.5).
-- Pull request #1 (draft, `feature/rpc-codec-foundation` into `main`) carries all the work.
+- The strict G6 dependency gate is waived (maintainer decision, 2026-12-22). `EccentricWare.Web3.DataTypes` 2.1.0 pulls in EF Core and `Microsoft.Extensions.*`; CI and the release gate both tolerate exactly the 10 packages in `scripts/g6-known-violations.txt` and fail on anything else (risk R5, spec §4.4). See [docs/maintenance.md](docs/maintenance.md).
+- `PublicAPI.Shipped.txt` holds the 0.1.0 public API; `PublicAPI.Unshipped.txt` holds only `#nullable enable`. New API goes in `PublicAPI.Unshipped.txt` (spec §16.5).
+- The first work landed on `main` through pull request #2.
 - Some XML docs (for example `Parsing/RpcParserLimits.cs`) say "Not enforced in 0.1.0": that is the current version. The phase roadmap in the guides and in [docs/implementation-context.md](docs/implementation-context.md) lists future phases under versions 0.2.0 to 0.7.0 (spec §16.5).
 
 ## Read order
@@ -141,12 +141,12 @@ Phases P2 to P8 (registry, EVM extraction, EIP-712, responses and pipeline, HTTP
 
 The spec outlines the work in §5.10 and §21. A local `archive/` folder (with `archive/MOVES.md`) may hold retired planning material; it is git-ignored, does not exist on a clone, and nothing here depends on it.
 
-Known blockers: the G6 gate and the empty `PublicAPI.Shipped.txt`, both described above. Open risks (`default(RpcMessage)` reads as `Success`, seqlock fence needs an ARM64 run, the `eth_call` parse ratio of 3.09 times against a provisional 2.5 times) are listed in the implementation context.
+No known release blockers in the repository: the G6 waiver and the filled `PublicAPI.Shipped.txt` are described above. Open risks (`default(RpcMessage)` reads as `Success`, seqlock fence needs an ARM64 run, the `eth_call` parse ratio of 3.09 times against a provisional 2.5 times) are listed in the implementation context.
 
 ## Release process
 
 - A release is a `v<Version>` tag; the tag must equal `<Version>` in `Directory.Build.props` (`v0.1.0` today).
-- `.github/workflows/release.yml` runs the `gates` job with no secret: `scripts/pack.sh`, script tests, seed replay, AOT smoke, then `publish.sh --gates-only` (licence, README and strict G6 gates).
+- `.github/workflows/release.yml` runs the `gates` job with no secret: `scripts/pack.sh`, script tests, seed replay, AOT smoke, then `publish.sh --gates-only` (licence, README and G6 gates; G6 tolerates the known list).
 - The `publish` job runs only for a `v*` tag after the gates pass. It verifies the recorded package hashes, logs in with `NuGet/login` (nuget.org Trusted Publishing, OIDC, no stored API key) and runs `publish.sh --push`.
 - That job uses environment `production`, which needs a deployment rule allowing only `v*` tags and the `NUGET_USER` secret. A tag ruleset named `release-tags` restricts who can create `v*` tags.
 - Setup, recovery from a half-failed push and the nuget.org policy fields are in [docs/maintenance.md](docs/maintenance.md).

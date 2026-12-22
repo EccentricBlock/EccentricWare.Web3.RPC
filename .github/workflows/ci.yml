@@ -77,8 +77,8 @@ jobs:
       - name: Pack
         run: dotnet pack src/EccentricWare.Web3.RPC -c Release --no-build -o artifacts/packages
 
-      # shortcut: CI accepts the 10 known DataTypes 2.1.0 -> EF Core packages in scripts/g6-known-violations.txt, switch this step to --strict and delete that file when DataTypes ships without EF Core (spec §4.4, risk R5).
-      # Any other forbidden dependency, or a setup error, fails this step. release.yml runs --strict.
+      # shortcut: CI accepts the 10 known DataTypes 2.1.0 -> EF Core packages in scripts/g6-known-violations.txt, switch this step and scripts/publish.sh to --strict and delete that file when DataTypes ships without EF Core (spec §4.4, risk R5).
+      # Any other forbidden dependency, or a setup error, fails this step. release.yml applies the same known list.
       - name: Consumer smoke and G6 dependency check (known R5 violations allowed)
         run: scripts/check-dependencies.sh --allow-known
 

@@ -15,7 +15,7 @@ The library parses payloads **in place**. Instead of building object graphs, it 
 | G3 | Every outcome is an explicit status; ambiguity is rejected or flagged. | Met for the envelope level. |
 | G4 | No parser differentials against the nodes in the dialect matrix for any message the library accepts and forwards. | Differential harness from P3. |
 | G5 | No exception crosses the public API because of input, and input drives no internal exception path. | Met for every P1 read site. |
-| G6 | No dependency on ASP.NET Core, `Microsoft.Extensions.*` or EF Core, direct or transitive. | Interim EF Core exclusion inside the repo (`Directory.Build.props`). CI tolerates the known `DataTypes` 2.1.0 chain (`scripts/g6-known-violations.txt`), while `scripts/publish.sh` runs a strict G6 gate that only a `DataTypes` release without EF Core satisfies (§4.4). |
+| G6 | No dependency on ASP.NET Core, `Microsoft.Extensions.*` or EF Core, direct or transitive. | Interim EF Core exclusion inside the repo (`Directory.Build.props`). CI and `scripts/publish.sh` both tolerate the known `DataTypes` 2.1.0 chain (`scripts/g6-known-violations.txt`; the maintainer waived the strict gate on 2026-12-22) and fail on any other forbidden dependency. A `DataTypes` release without EF Core removes the waiver (§4.4). |
 | G7 | Trimming and Native AOT safe, with no reflection. | AOT smoke app in `test/EccentricWare.Web3.RPC.AotSmoke`; `DataTypes` 2.1.0 is not marked AOT-compatible (R9). |
 
 ## Component map
