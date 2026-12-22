@@ -55,3 +55,8 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+
+# Local working material moved out of docs/: superseded drafts, plans and probes (never commit).
+# docs/ itself holds only user and maintenance documentation and is tracked; see archive/MOVES.md locally.
+archive/

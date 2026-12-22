@@ -1,0 +1,1 @@
+[{"id":{"method":"eth_call"},"method":"eth_sendRawTransaction","params":["0x02"]}]

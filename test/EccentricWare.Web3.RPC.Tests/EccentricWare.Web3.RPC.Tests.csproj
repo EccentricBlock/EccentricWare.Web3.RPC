@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- The test host otherwise polls its parent process every 100 ms (168 B a poll on a pool thread), which the allocation
+         tests' process-wide cross-check (TestSupport/Allocations.cs, HostAllowanceBytes = 0) would see in most long
+         windows. Trade-off: without the poll, a test host whose runner is killed (kill -9 on vstest.console) is orphaned
+         and keeps running (still alive 40 s later, against about 2 s with the poll). The property is internal to the
+         Microsoft.TestPlatform.TestHost targets; TestHostConfigurationTests fails if it stops taking effect. -->
+    <_MSTestEnableParentProcessQuery>false</_MSTestEnableParentProcessQuery>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MSTest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+    <Using Include="EccentricWare.Web3.RPC.Tests.TestSupport" />
+    <Using Include="EccentricWare.Web3.RPC.Tests.TestSupport.TestPools" Static="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Strings\Fixtures\*.tsv" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\EccentricWare.Web3.RPC\EccentricWare.Web3.RPC.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Spec §5.3: returned buffers are poisoned with 0xDB in test runs, Release included. -->
+    <RuntimeHostConfigurationOption Include="EccentricWare.Web3.RPC.PoisonReturnedBuffers" Value="true" />
+  </ItemGroup>
+
+</Project>

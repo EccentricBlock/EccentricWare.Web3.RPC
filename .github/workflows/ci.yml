@@ -1,0 +1,279 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # Weekly, Monday 03:00 UTC: the tokeniser differential, the fuzz runs and the differential job (placeholder until P3).
+    - cron: "0 3 * * 1"
+
+permissions:
+  contents: read
+
+# Only pull-request runs share a group (per PR ref), so a new push to a PR cancels its superseded run. Every other run
+# (a push to main, a schedule, a manual run) gets a group of its own through run_id and is never cancelled: each commit
+# on main keeps a complete run, so a failure is attributed to the commit that caused it, and a push never cuts short a
+# scheduled fuzz run (about 35 minutes). A shared group with cancel-in-progress false is not enough, because GitHub keeps
+# one pending run per group and cancels the older pending run when a newer one queues.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  build-test-pack:
+    name: Build, test, pack and consumer smoke
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The runner image ships newer SDK bands in /usr/share/dotnet, and global.json (10.0.100,
+      # latestFeature) would pick the newest. setup-dotnet installs into DOTNET_INSTALL_DIR, prepends
+      # it to PATH and exports DOTNET_ROOT, so an empty folder leaves only the band installed below.
+      # The runner context is not available in job-level env, hence GITHUB_ENV.
+      - name: Use a private .NET install folder
+        run: echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/dotnet" >> "$GITHUB_ENV"
+
+      # Pinned to the 1xx band: PublicApiAnalyzers 5.0.0 and the analyzer set are verified on SDK 10.0.1xx.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.1xx
+
+      - name: Check SDK band
+        run: |
+          dotnet --list-sdks
+          sdk="$(dotnet --version)"
+          echo "SDK $sdk from $(command -v dotnet), DOTNET_ROOT=$DOTNET_ROOT"
+          [[ "$sdk" == 10.0.1* ]]
+          [[ "$(command -v dotnet)" == "$DOTNET_INSTALL_DIR/dotnet" ]]
+          [[ "$DOTNET_ROOT" == "$DOTNET_INSTALL_DIR" ]]
+
+      - name: Restore
+        run: dotnet restore EccentricWare.Web3.RPC.slnx
+
+      - name: Build
+        run: dotnet build EccentricWare.Web3.RPC.slnx -c Release --no-restore
+
+      - name: Test
+        run: dotnet test EccentricWare.Web3.RPC.slnx -c Release --no-build
+
+      - name: Script tests (publish.sh, check-dependencies.sh, replay-fuzz-seeds.sh, fuzz.sh arguments)
+        run: scripts/tests/run.sh
+
+      # The fuzz harnesses replay their seed corpora uninstrumented (well under a second), so a broken harness or a
+      # seed that now violates a property fails here instead of in the weekly fuzz job. A missing or empty seed folder,
+      # or a replay of fewer inputs than the folder holds, fails too.
+      - name: Replay fuzz seed corpora
+        run: scripts/replay-fuzz-seeds.sh
+
+      - name: Pack
+        run: dotnet pack src/EccentricWare.Web3.RPC -c Release --no-build -o artifacts/packages
+
+      # shortcut: CI accepts the 10 known DataTypes 2.1.0 -> EF Core packages in scripts/g6-known-violations.txt, switch this step to --strict and delete that file when DataTypes ships without EF Core (spec §4.4, risk R5).
+      # Any other forbidden dependency, or a setup error, fails this step. release.yml runs --strict.
+      - name: Consumer smoke and G6 dependency check (known R5 violations allowed)
+        run: scripts/check-dependencies.sh --allow-known
+
+  # Debug builds keep the Debug.Assert invariants, which Release compiles out. Every test runs, but the
+  # allocation-count assertions are skipped (EW_RPC_ALLOCATION_ASSERTS=off, honoured only by a Debug build), because §5.7
+  # sets the zero-allocation guarantees for Release builds; build-test-pack asserts them in Release.
+  debug-test:
+    name: Debug build and test (Debug.Assert invariants)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The runner image ships newer SDK bands in /usr/share/dotnet, and global.json (10.0.100,
+      # latestFeature) would pick the newest. setup-dotnet installs into DOTNET_INSTALL_DIR, prepends
+      # it to PATH and exports DOTNET_ROOT, so an empty folder leaves only the band installed below.
+      # The runner context is not available in job-level env, hence GITHUB_ENV.
+      - name: Use a private .NET install folder
+        run: echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/dotnet" >> "$GITHUB_ENV"
+
+      # Pinned to the 1xx band: PublicApiAnalyzers 5.0.0 and the analyzer set are verified on SDK 10.0.1xx.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.1xx
+
+      - name: Check SDK band
+        run: |
+          dotnet --list-sdks
+          sdk="$(dotnet --version)"
+          echo "SDK $sdk from $(command -v dotnet), DOTNET_ROOT=$DOTNET_ROOT"
+          [[ "$sdk" == 10.0.1* ]]
+          [[ "$(command -v dotnet)" == "$DOTNET_INSTALL_DIR/dotnet" ]]
+          [[ "$DOTNET_ROOT" == "$DOTNET_INSTALL_DIR" ]]
+
+      - name: Restore
+        run: dotnet restore EccentricWare.Web3.RPC.slnx
+
+      - name: Build (Debug)
+        run: dotnet build EccentricWare.Web3.RPC.slnx -c Debug --no-restore
+
+      - name: Test (Debug, allocation-count assertions skipped)
+        env:
+          EW_RPC_ALLOCATION_ASSERTS: "off"
+        run: dotnet test EccentricWare.Web3.RPC.slnx -c Debug --no-build
+
+  aot-smoke:
+    name: Native AOT smoke
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The runner image ships newer SDK bands in /usr/share/dotnet, and global.json (10.0.100,
+      # latestFeature) would pick the newest. setup-dotnet installs into DOTNET_INSTALL_DIR, prepends
+      # it to PATH and exports DOTNET_ROOT, so an empty folder leaves only the band installed below.
+      # The runner context is not available in job-level env, hence GITHUB_ENV.
+      - name: Use a private .NET install folder
+        run: echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/dotnet" >> "$GITHUB_ENV"
+
+      # Pinned to the 1xx band: PublicApiAnalyzers 5.0.0 and the analyzer set are verified on SDK 10.0.1xx.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.1xx
+
+      - name: Check SDK band
+        run: |
+          dotnet --list-sdks
+          sdk="$(dotnet --version)"
+          echo "SDK $sdk from $(command -v dotnet), DOTNET_ROOT=$DOTNET_ROOT"
+          [[ "$sdk" == 10.0.1* ]]
+          [[ "$(command -v dotnet)" == "$DOTNET_INSTALL_DIR/dotnet" ]]
+          [[ "$DOTNET_ROOT" == "$DOTNET_INSTALL_DIR" ]]
+
+      - name: Publish (warnings are errors)
+        run: dotnet publish test/EccentricWare.Web3.RPC.AotSmoke -c Release -r linux-x64 -o artifacts/aot-smoke
+
+      - name: Run
+        run: artifacts/aot-smoke/EccentricWare.Web3.RPC.AotSmoke
+
+  tokeniser-differential:
+    name: Tokeniser differential (10^6 inputs)
+    # The lockstep differential against Utf8JsonReader takes about a minute, so pushes and PRs run only the 10^4 sample.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The runner image ships newer SDK bands in /usr/share/dotnet, and global.json (10.0.100,
+      # latestFeature) would pick the newest. setup-dotnet installs into DOTNET_INSTALL_DIR, prepends
+      # it to PATH and exports DOTNET_ROOT, so an empty folder leaves only the band installed below.
+      # The runner context is not available in job-level env, hence GITHUB_ENV.
+      - name: Use a private .NET install folder
+        run: echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/dotnet" >> "$GITHUB_ENV"
+
+      # Pinned to the 1xx band: PublicApiAnalyzers 5.0.0 and the analyzer set are verified on SDK 10.0.1xx.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.1xx
+
+      - name: Check SDK band
+        run: |
+          dotnet --list-sdks
+          sdk="$(dotnet --version)"
+          echo "SDK $sdk from $(command -v dotnet), DOTNET_ROOT=$DOTNET_ROOT"
+          [[ "$sdk" == 10.0.1* ]]
+          [[ "$(command -v dotnet)" == "$DOTNET_INSTALL_DIR/dotnet" ]]
+          [[ "$DOTNET_ROOT" == "$DOTNET_INSTALL_DIR" ]]
+
+      - name: Build
+        run: dotnet build test/EccentricWare.Web3.RPC.Tests -c Release
+
+      # Without the variable the test reports inconclusive, which would pass silently; the filter must match one test.
+      - name: Long differential
+        env:
+          EW_RPC_LONG_DIFFERENTIAL: "1"
+        run: |
+          dotnet test test/EccentricWare.Web3.RPC.Tests -c Release --no-build \
+            --filter TestCategory=LongDifferential --logger "console;verbosity=detailed" | tee differential.log
+          grep -q "Passed Mutations_Full1M_MatchReader" differential.log
+
+  fuzz:
+    name: Fuzz ${{ matrix.target }} (libFuzzer, ${{ matrix.seconds }} s)
+    # Spec §17.5. Fixed-time libFuzzer runs of each SharpFuzz target; too slow for pushes and PRs.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: unescaper
+            seconds: 600
+          - target: request
+            seconds: 1800
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The runner image ships newer SDK bands in /usr/share/dotnet, and global.json (10.0.100,
+      # latestFeature) would pick the newest. setup-dotnet installs into DOTNET_INSTALL_DIR, prepends
+      # it to PATH and exports DOTNET_ROOT, so an empty folder leaves only the band installed below.
+      # The runner context is not available in job-level env, hence GITHUB_ENV.
+      - name: Use a private .NET install folder
+        run: echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/dotnet" >> "$GITHUB_ENV"
+
+      # Pinned to the 1xx band: PublicApiAnalyzers 5.0.0 and the analyzer set are verified on SDK 10.0.1xx.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.1xx
+
+      - name: Check SDK band
+        run: |
+          dotnet --list-sdks
+          sdk="$(dotnet --version)"
+          echo "SDK $sdk from $(command -v dotnet), DOTNET_ROOT=$DOTNET_ROOT"
+          [[ "$sdk" == 10.0.1* ]]
+          [[ "$(command -v dotnet)" == "$DOTNET_INSTALL_DIR/dotnet" ]]
+          [[ "$DOTNET_ROOT" == "$DOTNET_INSTALL_DIR" ]]
+
+      # scripts/fuzz.sh builds the libfuzzer-dotnet driver with clang -fsanitize=fuzzer, which needs the compiler-rt runtime.
+      - name: Install clang and libFuzzer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-18 libclang-rt-18-dev
+
+      # fuzz.sh exits non-zero on any finding; the crash input is in artifacts/fuzz/findings.
+      - name: Fuzz
+        env:
+          CC: clang-18
+          TARGET: ${{ matrix.target }}
+          SECONDS_TO_RUN: ${{ matrix.seconds }}
+        run: scripts/fuzz.sh "$TARGET" --seconds "$SECONDS_TO_RUN"
+
+      - name: Upload findings
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-findings-${{ matrix.target }}
+          path: artifacts/fuzz/findings/${{ matrix.target }}/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  differential:
+    name: Differential (placeholder until P3)
+    # shortcut: this job runs nothing until the differential harness and corpus exist, replace it in P3 (spec §17.4).
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Placeholder
+        run: echo "The differential harness arrives in P3. Nothing to run yet."

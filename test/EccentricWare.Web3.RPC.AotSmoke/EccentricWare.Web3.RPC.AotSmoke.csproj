@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Native AOT smoke app (spec G7, R9, U12). TreatWarningsAsErrors comes from
+    Directory.Build.props and also turns ILC trim and AOT warnings into errors.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Report each trim/AOT warning on its own instead of one summary warning per assembly. -->
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+  </PropertyGroup>
+
+  <!--
+    Root both assemblies whole so the AOT compiler analyses every type it can load, not only the
+    paths Program.cs calls. Types whose base types live in Microsoft.EntityFrameworkCore cannot load,
+    because the interim exclusion removes that assembly; the compiler drops them without a warning.
+    In DataTypes 2.1.0 that means the EccentricWare.Web3.DataTypes.ValueConverters converters, for
+    example AddressValueConverter (confirmed with an ILC map file).
+    shortcut: the EF Core value converters in DataTypes escape AOT analysis, remove this note and re-check when DataTypes ships without EF Core (R5).
+  -->
+  <ItemGroup>
+    <TrimmerRootAssembly Include="EccentricWare.Web3.RPC" />
+    <TrimmerRootAssembly Include="EccentricWare.Web3.DataTypes" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\EccentricWare.Web3.RPC\EccentricWare.Web3.RPC.csproj" />
+  </ItemGroup>
+
+</Project>

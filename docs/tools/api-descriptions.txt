@@ -1,0 +1,579 @@
+!order (root), Parsing, Ingest, Buffers, Writing, Diagnostics, Fields, Methods, Evm, Evm.RawTx, Evm.Results, Evm.TypedData, Proxy, Pipeline, Correlation, Transport, Transport.WebSockets, Solana
+!values RpcParseStatus
+!values Writing.RpcErrorCode
+!placeholder Evm.RawTx.EvmRawTransactionStatus => P3
+!placeholder Evm.RawTx.EvmSigningHashStatus => P3
+!placeholder Evm.TypedData.EvmTypedDataKind => P4
+!placeholder Evm.TypedData.EvmTypedDataStatus => P4
+!placeholder Evm.Results.EvmEnumeratorStatus => P3 (request enumerators, §9.7) and P5 (result views, §10.4)
+!placeholder Evm.Results.EvmViewStatus => P5
+!placeholder Proxy.ForwardBody => P5
+!placeholder Proxy.ForwardIdMode => P5
+!placeholder Proxy.UpstreamErrorPolicy => P5
+!placeholder Pipeline.RpcInterceptorFailurePolicy => P5
+!placeholder Correlation.RpcCorrelationStatus => P5
+!placeholder Transport.RpcTransportStatus => P6
+!placeholder Transport.WebSockets.RpcBackpressurePolicy => P7
+!placeholder Solana.SolanaFieldIds => Solana support, which spec §21 does not schedule
+!values RpcMessageStatus
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Root namespace (Core/)
+# ---------------------------------------------------------------------------------------------------------------------
+JsonRange => Offset and length of a byte span in an envelope's address space; 8 bytes, no reference, safe to copy after disposal.
+RpcDirection => Whether a payload is a request or a response.
+RpcDisposition => What happens to one request message when the reply is merged (§11.3); used from P5.
+RpcEnvelope => 16-byte handle to one parsed payload in pooled state; dispose it once. Copies share state, so disposing one invalidates all.
+RpcEnvelopeFlags => Payload-level facts the parser accepted, such as `Borrowed` or `BomStripped`.
+RpcFlagSets => The `RpcMessageFlags` groups that consumer policy acts on (§15.3).
+RpcIdKind => JSON type of a message's id token.
+RpcMessage => One parsed message (72 bytes): ranges into the payload, classification and status. Read its ranges through its envelope.
+RpcMessageFlags => Per-message facts the parser accepted. Test with bitwise operations; `RpcFlagSets` groups them for policy.
+RpcMessageKind => JSON-RPC role of one message (request, notification, response, ...).
+RpcMessageStatus => Validation result for one message. The walk reports the lowest failing value, so lower means higher precedence.
+RpcOptions => Immutable bundle of every shared setting: request and response parser options, ingest, pool, event hub and clock (§4.6).
+RpcOptions.Builder => Mutable, non-thread-safe builder for `RpcOptions`; `TryBuild` validates and reports every problem as a list.
+RpcParamsShape => JSON shape of a request's `params` member.
+RpcParseContext => What the parser cannot read from the bytes: protocol, transport, exchange id and connection id.
+RpcParseError => Where a parse failed (offset, message index) and the payload status.
+RpcParseResult => Outcome of `ParseRequestAsync`: status, envelope and error, plus the fail-closed `AllMessagesSucceeded` check.
+RpcParseStatus => Payload-level parse result. The walk reports the lowest failing value, so lower means higher precedence.
+RpcProtocol => Blockchain protocol of a payload. The parser rejects `Unknown`.
+RpcResponseAction => What a response interceptor does with one response message (§12.3); used from P5.
+RpcTokenKind => JSON type of a token.
+RpcTransportKind => Transport a payload arrived on. Meant to drive `WebSocketOnlyOverHttp`, which nothing sets in 0.1.0.
+RpcValueKind => Which member `RpcMessage.ValueRange` points at (params, result or error).
+
+JsonRange.JsonRange(int, int) => Creates a range of `length` bytes at `offset`.
+JsonRange.Offset => Offset of the first byte.
+JsonRange.Length => Number of bytes.
+JsonRange.End => `Offset + Length`.
+JsonRange.IsEmpty => True when `Length` is 0.
+JsonRange.operator ==(JsonRange, JsonRange) => Equal offset and length.
+JsonRange.operator !=(JsonRange, JsonRange) => Different offset or length.
+JsonRange.Equals(JsonRange) => Equal offset and length.
+JsonRange.Equals(object?) => Equal offset and length when `obj` is a `JsonRange`.
+JsonRange.GetHashCode() => Hash code consistent with `Equals`.
+
+RpcEnvelope.IsValid => Whether the handle still refers to live state; false for `default` and after any copy is disposed. Never throws.
+RpcEnvelope.Status => Payload-level status; check each message's `Status` too (§6.8).
+RpcEnvelope.Flags => Payload-level flags.
+RpcEnvelope.Protocol => Protocol from the parse context.
+RpcEnvelope.Direction => Request or response.
+RpcEnvelope.Transport => Transport from the parse context.
+RpcEnvelope.ExchangeId => Exchange id that ties this payload's events together.
+RpcEnvelope.IsBatch => Whether the root is an array.
+RpcEnvelope.Count => Number of messages.
+RpcEnvelope.PayloadLength => Payload length; ranges below it point into the payload, ranges at or above it into the arena (§5.2).
+RpcEnvelope.this[int] => Copies message `index`; the copy stays readable after `Dispose`.
+RpcEnvelope.operator ==(RpcEnvelope, RpcEnvelope) => Same state and generation.
+RpcEnvelope.operator !=(RpcEnvelope, RpcEnvelope) => Different state or generation.
+RpcEnvelope.GetRef(int) => Reference to message `index` without a copy; invalid after `Dispose`.
+RpcEnvelope.GetMessageError(int) => Status of message `index` and the absolute payload offset of its fault.
+RpcEnvelope.Slice(JsonRange) => Bytes of `range` from the payload or the arena; invalid after `Dispose`.
+RpcEnvelope.GetPayload() => The received payload bytes (pooled copy, or the caller's memory when borrowed); forward raw only under the consumer contract; invalid after `Dispose`.
+RpcEnvelope.CopyTo(JsonRange, IBufferWriter<byte>) => Copies the bytes of `range` out, to keep them past `Dispose`.
+RpcEnvelope.GetFields(int) => Extracted fields of message `index` (none in 0.1.0); invalid after `Dispose`.
+RpcEnvelope.TryGetField(int, RpcFieldId, out RpcField) => First field of message `index` with the given id.
+RpcEnvelope.TryGetParam(int, int, out RpcField) => Field holding positional parameter `paramIndex` of message `index`.
+RpcEnvelope.GetMethodName(int) => Unescaped method name; empty for a failed message. Invalid after `Dispose`.
+RpcEnvelope.GetIdToken(int) => Raw id token; empty when absent or not exposed. Invalid after `Dispose`.
+RpcEnvelope.TryGetIdInt64(int, out long) => Decodes the id when it is a JSON integer that fits in `long` (§7.3).
+RpcEnvelope.Dispose() => Returns the state to the pool. Idempotent and safe under concurrent calls; a no-op on `default`.
+RpcEnvelope.Equals(RpcEnvelope) => Same state and generation.
+RpcEnvelope.Equals(object?) => Same state and generation when `obj` is an `RpcEnvelope`.
+RpcEnvelope.GetHashCode() => Hash code consistent with `Equals`.
+
+RpcFlagSets.InspectionIncomplete => The library could not interpret everything a node would act on; reject or handle specially.
+RpcFlagSets.Suspicious => Flags legitimate clients rarely produce; several point to phishing or replay risk.
+RpcFlagSets.ResourceIntensive => Requests that can consume large node resources.
+RpcFlagSets.TenantSensitive => Requests that address node-global state by id; route through tenant maps or reject.
+RpcFlagSets.RawForwardingUnsafe(RpcDialect) => Flags a node may read differently from the library for `dialect`; such messages must not be forwarded raw.
+
+RpcMessage.Range => Whole message object as raw bytes. Kept on failed messages for logging only; never forward it.
+RpcMessage.MethodRange => Unescaped method name (in the arena if it had escapes); empty for a failed message.
+RpcMessage.ValueRange => The params, result or error token (`ValueKind` says which); empty for a failed message.
+RpcMessage.IdRange => Raw id token; empty when absent or not exposed (§7.1).
+RpcMessage.FieldPresence => Bit n set when protocol field ordinal n (below 64) is present and not null.
+RpcMessage.Flags => Per-message flags the parser set.
+RpcMessage.FieldStart => Index of this message's first field in the envelope's field table.
+RpcMessage.ErrorCode => `error.code` of an error response; 0 otherwise.
+RpcMessage.MethodFlags => Capability flags copied from the method descriptor (`Unlisted` for every method in 0.1.0).
+RpcMessage.MethodId => Registry-local method id; `RpcMethodId.None` when nothing matched.
+RpcMessage.FieldCount => Number of this message's fields, starting at `FieldStart`.
+RpcMessage.Kind => JSON-RPC role of the message.
+RpcMessage.IdKind => JSON type of the id token.
+RpcMessage.ValueKind => Which member `ValueRange` points at.
+RpcMessage.ParamsShape => JSON shape of `params`.
+RpcMessage.Intent => What the method does (from the descriptor).
+RpcMessage.Cost => The method's load on the node (from the descriptor).
+RpcMessage.RiskLevel => The method's default risk level (from the descriptor).
+RpcMessage.Status => Validation result for this message.
+
+RpcOptions.Default => All defaults: Strict request and response options, default ingest, `RpcBufferPool.Shared`, a hub with no sinks, `TimeProvider.System`.
+RpcOptions.Request => Request parser settings (§6).
+RpcOptions.Response => Response parser settings (§10); validated in 0.1.0, enforced from P5.
+RpcOptions.Ingest => Body-stream settings (§5.6).
+RpcOptions.Pool => Buffer pool and budget (§5.5).
+RpcOptions.Events => Event hub (§13); reads its clock from `Time`.
+RpcOptions.Time => Clock for every timeout, deadline and event timestamp.
+RpcOptions.Builder.UseRequest(RpcParserOptions) => Sets the request parser options (default `RpcParserOptions.Default`).
+RpcOptions.Builder.UseResponse(RpcParserOptions) => Sets the response parser options (default `ResponseDefault`); enforced from P5.
+RpcOptions.Builder.UseIngest(RpcIngestOptions) => Sets the body-stream options (default `RpcIngestOptions.Default`).
+RpcOptions.Builder.UsePool(RpcBufferPool) => Sets the buffer pool (default `RpcBufferPool.Shared`).
+RpcOptions.Builder.UseEvents(RpcEventHub.Builder) => Sets the hub builder; each successful `TryBuild` builds a new hub from it on the options' clock.
+RpcOptions.Builder.UseTimeProvider(TimeProvider) => Sets the clock (default `TimeProvider.System`).
+RpcOptions.Builder.TryBuild(out RpcOptions?, out IReadOnlyList<string>) => Validates every setting and builds the options when all pass; never throws for invalid settings.
+
+RpcParseContext.RpcParseContext(RpcProtocol, RpcTransportKind, long, long) => Creates a context; exchange and connection ids default to 0.
+RpcParseContext.Protocol => Required protocol; the parser rejects `Unknown` and never infers one.
+RpcParseContext.Transport => Arrival transport, copied to `RpcEnvelope.Transport`. Meant to drive `WebSocketOnlyOverHttp`, which nothing sets in 0.1.0.
+RpcParseContext.ExchangeId => Exchange id for events; 0 asks the parser to allocate one.
+RpcParseContext.ConnectionId => WebSocket connection id, or 0.
+
+RpcParseError.RpcParseError(RpcParseStatus, int, int) => Creates an error position.
+RpcParseError.Status => Payload-level status; the parse method returns the same value.
+RpcParseError.Offset => Absolute byte offset of the fault.
+RpcParseError.MessageIndex => Failing message index, or -1 for a payload-level fault.
+
+RpcParseResult.IsPayloadSuccess => True when `Status` is `Success` and `Envelope` is valid; false for a `default` result.
+RpcParseResult.AllMessagesSucceeded => True when `IsPayloadSuccess` and every message is `Success`; required, not sufficient, for raw forwarding. Allocates nothing.
+RpcParseResult.Status => Payload-level status (always `Error.Status`).
+RpcParseResult.Envelope => The envelope; valid whenever ingest succeeded except for `PayloadEmpty` and `ResourceExhausted`. Dispose it when valid.
+RpcParseResult.Error => Where and why the parse failed.
+RpcParseResult.Deconstruct(out RpcParseStatus, out RpcEnvelope, out RpcParseError) => Splits the result into status, envelope and error.
+
+RpcParseStatus.Success => Payload parsed; individual messages may still fail.
+RpcParseStatus.PayloadEmpty => Empty body.
+RpcParseStatus.PayloadTooLarge => Body exceeds `MaxPayloadBytes`.
+RpcParseStatus.PayloadTooLong => More bytes than the declared length.
+RpcParseStatus.PayloadTruncated => Fewer bytes than the declared length.
+RpcParseStatus.PayloadTimeout => Read exceeded `MaxReadDuration` or fell below the minimum data rate.
+RpcParseStatus.ResourceExhausted => Pool refused a rent: outstanding-bytes budget spent.
+RpcParseStatus.PayloadAborted => Body stream broke off (I/O or invalid-data exception, or cancellation not caused by the caller or the deadline).
+RpcParseStatus.BomNotAllowed => Leading UTF-8 BOM and the profile rejects it.
+RpcParseStatus.InvalidUtf8 => Not valid UTF-8.
+RpcParseStatus.InvalidJson => Not RFC 8259 JSON.
+RpcParseStatus.DepthExceeded => Nesting deeper than `MaxDepth`.
+RpcParseStatus.InvalidRoot => Root is neither an object nor an array.
+RpcParseStatus.EmptyBatch => Root is an empty array.
+RpcParseStatus.BatchTooLarge => More than `MaxBatchItems` items.
+RpcParseStatus.TrailingContent => Non-whitespace after the root value.
+RpcParseStatus.InvalidItem => A Strict batch has an item that failed validation.
+RpcParseStatus.MixedBatch => Batch mixes requests or notifications with responses or server notifications.
+RpcParseStatus.DuplicateId => A Strict batch has two requests with the same id.
+
+RpcMessageStatus.Success => Valid message.
+RpcMessageStatus.NotAnObject => Batch item is not a JSON object.
+RpcMessageStatus.TooManyMembers => Object has more than `MaxMembersPerObject` members.
+RpcMessageStatus.KeyTooLong => Raw key longer than `MaxKeyBytes`.
+RpcMessageStatus.InvalidEscape => Invalid escape in a member name or interpreted string, such as a lone surrogate.
+RpcMessageStatus.DuplicateMember => Two message-object members equal after unescaping.
+RpcMessageStatus.FoldedMemberName => Member name folds to an envelope name (`jsonrpc`, `id`, `method`, ...) without matching it exactly.
+RpcMessageStatus.UnknownMember => Member the profile does not allow.
+RpcMessageStatus.MissingJsonRpc => No `jsonrpc` member.
+RpcMessageStatus.InvalidJsonRpc => `jsonrpc` is not the string `"2.0"`.
+RpcMessageStatus.InvalidId => `id` is not a string, number or null.
+RpcMessageStatus.IdTooLong => Raw id longer than `MaxIdBytes`.
+RpcMessageStatus.NullId => `id` is null and the profile rejects it.
+RpcMessageStatus.IdNotIntegral => Numeric id with a fraction or exponent, rejected by the profile.
+RpcMessageStatus.MissingMethod => Request without `method`.
+RpcMessageStatus.InvalidMethod => `method` is not a string.
+RpcMessageStatus.MethodTooLong => Unescaped method longer than `MaxMethodBytes`.
+RpcMessageStatus.MethodNotAscii => Method byte outside 0x21 to 0x7E, rejected by the profile.
+RpcMessageStatus.MethodEscaped => Method contains an escape, rejected by the profile.
+RpcMessageStatus.MethodFoldVariant => Method folds to a registered name without matching it exactly.
+RpcMessageStatus.InvalidParamsShape => `params` shape not accepted by the method or profile.
+RpcMessageStatus.ParamsLimitExceeded => More than `MaxParams` elements.
+RpcMessageStatus.TooFewParams => Fewer parameters than the schema requires.
+RpcMessageStatus.TooManyParams => More parameters than the schema declares.
+RpcMessageStatus.DuplicateKey => Duplicate, fold-equal or map-equal keys in an object other than the message object.
+RpcMessageStatus.FoldVariantKey => Validated-object key folds to a known key without matching it.
+RpcMessageStatus.UnknownKey => Validated-object key its grammar does not define.
+RpcMessageStatus.EscapedValue => Validated string contains an escape, rejected by the profile.
+RpcMessageStatus.InvalidValue => Parameter value fails its grammar.
+RpcMessageStatus.InputDataMismatch => EVM call object with non-null `data` and `input` that decode differently.
+RpcMessageStatus.NestedLimitExceeded => A nested limit (`MaxMapEntries`, an `EvmLimits` value) exceeded.
+RpcMessageStatus.TooManyFields => More than `MaxFieldsPerMessage` fields.
+RpcMessageStatus.ArenaExhausted => Arena exceeded `MaxArenaBytes`, or the pool refused an arena rent.
+RpcMessageStatus.ForbiddenMember => Request-direction message carries `result` or `error`.
+RpcMessageStatus.NonAsciiKey => Envelope or validated-object key has a byte at or above 0x80 the dialect does not allow.
+RpcMessageStatus.InvalidResponseShape => Response without exactly one of `result` and `error`.
+RpcMessageStatus.InvalidErrorObject => `error` is not a valid JSON-RPC error object.
+RpcMessageStatus.UnexpectedServerNotification => Server notification where none was expected.
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Parsing
+# ---------------------------------------------------------------------------------------------------------------------
+Parsing.RpcDialect => The node raw-forwarded bytes go to (§6.6). Changes which flags make raw forwarding unsafe; never relaxes an invariant.
+Parsing.RpcDialectInfo => The rules of one dialect: flags made safe for raw forwarding, accepted non-ASCII key bytes, verified node release.
+Parsing.RpcParser => Entry point: parses request payloads into pooled `RpcEnvelope`s (§7.1). Immutable and thread-safe; create one per options and registry pair.
+Parsing.RpcParserLimits => Size and count limits for one direction (§6.2). `default` is all zeros and fails `IsValid`.
+Parsing.RpcParserOptions => Per-direction parser settings: profile, dialect, limits and EVM limits (§4.6). Immutable; change with `with`.
+Parsing.RpcProfile => Leniency rows for what the invariants leave open (§6.5): `Strict` (default), `Compatible`, `Permissive`. Override rows with `with`.
+
+Parsing.RpcDialectInfo.Dialect => The dialect these rules describe.
+Parsing.RpcDialectInfo.RawForwardingSafeFlags => Flags this dialect removes from `RawForwardingUnsafe` (`KeyFoldVariant` for geth, none for others).
+Parsing.RpcDialectInfo.AcceptsGoFoldKeyBytes => Whether keys may contain the Go fold variants ſ (U+017F) and K (U+212A); other bytes ≥ 0x80 still give `NonAsciiKey`.
+Parsing.RpcDialectInfo.VerifiedAgainst => Node release the rules were verified against (such as geth v1.17.10), or null.
+Parsing.RpcDialectInfo.For(RpcDialect) => Returns the rules for a dialect without allocating.
+
+Parsing.RpcParser.RpcParser(RpcOptions, RpcMethodRegistry) => Creates a parser for an options and registry pair.
+Parsing.RpcParser.TryParseRequest(ReadOnlySpan<byte>, in RpcParseContext, out RpcEnvelope, out RpcParseError) => Parses a contiguous payload, copying it once into a pooled buffer.
+Parsing.RpcParser.TryParseRequest(in ReadOnlySequence<byte>, in RpcParseContext, out RpcEnvelope, out RpcParseError) => Parses a segmented payload, copying it once into a pooled buffer.
+Parsing.RpcParser.TryParseRequestBorrowed(ReadOnlyMemory<byte>, in RpcParseContext, out RpcEnvelope, out RpcParseError) => Parses in place without copying and sets `Borrowed`; keep the bytes unchanged until disposal.
+Parsing.RpcParser.ParseRequestAsync(Stream, long?, RpcParseContext, CancellationToken) => Reads a body stream under the ingest limits, then parses it; allocation-free after warm-up.
+
+Parsing.RpcParserLimits.MaxAddressSpaceBytes => Exclusive bound on `MaxPayloadBytes + MaxArenaBytes`: 2³⁰ (§5.2).
+Parsing.RpcParserLimits.Default => Request defaults (§6.2 table).
+Parsing.RpcParserLimits.ResponseDefault => Response defaults (§6.2 table).
+Parsing.RpcParserLimits.MaxPayloadBytes => Largest payload; over it gives `PayloadTooLarge`.
+Parsing.RpcParserLimits.MaxArenaBytes => Most arena bytes per envelope; over it gives `ArenaExhausted`.
+Parsing.RpcParserLimits.MaxDepth => Deepest nesting, 1 to 4,096; over it gives `DepthExceeded`.
+Parsing.RpcParserLimits.MaxDepthCeiling => Upper bound a result schema may raise depth to; not read for requests, enforced from P5.
+Parsing.RpcParserLimits.EffectiveDepthCeiling => The larger of `MaxDepth` and `MaxDepthCeiling`; enforced from P5.
+Parsing.RpcParserLimits.MaxBatchItems => Most batch items; the walk stops at item `MaxBatchItems + 1`.
+Parsing.RpcParserLimits.MaxMembersPerObject => Most members in any object, opaque regions included; over it gives `TooManyMembers`.
+Parsing.RpcParserLimits.MaxMapEntries => Most entries in an address- or slot-keyed map; enforced from P3.
+Parsing.RpcParserLimits.MaxNestedDocuments => Most nested typed-data documents; enforced from P4.
+Parsing.RpcParserLimits.MaxInjectedJsonBytes => Largest JSON injected by a disposition or response action; enforced from P5.
+Parsing.RpcParserLimits.MaxIdBytes => Longest raw id token.
+Parsing.RpcParserLimits.MaxMethodBytes => Longest method after unescaping.
+Parsing.RpcParserLimits.MaxParams => Most `params` array elements; over it gives `ParamsLimitExceeded`.
+Parsing.RpcParserLimits.MaxFieldsPerMessage => Most extracted fields per message; enforced from P3.
+Parsing.RpcParserLimits.MaxKeyBytes => Longest raw member name; over it gives `KeyTooLong`.
+Parsing.RpcParserLimits.IsValid => Whether the limits are consistent (minimums, depth ≤ 4,096, address-space bound). Allocates nothing.
+
+Parsing.RpcParserOptions.Default => Request defaults: `Strict`, `RpcDialect.Unknown`, `RpcParserLimits.Default`.
+Parsing.RpcParserOptions.ResponseDefault => Response defaults: `Strict`, `RpcDialect.Unknown`, `RpcParserLimits.ResponseDefault`.
+Parsing.RpcParserOptions.Profile => The profile (default `RpcProfile.Strict`).
+Parsing.RpcParserOptions.Dialect => The raw-forwarding target node (default `RpcDialect.Unknown`).
+Parsing.RpcParserOptions.Limits => Size and count limits (default `RpcParserLimits.Default`).
+Parsing.RpcParserOptions.Evm => EVM nested-list limits; validated in 0.1.0, enforced from P3.
+Parsing.RpcParserOptions.IsValid => Whether the profile is set, the dialect defined and both limit sets valid. Allocates nothing.
+
+Parsing.RpcProfile.Strict => Default profile: rejects every row.
+Parsing.RpcProfile.Compatible => Accepts and flags what geth accepts, except a non-"2.0" `jsonrpc` and scalar params.
+Parsing.RpcProfile.Permissive => Allows and flags every row and isolates every failing batch item.
+Parsing.RpcProfile.AllowLeadingBom => Leading BOM: false gives `BomNotAllowed`; true strips it and sets `BomStripped`.
+Parsing.RpcProfile.AllowMissingJsonRpc => No `jsonrpc`: false gives `MissingJsonRpc`; true sets `JsonRpcMissing`.
+Parsing.RpcProfile.AllowNonStandardJsonRpc => `jsonrpc` other than "2.0": false gives `InvalidJsonRpc`; true sets `JsonRpcInvalid`.
+Parsing.RpcProfile.AllowUnknownEnvelopeMembers => Non-JSON-RPC member: false gives `UnknownMember`; true ignores it and sets `UnknownMembers`.
+Parsing.RpcProfile.AllowEscapedMethod => Escaped method: false gives `MethodEscaped` status; true unescapes it and sets the `MethodEscaped` flag.
+Parsing.RpcProfile.AllowNonAsciiMethod => Method byte outside 0x21 to 0x7E: false rejects; true flags it and the method matches nothing.
+Parsing.RpcProfile.AllowNullParams => `"params": null`: false gives `InvalidParamsShape`; true treats it as absent and sets `ParamsNull`.
+Parsing.RpcProfile.AllowScalarParams => Scalar params: false gives `InvalidParamsShape`; true skips extraction and sets `ParamsScalar`.
+Parsing.RpcProfile.AllowObjectParams => Object params for positional-only protocols (EVM): false rejects; true accepts unextracted and sets `ParamsNotExtracted`.
+Parsing.RpcProfile.IsolateNonObjectBatchItems => Non-object or null batch item: false rejects the payload with `InvalidItem`; true fails only that item.
+Parsing.RpcProfile.IsolateFailingBatchItems => Object batch item failing a message check: false rejects the payload with `InvalidItem`; true fails only that item.
+Parsing.RpcProfile.AllowDuplicateBatchIds => Equal ids in one batch: items always get `DuplicateIdInBatch`; false also rejects the payload with `DuplicateId`.
+Parsing.RpcProfile.AllowNullId => `"id": null`: false gives `NullId`; true sets `IdNull`.
+Parsing.RpcProfile.AllowNonIntegralId => Id with fraction or exponent: false gives `IdNotIntegral` status; true sets the `IdNotIntegral` flag.
+Parsing.RpcProfile.AllowOpaqueFoldDuplicates => Fold-equal keys in an opaque region: `OpaqueFoldDuplicate` is always flagged; false also rejects with `DuplicateKey`.
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Ingest
+# ---------------------------------------------------------------------------------------------------------------------
+Ingest.RpcIngestOptions => How the payload reader buffers and times a body stream (§5.6). Immutable; change with `with`.
+Ingest.RpcIngestOptions.Default => The §5.6 defaults.
+Ingest.RpcIngestOptions.InitialBufferBytes => First buffer size when no length is declared (default 16 KiB).
+Ingest.RpcIngestOptions.TrustDeclaredLengthUpTo => Largest declared length allocated up front (default 64 KiB); above it the buffer grows as bytes arrive.
+Ingest.RpcIngestOptions.MaxReadDuration => Longest body read (default 30 s); over it gives `PayloadTimeout`.
+Ingest.RpcIngestOptions.MinDataRateBytesPerSecond => Minimum rate after the grace period, checked on the average and on sliding 2 s windows (default 4 KiB/s; 0 disables).
+Ingest.RpcIngestOptions.DataRateGracePeriod => Time before the data-rate check applies (default 2 s).
+Ingest.RpcIngestOptions.IsValid => Whether buffer sizes, durations and rate are in range.
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Buffers
+# ---------------------------------------------------------------------------------------------------------------------
+Buffers.PooledBufferWriter => `IBufferWriter<byte>` over a pooled buffer charged to the pool's budget. Reuse with `Reset`; dispose to return the buffer.
+Buffers.RpcBufferPool => Rents byte buffers for payloads, arenas and writers under a budget of live bytes (§5.5); also sizes the envelope-state pool.
+Buffers.PooledBufferWriter.PooledBufferWriter(RpcBufferPool) => Creates a writer that rents from `pool`.
+Buffers.PooledBufferWriter.WrittenCount => Bytes written since construction or the last `Reset`.
+Buffers.PooledBufferWriter.WrittenSpan => Written bytes; invalid after the next write, `Reset` or `Dispose`.
+Buffers.PooledBufferWriter.Advance(int) => Marks `count` bytes as written.
+Buffers.PooledBufferWriter.GetMemory(int) => Writable memory of at least `sizeHint` (min 1) bytes; keep the writer reachable while the memory is in use.
+Buffers.PooledBufferWriter.GetSpan(int) => Writable span of at least `sizeHint` (min 1) bytes.
+Buffers.PooledBufferWriter.Reset() => Sets the count to 0 and keeps the buffer, zeroing written bytes first when the pool clears on return.
+Buffers.PooledBufferWriter.Dispose() => Returns the buffer; later calls do nothing, other members then throw.
+Buffers.RpcBufferPool.RpcBufferPool(ArrayPool<byte>?, long, int, long, bool, int?) => Creates a pool; all defaults match `Shared`.
+Buffers.RpcBufferPool.Shared => Process-wide pool with default settings and an unlimited budget.
+Buffers.RpcBufferPool.MaxOutstandingBytes => Budget of live rented bytes; a rent that would exceed it is refused.
+Buffers.RpcBufferPool.OutstandingBytes => Bytes currently rented, counted by array length.
+Buffers.RpcBufferPool.ClearOnReturn => Whether a return zeroes the region the caller used.
+Buffers.RpcBufferPool.LargeBufferRetention => Arrays kept per power-of-two size class in the large-buffer pool.
+Buffers.RpcBufferPool.MaxRetainedBufferBytes => Largest buffer kept after return; larger ones go to the GC.
+Buffers.RpcBufferPool.EnvelopeStateCapacity => Capacity of the envelope-state pool (§5.3).
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Writing
+# ---------------------------------------------------------------------------------------------------------------------
+Writing.RpcBatchWriter => Frames response entries: in batch mode writes the array (no body if every entry is omitted); in single mode at most one object.
+Writing.RpcErrorCode => Named JSON-RPC error codes (§11.8); only the JSON-RPC 2.0 codes and `ExecutionReverted` are portable across nodes.
+Writing.RpcErrorMapping => Maps each failing parse or message status to an error code, message and suggested HTTP status (§7.4). Immutable.
+Writing.RpcErrorWriter => Writes one compact JSON-RPC error object; static `TryWriteRejection` writes the whole response for a rejected parse.
+Writing.RpcWriteStatus => Result of a writer `Try*` call; after any failure the writer is faulted and returns `InvalidState`.
+
+Writing.RpcBatchWriter.RpcBatchWriter(IBufferWriter<byte>, bool) => Creates a writer over `output`; `isBatch` picks batch or single mode.
+Writing.RpcBatchWriter.TryWriteError(ReadOnlySpan<byte>, int, ReadOnlySpan<byte>) => Writes one error entry (id token, code, UTF-8 message).
+Writing.RpcBatchWriter.TryComplete(out bool) => Closes the array if one was opened and ends the writer; `hasBody` says whether anything was written.
+
+Writing.RpcErrorCode.ParseError => Invalid JSON (JSON-RPC 2.0).
+Writing.RpcErrorCode.InvalidRequest => Not a valid request (JSON-RPC 2.0).
+Writing.RpcErrorCode.MethodNotFound => Method does not exist (JSON-RPC 2.0).
+Writing.RpcErrorCode.InvalidParams => Invalid parameters (JSON-RPC 2.0).
+Writing.RpcErrorCode.InternalError => Internal error (JSON-RPC 2.0).
+Writing.RpcErrorCode.InvalidInput => Invalid input (EIP-1474); geth's generic server error.
+Writing.RpcErrorCode.ResourceNotFound => Resource not found (EIP-1474).
+Writing.RpcErrorCode.ResourceUnavailable => Resource unavailable (EIP-1474); geth uses it for timeouts.
+Writing.RpcErrorCode.TransactionRejected => Transaction rejected (EIP-1474); geth uses it for oversized responses.
+Writing.RpcErrorCode.MethodNotSupported => Method not supported (EIP-1474).
+Writing.RpcErrorCode.LimitExceeded => Limit exceeded (EIP-1474).
+Writing.RpcErrorCode.JsonRpcVersionNotSupported => JSON-RPC version not supported (EIP-1474).
+Writing.RpcErrorCode.ExecutionReverted => Execution reverted (geth); `data` holds the revert bytes.
+Writing.RpcErrorCode.SyncTimeout => `eth_sendRawTransactionSync` timed out (geth); `data` holds the transaction hash.
+
+Writing.RpcErrorMapping.Default => The §7.4 table with its standard messages.
+Writing.RpcErrorMapping.BatchRejectedMessageUtf8 => Message for a valid request in a rejected Strict batch; write it with `InvalidRequest`.
+Writing.RpcErrorMapping.UndecidedMessageUtf8 => Message for a request still `Undecided` at merge time; write it with `InternalError`.
+Writing.RpcErrorMapping.WithMessages(ReadOnlySpan<KeyValuePair<RpcParseStatus, string>>, ReadOnlySpan<KeyValuePair<RpcMessageStatus, string>>) => New mapping with replaced messages; codes and HTTP statuses never change.
+Writing.RpcErrorMapping.GetCode(RpcParseStatus) => Error code for a failing payload status; throws for `Success`.
+Writing.RpcErrorMapping.GetCode(RpcMessageStatus, bool) => Error code for a failing message status; `inMemberName` only matters for `InvalidEscape` (-32600 vs -32602).
+Writing.RpcErrorMapping.GetMessageUtf8(RpcParseStatus) => Unescaped UTF-8 message for a failing payload status.
+Writing.RpcErrorMapping.GetMessageUtf8(RpcMessageStatus, bool) => Unescaped UTF-8 message for a failing message status; `inMemberName` as for `GetCode`.
+Writing.RpcErrorMapping.GetCode(RpcEnvelope, int) => Error code for failed message `index`, using its recorded `InvalidEscape` context; matches `TryWriteRejection`; throws for `Success`.
+Writing.RpcErrorMapping.GetMessageUtf8(RpcEnvelope, int) => Message for failed message `index` from this mapping, with the same context as `GetCode(envelope, index)`.
+Writing.RpcErrorMapping.GetHttpStatus(RpcParseStatus) => Suggested HTTP status: 400 parse or broken body, 413 size, 408 timeout, 503 budget, else 200.
+Writing.RpcErrorMapping.GetHttpStatus(RpcMessageStatus) => Suggested HTTP status for a message-level error (always 200).
+
+Writing.RpcErrorWriter.RpcErrorWriter(IBufferWriter<byte>) => Creates a writer over `output`.
+Writing.RpcErrorWriter.TryWriteError(ReadOnlySpan<byte>, int, ReadOnlySpan<byte>) => Writes the error object (id token, code, UTF-8 message).
+Writing.RpcErrorWriter.TryWriteRejection(RpcEnvelope, RpcParseStatus, RpcErrorMapping, IBufferWriter<byte>, out bool, out int) => Writes the full client response when the parse rejected everything, and suggests the HTTP status; `rejected == false` means a message survived.
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Diagnostics
+# ---------------------------------------------------------------------------------------------------------------------
+Diagnostics.IRpcEventSink => Receives events from an `RpcEventHub`. One instance serves every thread, so implementations must be thread-safe.
+Diagnostics.RpcEvent => One structured event (§13.2). A ref struct: delivery allocates nothing and its spans live only during `OnEvent`.
+Diagnostics.RpcEventCategory => Area an event comes from; single-bit values so the hub can mask them. Consumer events use `Consumer`.
+Diagnostics.RpcEventHub => Fans events out to sinks in order (§13.3). Immutable and thread-safe; masks disabled events, rate-limits, contains sink faults, never throws while emitting.
+Diagnostics.RpcEventHub.Builder => Configures and builds an `RpcEventHub`; not thread-safe. `Build` copies the configuration.
+Diagnostics.RpcEventId => Stable numeric event id (§13.4); library ids are fixed once 1.0 ships, consumer ids start at `MinConsumerId`.
+Diagnostics.RpcEventLevel => Event severity; values match `Microsoft.Extensions.Logging.LogLevel`.
+Diagnostics.RpcStatusKind => Names the enum an event's numeric `Status` belongs to.
+
+Diagnostics.IRpcEventSink.IsEnabled(RpcEventLevel, RpcEventCategory) => Whether the sink wants a level and category; asked at build (fixes the mask) and before each delivery.
+Diagnostics.IRpcEventSink.OnEvent(in RpcEvent) => Handles one event synchronously; must be fast and must not throw (the hub reports faults as `EventSinkFaulted`).
+
+Diagnostics.RpcEvent.RpcEvent(RpcEventId, RpcEventLevel, RpcEventCategory) => Creates an event; `MessageIndex` starts at -1.
+Diagnostics.RpcEvent.Id => Stable numeric id.
+Diagnostics.RpcEvent.Level => Severity.
+Diagnostics.RpcEvent.Category => Category.
+Diagnostics.RpcEvent.Timestamp => When it happened; the hub fills it from its clock when left at default.
+Diagnostics.RpcEvent.ExchangeId => Exchange id, or 0.
+Diagnostics.RpcEvent.ConnectionId => WebSocket connection id, or 0.
+Diagnostics.RpcEvent.MessageIndex => Message index in the payload, or -1.
+Diagnostics.RpcEvent.MethodId => Registry method id, or `RpcMethodId.None` for an unlisted method.
+Diagnostics.RpcEvent.MethodName => UTF-8 method name for registered methods; empty for unlisted ones unless the hub opts in (escaped, ≤ 64 bytes).
+Diagnostics.RpcEvent.Status => Numeric status; `StatusKind` names its enum.
+Diagnostics.RpcEvent.StatusKind => The enum `Status` belongs to.
+Diagnostics.RpcEvent.ErrorCode => JSON-RPC error code, or 0.
+Diagnostics.RpcEvent.HttpStatus => HTTP status, or 0.
+Diagnostics.RpcEvent.Bytes => Byte count, or 0.
+Diagnostics.RpcEvent.Count => Count, or 0 (message count, suppressed count or sink faults, depending on the id).
+Diagnostics.RpcEvent.RelatedId => Event this one reports on (suppressed or faulted id), or 0.
+Diagnostics.RpcEvent.Duration => Duration, or zero.
+Diagnostics.RpcEvent.Flags => Message flags, or `None`.
+Diagnostics.RpcEvent.TraceId => Trace id; the hub fills it from `Activity.Current` when left at default.
+Diagnostics.RpcEvent.Excerpt => Redacted payload excerpt; the hub currently clears it on every event.
+Diagnostics.RpcEvent.Exception => Attached exception for interceptor, sink and unexpected transport faults.
+Diagnostics.RpcEvent.FormatMessage(Span<char>) => Writes a one-line description without allocating; truncates at the last whole field that fits.
+
+Diagnostics.RpcEventHub.DefaultRateLimit => Default limit: 100 events per second per id, for `Warning` and below.
+Diagnostics.RpcEventHub.Disabled => Hub with no sinks; every event is disabled.
+Diagnostics.RpcEventHub.RateLimit => Per-id events per second for `Warning` and below; 0 means unlimited.
+Diagnostics.RpcEventHub.IncludeUnlistedMethodNames => Whether events carry unlisted method names (escaped, ≤ 64 bytes). Off by default.
+Diagnostics.RpcEventHub.NextExchangeId() => Next process-wide exchange id: starts at 1, strictly increasing across threads and hubs.
+Diagnostics.RpcEventHub.IsEnabled(RpcEventLevel, RpcEventCategory) => Whether any sink accepted the level and categories at build time; check it before building an event.
+Diagnostics.RpcEventHub.Emit(in RpcEvent) => Emits a consumer event (id ≥ `MinConsumerId`, category `Consumer`, defined level), otherwise drops it. Never throws.
+Diagnostics.RpcEventHub.Builder.AddSink(IRpcEventSink) => Adds a sink; delivery follows add order.
+Diagnostics.RpcEventHub.Builder.SetLevel(RpcEventId, RpcEventLevel) => Overrides a catalogue event's level.
+Diagnostics.RpcEventHub.Builder.SetRateLimit(int) => Sets the per-id rate limit for `Warning` and below (default 100).
+Diagnostics.RpcEventHub.Builder.IncludeUnlistedMethodNames(bool) => Turns escaped, truncated unlisted method names on or off (default off).
+Diagnostics.RpcEventHub.Builder.UseTimeProvider(TimeProvider) => Sets the clock for timestamps, rate limiting and fault throttling.
+Diagnostics.RpcEventHub.Builder.Build() => Builds the hub, asking each sink which levels and categories it wants.
+
+Diagnostics.RpcEventId.MinConsumerId => Lowest consumer event id (60000).
+Diagnostics.RpcEventId.RpcEventId(int) => Creates an id from its number.
+Diagnostics.RpcEventId.Value => The number.
+Diagnostics.RpcEventId.PayloadRejected => 1001: payload status not `Success`, ingest failures included (Warning, Ingest).
+Diagnostics.RpcEventId.MessageRejected => 1002: message status not `Success` (Information, Parse).
+Diagnostics.RpcEventId.SuspiciousInput => 1003: message has a `Suspicious` flag (Warning, Parse).
+Diagnostics.RpcEventId.PayloadParsed => 1004: parse finished, with message count, bytes and duration (Debug, Parse).
+Diagnostics.RpcEventId.IngestTimeout => 1005: payload read timed out (Warning, Ingest).
+Diagnostics.RpcEventId.ResourceExhausted => 1006: budget refusal such as `ResourceExhausted` or `ArenaExhausted` (Warning, Resources).
+Diagnostics.RpcEventId.UnlistedMethod => 2001: message matched no descriptor (Information, Classification).
+Diagnostics.RpcEventId.MethodFoldVariant => 2002: fold-variant method name (Warning, Classification). Later phase.
+Diagnostics.RpcEventId.UndecidedMessage => 2003: message undecided at merge time (Warning, Disposition). Later phase.
+Diagnostics.RpcEventId.RequestSent => 3001: upstream send started (Debug, Transport). Later phase.
+Diagnostics.RpcEventId.ResponseReceived => 3002: upstream response parsed (Debug, Transport). Later phase.
+Diagnostics.RpcEventId.TransportFailed => 3003: other transport failure (Error, Transport). Later phase.
+Diagnostics.RpcEventId.UpstreamTimeout => 3004: upstream call timed out (Warning, Transport). Later phase.
+Diagnostics.RpcEventId.ResponseTooLarge => 3005: upstream response over its size limit (Warning, Transport). Later phase.
+Diagnostics.RpcEventId.HttpStatusError => 3006: non-2xx HTTP status (Warning, Transport). Later phase.
+Diagnostics.RpcEventId.CorrelationFailed => 4001: correlation failed (Error, Correlation). Later phase.
+Diagnostics.RpcEventId.UpstreamBatchRejected => 4002: upstream rejected a whole batch (Warning, Correlation). Later phase.
+Diagnostics.RpcEventId.UpstreamTruncated => 4003: upstream cut a batch off with -32002 or -32003 (Warning, Correlation). Later phase.
+Diagnostics.RpcEventId.LateResponse => 4004: WebSocket response for a cancelled or timed-out call (Information, Correlation). Later phase.
+Diagnostics.RpcEventId.ForwardFailed => 4005: merger substituted an error for a forwarded message (Warning, Correlation). Later phase.
+Diagnostics.RpcEventId.WebSocketConnected => 5001: WebSocket connected (Information, WebSocket). Later phase.
+Diagnostics.RpcEventId.WebSocketClosed => 5002: WebSocket closed (Information; abnormal closes raised to Warning). Later phase.
+Diagnostics.RpcEventId.WebSocketReconnecting => 5003: WebSocket reconnecting (Warning, WebSocket). Later phase.
+Diagnostics.RpcEventId.MessageTooLarge => 5004: WebSocket message too large, close 1009 (Warning, WebSocket). Later phase.
+Diagnostics.RpcEventId.BackpressureOverflow => 5005: inbound or outbound queue overflowed (Warning, WebSocket). Later phase.
+Diagnostics.RpcEventId.SubscriptionCreated => 5006: subscription created (Debug, Subscription). Later phase.
+Diagnostics.RpcEventId.SubscriptionLost => 5007: subscription lost (Warning, Subscription). Later phase.
+Diagnostics.RpcEventId.NotificationDropped => 5008: notification dropped (Information, Subscription). Later phase.
+Diagnostics.RpcEventId.UnknownSubscription => 5009: notification for an unregistered subscription (Warning, Subscription). Later phase.
+Diagnostics.RpcEventId.UnattributedError => 5010: upstream error frame with `id: null` (Warning, WebSocket). Later phase.
+Diagnostics.RpcEventId.CallOutcomeUnknown => 5011: sent call failed by disconnect (Warning, WebSocket). Later phase.
+Diagnostics.RpcEventId.InterceptorFaulted => 6001: interceptor threw, exception attached (Error, Pipeline). Later phase.
+Diagnostics.RpcEventId.InterceptorTimedOut => 6002: interceptor exceeded its time budget (Warning, Pipeline). Later phase.
+Diagnostics.RpcEventId.MessageRejectedByInterceptor => 6003: interceptor changed a disposition to Reject (Information, Pipeline). Later phase.
+Diagnostics.RpcEventId.ResponseMutated => 6004: response action other than Continue (Debug, Pipeline). Later phase.
+Diagnostics.RpcEventId.EventsSuppressed => 9001: rate-limit summary for one id, see `RelatedId` and `Count` (Warning, Diagnostics).
+Diagnostics.RpcEventId.EventSinkFaulted => 9002: a sink threw, exception attached (Error, Diagnostics).
+Diagnostics.RpcEventId.operator ==(RpcEventId, RpcEventId) => Equal ids.
+Diagnostics.RpcEventId.operator !=(RpcEventId, RpcEventId) => Different ids.
+Diagnostics.RpcEventId.Equals(RpcEventId) => Equal ids.
+Diagnostics.RpcEventId.Equals(object?) => Equal ids when `obj` is an `RpcEventId`.
+Diagnostics.RpcEventId.GetHashCode() => Hash code consistent with `Equals`.
+Diagnostics.RpcEventId.ToString() => Catalogue name, or the number for ids outside the catalogue.
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Fields
+# ---------------------------------------------------------------------------------------------------------------------
+Fields.RpcFact => Decoded field value cached per envelope (48 bytes, §5.4). Payload accessors arrive in P3.
+Fields.RpcFactKind => Value type an `RpcFact` holds.
+Fields.RpcFactStatus => State of a decoded value; treat `Invalid` as deny (§15.3).
+Fields.RpcField => One extracted protocol field (16 bytes): range, id, flags and parameter position. 0.1.0 extracts none.
+Fields.RpcFieldFlags => 16-bit per-field flags; the low byte (`KindCode`) holds the `RpcParamKind`.
+Fields.RpcFieldId => Protocol field id: `(protocol << 8) | ordinal`. `default` names no field.
+Fields.RpcFact.Kind => Value type in the payload.
+Fields.RpcFact.Status => Value state; the payload holds a value only when `Present`.
+Fields.RpcField.NotPositional => `ParamIndex` value for a field that is not a positional parameter.
+Fields.RpcField.Range => The field's value token.
+Fields.RpcField.Id => Protocol field id.
+Fields.RpcField.Flags => Flags, including the parameter kind in `KindCode`.
+Fields.RpcField.FactIndex => Index of the cached fact, or 0 when none exists yet.
+Fields.RpcField.ParamIndex => Position in the params array, or `NotPositional`.
+Fields.RpcField.TokenKind => JSON type of the value token.
+Fields.RpcField.ParamKind => Parameter kind from `KindCode`.
+Fields.RpcFieldId.RpcFieldId(RpcProtocol, byte) => Creates the id of `ordinal` in `protocol`'s field space.
+Fields.RpcFieldId.Value => The 16-bit value.
+Fields.RpcFieldId.Protocol => Owning protocol (high byte).
+Fields.RpcFieldId.Ordinal => Ordinal within the protocol (low byte).
+Fields.RpcFieldId.operator ==(RpcFieldId, RpcFieldId) => Equal ids.
+Fields.RpcFieldId.operator !=(RpcFieldId, RpcFieldId) => Different ids.
+Fields.RpcFieldId.Equals(RpcFieldId) => Equal ids.
+Fields.RpcFieldId.Equals(object?) => Equal ids when `obj` is an `RpcFieldId`.
+Fields.RpcFieldId.GetHashCode() => Hash code consistent with `Equals`.
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Methods
+# ---------------------------------------------------------------------------------------------------------------------
+Methods.RpcCost => A method's load on the node (§8.1); compare for equality only.
+Methods.RpcIntent => What a method does (§8.1); compare for equality only.
+Methods.RpcMethodFlags => What a method can affect, plus retry semantics (§8.1). Reject `Unlisted` unless allowed explicitly.
+Methods.RpcMethodId => 16-bit method id local to the registry that built it; persist names, never ids. `None` (0) means no match.
+Methods.RpcMethodRegistry => Immutable, thread-safe map from method names to descriptors and ids (§8.2). Empty until P2.
+Methods.RpcMethodRegistryBuilder => Collects descriptors and builds an `RpcMethodRegistry`; not thread-safe.
+Methods.RpcParamEntry => One position in an `RpcParamSchema`: kind and optionality.
+Methods.RpcParamKind => Kind of one positional parameter (§9.1); codes 200 to 239 reserved for Solana.
+Methods.RpcParamSchema => Ordered positional parameters of a method (§9.2); optional entries come last.
+Methods.RpcResultSchema => Expected result of a method: shape, nullability and maximum depth.
+Methods.RpcResultSchemaKind => Expected shape of a method result.
+Methods.RpcRiskLevel => Coarse default risk per method (§8.1); compare for equality only.
+Methods.RpcSubscriptionInfo => Protocol-neutral metadata for one subscription kind (§9.13).
+Methods.RpcMethodId.None => Id of a message that matched no descriptor (0).
+Methods.RpcMethodId.Value => The 16-bit value.
+Methods.RpcMethodId.operator ==(RpcMethodId, RpcMethodId) => Equal ids.
+Methods.RpcMethodId.operator !=(RpcMethodId, RpcMethodId) => Different ids.
+Methods.RpcMethodId.Equals(RpcMethodId) => Equal ids.
+Methods.RpcMethodId.Equals(object?) => Equal ids when `obj` is an `RpcMethodId`.
+Methods.RpcMethodId.GetHashCode() => Hash code consistent with `Equals`.
+Methods.RpcMethodRegistry.Count => Number of descriptors, prefix rules included; 0 until P2.
+Methods.RpcMethodRegistryBuilder.Build() => Builds a registry; each call returns a new instance.
+Methods.RpcParamEntry.RpcParamEntry(RpcParamKind, bool) => Creates an entry; `Optional` defaults to false.
+Methods.RpcParamEntry.Kind => Parameter kind.
+Methods.RpcParamEntry.Optional => Whether a request may omit it; optional entries come last.
+Methods.RpcParamSchema.RpcParamSchema(params ReadOnlySpan<RpcParamEntry>) => Creates a schema by copying `entries`.
+Methods.RpcParamSchema.Entries => The positions in order.
+Methods.RpcParamSchema.MinCount => Number of leading required entries.
+Methods.RpcParamSchema.MaxCount => Number of entries.
+Methods.RpcParamSchema.Equals(RpcParamSchema?) => Equal entries in order.
+Methods.RpcParamSchema.Equals(object?) => Equal entries in order when `obj` is an `RpcParamSchema`.
+Methods.RpcParamSchema.GetHashCode() => Hash code consistent with `Equals`.
+Methods.RpcResultSchema.RpcResultSchema(RpcResultSchemaKind, bool, int) => Creates a result schema.
+Methods.RpcResultSchema.Kind => Result shape.
+Methods.RpcResultSchema.Nullable => Whether the result may be null.
+Methods.RpcResultSchema.MaxDepth => Deepest result nesting; the response reader raises its depth limit to it, capped by `EffectiveDepthCeiling`.
+Methods.RpcSubscriptionInfo.RpcSubscriptionInfo(string, string, string, string, string, RpcParamSchema, RpcResultSchema) => Creates subscription metadata.
+Methods.RpcSubscriptionInfo.Namespace => Method namespace, such as `eth`.
+Methods.RpcSubscriptionInfo.Kind => Subscription kind, such as `newHeads`.
+Methods.RpcSubscriptionInfo.SubscribeMethod => Opening method, such as `eth_subscribe`.
+Methods.RpcSubscriptionInfo.UnsubscribeMethod => Closing method, such as `eth_unsubscribe`.
+Methods.RpcSubscriptionInfo.NotificationMethod => Method name of pushed notifications, such as `eth_subscription`.
+Methods.RpcSubscriptionInfo.Options => Parameters the subscribe call takes after the kind.
+Methods.RpcSubscriptionInfo.NotificationResult => Expected result inside each notification.
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Later-phase placeholders (the generator prefixes "Placeholder until <phase>.")
+# ---------------------------------------------------------------------------------------------------------------------
+Evm.EvmLimits => Limits on nested lists inside EVM parameters (§6.2), held by `RpcParserOptions.Evm`. 0.1.0 validates them; enforcement starts in P3. `default` fails `IsValid`.
+Evm.EvmLimits.Default => The §6.2 defaults.
+Evm.EvmLimits.MaxAccessListEntries => Most access-list entries.
+Evm.EvmLimits.MaxStorageKeysPerEntry => Most storage keys per access-list entry.
+Evm.EvmLimits.MaxAuthorizations => Most EIP-7702 authorisations per transaction.
+Evm.EvmLimits.MaxBlobs => Most blobs per transaction (default 6, the EIP-7594 cap).
+Evm.EvmLimits.MaxFilterAddresses => Most addresses in a log filter.
+Evm.EvmLimits.MaxTopicAlternatives => Most alternatives per topic position (default 1,000, geth's cap).
+Evm.EvmLimits.MaxSimulateBlocks => Most blocks per `eth_simulateV1` call.
+Evm.EvmLimits.MaxSimulateCallsPerBlock => Most calls per simulated block.
+Evm.EvmLimits.MaxSimulateCallsTotal => Most calls across one `eth_simulateV1` call.
+Evm.EvmLimits.MaxAuthorizationsPerSimulateCall => Most authorisations per simulated call.
+Evm.EvmLimits.MaxWithdrawals => Most withdrawals in a block override.
+Evm.EvmLimits.IsValid => Whether every limit is at least 1.
+Evm.RawTx.EvmRawTransactionStatus => Result of decoding a raw transaction (§9.9).
+Evm.RawTx.EvmSigningHashStatus => Result of computing a raw transaction's signing hash.
+Evm.Results.EvmEnumeratorStatus => State of an enumerator over validated request or result data.
+Evm.Results.EvmViewStatus => Result of reading a field through a typed result view.
+Evm.TypedData.EvmTypedDataKind => Permit type a recogniser found in a typed-data document.
+Evm.TypedData.EvmTypedDataStatus => Result of reading an EIP-712 typed-data document.
+Proxy.ForwardBody => How the forward builder writes a forwarded message (§11.4).
+Proxy.ForwardIdMode => How the forward builder treats request ids (§11.4).
+Proxy.UpstreamErrorPolicy => What the merger does with a node error (§11.5).
+Pipeline.RpcInterceptorFailurePolicy => What the pipeline does when an interceptor or middleware throws (§12.6).
+Correlation.RpcCorrelationStatus => Result of matching a response envelope to what was sent (§10.3).
+Transport.RpcTransportStatus => Result of a transport send.
+Transport.WebSockets.RpcBackpressurePolicy => What a WebSocket connection does when its outbound queue overflows (§14.3).
+Solana.SolanaFieldIds => Reserved Solana field-id space, `(2 << 8) | ordinal` (§9.13); no fields defined.
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Key internals table of the optional docs/start-here.md, in this order. Names are simple type names (nested types too).
+# ---------------------------------------------------------------------------------------------------------------------
+!internal RpcPayloadReader => Ingest: turns a span, sequence, borrowed memory or stream into a pooled `EnvelopeState` holding the payload, or an ingest status.
+!internal StreamReadOperation => Progressive body-stream read and the `IValueTaskSource` behind `ParseRequestAsync`: buffer growth, deadline, data-rate checks; no allocation when warm.
+!internal JsonTokenizer => Non-throwing RFC 8259 tokeniser over one contiguous buffer; validates every byte it passes and tracks depth. Every read site uses it.
+!internal RpcRequestWalk => The request walk (§6.1): BOM, UTF-8 check, one tokeniser pass, duplicates at every depth, limits, profile and batch rules; fills the envelope state.
+!internal MessageWalk => State of one message object while the walk is inside it.
+!internal RequestWalkScratch => Reusable walk storage on a pooled state: duplicate-key sets per depth, member counters, key buffer, tokeniser depth stacks.
+!internal EnvelopeState => Pooled state behind `RpcEnvelope`: payload, arena, message, field, fact and error tables, and the generation counter; a finaliser recovers leaked buffers.
+!internal RpcArena => Per-envelope space for derived bytes such as unescaped strings, addressed above the payload; pooled chunks that never move.
+!internal DuplicateKeySet => Finds duplicate member names in one object after unescaping and Go folding; linear scan, then hashed; growth is charged to the budget.
+!internal JsonUnescaper => Decodes JSON string escapes without throwing or allocating, in place of `Utf8JsonReader.CopyString`.
+!internal GoFold => Go `encoding/json` key folding limited to ASCII targets: ASCII case, ſ to `s`, Kelvin sign to `k`.
+!internal JsonKeyMatcher => Matches raw member names against one table of known keys: exact match first, then `GoFold`.
+!internal BatchIds => Finds equal exposed ids in a batch (§10.3 equivalence) through canonical forms and a hash table.
+!internal RpcParseEvents => Emits the parse events (1001 to 1006 and 2001) once per payload or message, after the walk.
+!internal RpcJsonOutput => Byte-level writer helpers: output reservation, id-token validation, string escaping, error-object encoding.
