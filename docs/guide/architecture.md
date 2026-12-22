@@ -125,7 +125,7 @@ Caveat: about six foreign CPU-bound processes ran during the measurements, so ab
 - Token, depth and offset semantics match `Utf8JsonReader` with default options, so tests can compare the two token by token.
 - Depths 0 to 63 use one inline `ulong`. Deeper limits, up to `MaxDepthCeiling` (4,096), take caller scratch (`DepthScratchLength`; 504 bytes at 4,096). `RequestWalkScratch` holds separate stacks for the main and deferred readers.
 - Pass readers by `ref`. A copy forks the position but shares the deep scratch, which corrupts both readers.
-- The R1 spike code (`Benchmarks/R1/`) is no longer in the tree. `EccentricWare.Web3.RPC.Benchmarks/Tokeniser/` benchmarks the production tokeniser.
+- The R1 spike code (`Benchmarks/R1/`) is no longer in the tree. `bench/EccentricWare.Web3.RPC.Benchmarks/Tokeniser/` benchmarks the production tokeniser.
 
 Open item, from P5: §10.5 streaming response validation needs incremental input, which the tokeniser does not support.
 

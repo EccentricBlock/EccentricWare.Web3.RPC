@@ -41,7 +41,7 @@ Build settings (`Directory.Build.props`, `Directory.Packages.props`, the library
 | `test/EccentricWare.Web3.RPC.AotSmoke` | Native AOT app: parses, writes rejections, disposes. Exits 1 on any failure. | `dotnet publish test/EccentricWare.Web3.RPC.AotSmoke -c Release -r linux-x64 -o artifacts/aot-smoke && artifacts/aot-smoke/EccentricWare.Web3.RPC.AotSmoke` |
 | `test/EccentricWare.Web3.RPC.ConsumerSmoke` | Restores the packed `.nupkg` from `artifacts/packages` like an outside consumer. Not in the `.slnx`. | `scripts/pack.sh && scripts/check-dependencies.sh` |
 | `test/EccentricWare.Web3.RPC.FuzzTests` | SharpFuzz harnesses `unescaper` and `request`. Run alone, it replays files. | `scripts/replay-fuzz-seeds.sh` or `scripts/fuzz.sh` |
-| `EccentricWare.Web3.RPC.Benchmarks` | BenchmarkDotNet suites. Reaches internal types (tokeniser, pools) through `InternalsVisibleTo`. | `dotnet run -c Release --project EccentricWare.Web3.RPC.Benchmarks -- --filter '*'` |
+| `bench/EccentricWare.Web3.RPC.Benchmarks` | BenchmarkDotNet suites. Reaches internal types (tokeniser, pools) through `InternalsVisibleTo`. | `dotnet run -c Release --project bench/EccentricWare.Web3.RPC.Benchmarks -- --filter '*'` |
 | `test/corpus/fuzz` | Seed corpora and `request.dict`. Byte-exact (`.gitattributes` sets `-text`). | Used by the fuzz scripts |
 
 ## Testing
@@ -137,8 +137,8 @@ The long differential takes about a minute. Without the variable it passes as Sk
 `PoolBenchmarks` times the pool hot paths (`StateCycle`, `SmallBufferCycle`, `LargeBufferCycle`, `ParseEthCall`) at 1 and 16 threads, with no gap and a 1,500 ns gap between operations. `PoolPathParseBenchmarks` runs the §18 payloads (`eth_blockNumber`, `eth_call`, a batch of 100, the 4 MiB raw transaction) through the span, borrowed and stream entry points against the reader walk.
 
 ```bash
-dotnet run -c Release --project EccentricWare.Web3.RPC.Benchmarks -- --list flat
-dotnet run -c Release --project EccentricWare.Web3.RPC.Benchmarks -- --filter '*RequestParse*'
+dotnet run -c Release --project bench/EccentricWare.Web3.RPC.Benchmarks -- --list flat
+dotnet run -c Release --project bench/EccentricWare.Web3.RPC.Benchmarks -- --filter '*RequestParse*'
 ```
 
 Reports go to `artifacts/benchmarks` (`--artifacts` overrides). Close fuzzers and other heavy work first, and record the machine load.

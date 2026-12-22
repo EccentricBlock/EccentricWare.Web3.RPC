@@ -62,7 +62,7 @@ Release status:
 | `test/EccentricWare.Web3.RPC.AotSmoke` | Native AOT smoke app; exits 1 on any failure. |
 | `test/EccentricWare.Web3.RPC.ConsumerSmoke` | Consumes the packed `.nupkg` like an outside consumer for the G6 check. Not in the `.slnx`. |
 | `test/corpus/fuzz` | Committed fuzz seed corpora and dictionary. Byte-exact (`.gitattributes`). |
-| `EccentricWare.Web3.RPC.Benchmarks` | BenchmarkDotNet suites (tokeniser, parser, events, pools, baselines). |
+| `bench/EccentricWare.Web3.RPC.Benchmarks` | BenchmarkDotNet suites (tokeniser, parser, events, pools, baselines). |
 | `scripts/` | `pack.sh`, `publish.sh`, `check-dependencies.sh`, `fuzz.sh`, `replay-fuzz-seeds.sh`, `g6-known-violations.txt`, `tests/` (script tests and fixtures), `fixtures/` (Go key-matching generator). |
 | `docs/` | Specification, guides, maintenance, benchmarks, `tools/ApiIndex`. |
 | `.github/workflows` | `ci.yml` and `release.yml`. |
@@ -97,7 +97,7 @@ Run from the repository root. SDK: .NET 10.0.1xx only. `global.json` asks for 10
 | Pack (restore, build, test, pack) | `scripts/pack.sh` |
 | G6 check as CI runs it | `scripts/check-dependencies.sh --allow-known` (needs a packed package) |
 | Fuzz one target | `scripts/fuzz.sh <unescaper\|request> --seconds 600` (Linux, clang with libFuzzer) |
-| Benchmarks (quiet machine only) | `dotnet run -c Release --project EccentricWare.Web3.RPC.Benchmarks -- --filter '*RequestParse*'` |
+| Benchmarks (quiet machine only) | `dotnet run -c Release --project bench/EccentricWare.Web3.RPC.Benchmarks -- --filter '*RequestParse*'` |
 | Regenerate the public API index | `dotnet run --project docs/tools/ApiIndex -c Release` (`--check` writes nothing and exits 1 if stale) |
 
 - Release judges pass or fail. Debug runs `Debug.Assert` invariants; run it as well when you touch the walk. Allocation guarantees hold in Release only (spec §5.7).

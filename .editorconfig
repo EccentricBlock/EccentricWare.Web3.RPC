@@ -113,5 +113,5 @@ dotnet_diagnostic.CA1707.severity = none
 dotnet_diagnostic.CA2007.severity = none
 
 # Smoke apps and benchmarks are executables, not libraries.
-[{test/EccentricWare.Web3.RPC.AotSmoke,test/EccentricWare.Web3.RPC.ConsumerSmoke,EccentricWare.Web3.RPC.Benchmarks}/**/*.cs]
+[{test/EccentricWare.Web3.RPC.AotSmoke,test/EccentricWare.Web3.RPC.ConsumerSmoke,bench/EccentricWare.Web3.RPC.Benchmarks}/**/*.cs]
 dotnet_diagnostic.CA2007.severity = none

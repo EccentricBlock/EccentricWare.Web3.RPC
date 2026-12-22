@@ -2686,7 +2686,7 @@ Every failure path ends in a defined, closed outcome. Tests MUST cover each row 
 /test/EccentricWare.Web3.RPC.ConsumerSmoke/    references the packed .nupkg; G6 deps.json check
 /test/corpus/                                  differential and fuzz seed corpus
 /test/geth-differential/                       geth v1.17.10 envelope excerpts (LGPL-3.0, modification notices) and the Go driver (pending; never packed)
-/EccentricWare.Web3.RPC.Benchmarks/
+/bench/EccentricWare.Web3.RPC.Benchmarks/     BenchmarkDotNet suites (tokeniser, parser, events, pools, baselines; not packed)
 /samples/                                      ILogger event-sink adapter, proxy sample (not packed; P8, §21)
 /scripts/pack.sh   /scripts/publish.sh   /scripts/fuzz.sh   /scripts/replay-fuzz-seeds.sh   /scripts/geth-differential.sh (pending)
 /.github/workflows/ci.yml   /.github/workflows/release.yml
