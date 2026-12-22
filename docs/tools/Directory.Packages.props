@@ -1,0 +1,6 @@
+<Project>
+  <!-- Stops MSBuild importing the repository's central package versions. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>
