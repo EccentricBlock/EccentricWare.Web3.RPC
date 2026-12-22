@@ -27,7 +27,7 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
-    <!-- No baseline until the first publish (spec §16.3). -->
+    <!-- No baseline yet: 0.1.0 was the first publish. Set PackageValidationBaselineVersion when preparing the next release (spec §16.3). -->
     <EnablePackageValidation>true</EnablePackageValidation>
   </PropertyGroup>
 

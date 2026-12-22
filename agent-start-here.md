@@ -8,10 +8,10 @@ Entry document for an LLM coding agent that has no prior context on this reposit
 
 Release status:
 
-- `v0.1.0` has not been tagged and nothing is on nuget.org.
+- 0.1.0 is published on nuget.org (tag `v0.1.0` on `main`, released through `release.yml` on 2026-12-22). The next version needs the bump and API baseline steps in [AGENTS.md](AGENTS.md) (releases and public API).
 - The strict G6 dependency gate is waived (maintainer decision, 2026-12-22). `EccentricWare.Web3.DataTypes` 2.1.0 pulls in EF Core and `Microsoft.Extensions.*`; CI and the release gate both tolerate exactly the 10 packages in `scripts/g6-known-violations.txt` and fail on anything else (risk R5, spec §4.4). See [docs/maintenance.md](docs/maintenance.md).
-- `PublicAPI.Shipped.txt` holds the 0.1.0 public API; `PublicAPI.Unshipped.txt` holds only `#nullable enable`. New API goes in `PublicAPI.Unshipped.txt` (spec §16.5).
-- The first work landed on `main` through pull request #2.
+- `PublicAPI.Shipped.txt` holds the published 0.1.0 API; `PublicAPI.Unshipped.txt` holds only `#nullable enable` until new API is added. New API goes in `PublicAPI.Unshipped.txt` (spec §16.5).
+- The first work landed on `main` through pull request #2; the release preparation through pull request #3.
 - Some XML docs (for example `Parsing/RpcParserLimits.cs`) say "Not enforced in 0.1.0": that is the current version. The phase roadmap in the guides and in [docs/implementation-context.md](docs/implementation-context.md) lists future phases under versions 0.2.0 to 0.7.0 (spec §16.5).
 
 ## Read order
@@ -145,7 +145,7 @@ No known release blockers in the repository: the G6 waiver and the filled `Publi
 
 ## Release process
 
-- A release is a `v<Version>` tag; the tag must equal `<Version>` in `Directory.Build.props` (`v0.1.0` today).
+- A release is a `v<Version>` tag; the tag must equal `<Version>` in `Directory.Build.props` (`v0.1.0`, the version published today).
 - `.github/workflows/release.yml` runs the `gates` job with no secret: `scripts/pack.sh`, script tests, seed replay, AOT smoke, then `publish.sh --gates-only` (licence, README and G6 gates; G6 tolerates the known list).
 - The `publish` job runs only for a `v*` tag after the gates pass. It verifies the recorded package hashes, logs in with `NuGet/login` (nuget.org Trusted Publishing, OIDC, no stored API key) and runs `publish.sh --push`.
 - That job uses environment `production`, which needs a deployment rule allowing only `v*` tags and the `NUGET_USER` secret. A tag ruleset named `release-tags` restricts who can create `v*` tags.
