@@ -341,7 +341,7 @@ The library reads JSON with its own non-throwing tokeniser (§6.1) and writes it
 **Plan:**
 1. In `DataTypes` (same owner), move the EF value converters into `EccentricWare.Web3.DataTypes.EntityFrameworkCore` and release `DataTypes` without EF Core.
 2. This library references that release. CI asserts G6 against the packed `.nuspec` and a consumer `deps.json`.
-3. Until step 1 ships, the projects in this repository may use the exclusion so that tests and benchmarks run. The release workflow blocks publishing (§16.4).
+3. Until step 1 ships, the projects in this repository may use the exclusion so that tests and benchmarks run. The release workflow tolerates exactly the 10 known packages listed in `scripts/g6-known-violations.txt` and fails on any other forbidden dependency (§16.4). The maintainer waived the strict gate on 2026-12-22 so that 0.1.0 can publish; the package README warns consumers that EF Core arrives transitively, and the waiver ends when `DataTypes` ships without EF Core.
 
 ### 4.5 Threading model
 
@@ -2737,7 +2737,7 @@ The older reference projects were removed from `EccentricWare.Web3.RPC.slnx` in 
   - triggered by a `v*` tag or `workflow_dispatch`;
   - the publish job runs in the `production` environment, whose deployment rule allows only `v*` tags and which holds the `NUGET_USER` secret (the nuget.org username, an identifier). The environment has no required reviewers (single maintainer); a `release-tags` tag ruleset restricts who can create `v*` tags. The nuget.org Trusted Publishing policy pins the repository, `release.yml` and `production`, not the ref, so the deployment rule is what stops a branch run from obtaining a key. Setup is in `docs/maintenance.md`;
   - only the publish job has `id-token: write`; the gates job has no token and no secret;
-  - refuses to run unless the licence gate (the `LICENSE` file is in the package) and the G6 gate pass;
+  - refuses to run unless the licence gate (the `LICENSE` file is in the package) and the G6 gate pass (the known-violations form, §4.4);
   - repeats the CI gates, including the fuzz seed replay and the README gate, then packs and pushes.
 
 No API key is stored anywhere; the only secret is `NUGET_USER` in the `production` environment.
@@ -2746,7 +2746,7 @@ No API key is stored anywhere; the only secret is `NUGET_USER` in the `productio
 
 The policy:
 - **Pre-release:** every version before the first NuGet publish is pre-release. Breaking API changes are allowed and are recorded only in `PublicAPI.Unshipped.txt`; no migration note is required. The version stays 0.1.0 through the remediation packages and segmentation.
-- **First publish:** at the first NuGet publish, `PublicAPI.Shipped.txt` is filled from `PublicAPI.Unshipped.txt`, and the package-validation baseline is set (§16.3).
+- **First publish:** at the first NuGet publish, `PublicAPI.Shipped.txt` is filled from `PublicAPI.Unshipped.txt` (done for 0.1.0, which leaves `PublicAPI.Unshipped.txt` holding only `#nullable enable`), and the package-validation baseline is set (§16.3).
 - **After it:** SemVer applies. Each later phase bumps the minor version until 1.0 (pre-1.0 minors may still break, as SemVer allows), and every break carries a migration note in the package README. P8 produces `1.0.0-rc.N`.
 - **Tags** are `v{version}`. `0.0.1` was P0 and `0.1.0` is P1.
 - **First publish is 0.1.0,** tag `v0.1.0`. The SemVer plan above applies after the first publish: later phases bump the minor version towards 1.0, pre-1.0 minors may break, and every break carries a migration note.
@@ -2988,7 +2988,7 @@ Until a bare-metal host exists, the R-I virtual machine, with pinned launches, i
 | R2 | Non-geth node behaviour is unverified; geth's own behaviour changes with its toolchain | Differential job; `Unknown` dialect; canonical forwarding. Trigger: if geth moves to `encoding/json/v2`, re-verify F9, whose v2 fold also removes `_` and `-` |
 | R3 | `DataTypes` gaps (blob wrapper, signing hash, signature bounds) | Implemented here (§9.9, §9.10); proposed upstream |
 | R4 | EIP-7594 wrapper details and the Permit2 address are unconfirmed | Confirm in P3 and P4 before use |
-| R5 | The `DataTypes` release without EF Core is a prerequisite for publishing | The interim exclusion lets P0 to P7 proceed |
+| R5 | `DataTypes` 2.1.0 pulls EF Core into every consumer of the package | The interim exclusion lets the repository build and test. The strict gate was waived for 0.1.0 (§4.4): the release gate tolerates only the 10 known packages, and the package README warns consumers. The waiver ends when `DataTypes` ships without EF Core |
 | R6 | Lifetimes of pooled spans, refs and memory cannot be enforced by the compiler | By-value indexer; documentation; Debug poisoning; fuzz assertion. Accepted residual hazards: (1) the stream read's recycle action matches on a 16-bit value-task version, so a `GetResult` suspended across 65,536 later operations on the same state could act on the wrong one; (2) a pool head's 43-bit tag means ABA needs 2⁴³ successful swaps on one head while one thread is suspended. |
 | R7 | Node output varies across chains and L2s | Response profiles; lenient view grammars; unknown fields flagged |
 | R8 | GPL-3.0 obligations for third-party products that link the library (accepted) | Contributor agreements before external contributions keep the owner's freedom |

@@ -248,7 +248,7 @@ assert "a placeholder in the package README carries the gate's marker" readme_ma
 
 dir="$(fresh_package pkg-default-gate-fail)"
 run publish_with "$fake_key" "$dir" gate-fail --confirm 1.2.3
-check_result "G6 gate failure blocks the push" 1 "G6 gate failed"
+check_result "G6 gate failure blocks the push" 1 "G6 gate failed; publishing is blocked by a forbidden dependency"
 assert "  dotnet not called" dotnet_not_called
 assert "  no gate record" no_marker "$dir"
 
@@ -257,8 +257,8 @@ assert "  no gate record" no_marker "$dir"
 dir="$(fresh_package pkg-default-ok)"
 run publish_with "$fake_key" "$dir" gate-pass --confirm 1.2.3
 check_result "pushes when key, --confirm and gates agree" 0 "Gates passed"
-assert "  gate: strict, key not in its environment, node reuse off" \
-  gate_log_brackets "gate --strict env=hidden ancestors=" " nodereuse=1"
+assert "  gate: known-violations mode, key not in its environment, node reuse off" \
+  gate_log_brackets "gate --allow-known env=hidden ancestors=" " nodereuse=1"
 assert "  build servers shut down before the push; no key in dotnet's environment" \
   dotnet_log_is "build-server shutdown"$'\n'"$(push_line "$dir")"
 
@@ -280,13 +280,13 @@ assert "  gate never ran" gate_not_called
 
 echo "stale" >"$dir/publish-gates.sha256"
 run publish_with - "$dir" gate-fail --gates-only --confirm 1.2.3
-check_result "--gates-only gate failure" 1 "G6 gate failed"
+check_result "--gates-only gate failure" 1 "G6 gate failed; publishing is blocked by a forbidden dependency"
 assert "  stale gate record removed" no_marker "$dir"
 
 run publish_with - "$dir" gate-pass --gates-only --confirm 1.2.3
 check_result "--gates-only passes" 0 "Gates passed"
-assert "  gate: strict, no key in its or any ancestor's environment, node reuse off" \
-  gate_log_is "gate --strict env=hidden ancestors=hidden nodereuse=1"
+assert "  gate: known-violations mode, no key in its or any ancestor's environment, node reuse off" \
+  gate_log_is "gate --allow-known env=hidden ancestors=hidden nodereuse=1"
 assert "  dotnet not called" dotnet_not_called
 assert "  gate record holds the package hashes" marker_matches "$dir"
 
@@ -444,6 +444,37 @@ run "$check" --nuspec "$nuspec_ok" --deps-json "$deps_real"
 check_result "partial fixture arguments are a setup error" 2 "go together"
 run check_with "$nuspec_ok" "$deps_real" "$rc_ok" --strict --allow-known
 check_result "two modes are a setup error" 2 "at most one"
+
+# --- publish.sh joined to the real check-dependencies.sh ---------------------------------
+# The stub gates above prove which mode publish.sh asks for. These runs put the real checker behind
+# publish.sh (through the test hook, with fixture inputs), so the release gate itself is exercised:
+# the known DataTypes chain passes, and a forbidden package outside the list blocks the release.
+
+for case in known new-forbidden; do
+  case "$case" in
+    known) deps_for_case="$deps_real" ;;
+    new-forbidden) deps_for_case="$work/new-forbidden.deps.json" ;;
+  esac
+  cat >"$stubs/gate-real-$case" <<EOF2
+#!/usr/bin/env bash
+exec "$check" --nuspec "$nuspec_ok" --deps-json "$deps_for_case" --runtimeconfig "$rc_ok" --allow-list "$fixtures/g6-known-violations.txt" "\$@"
+EOF2
+  chmod +x "$stubs/gate-real-$case"
+done
+
+echo
+echo "publish.sh with the real G6 checker"
+
+dir="$(fresh_package pkg-real-g6-known)"
+run publish_with - "$dir" gate-real-known --gates-only --confirm 1.2.3
+check_result "release gate passes the known DataTypes 2.1.0 chain" 0 "Gates passed"
+assert "  gate record written" marker_matches "$dir"
+
+dir="$(fresh_package pkg-real-g6-new)"
+run publish_with - "$dir" gate-real-new-forbidden --gates-only --confirm 1.2.3
+check_result "release gate blocks a forbidden package outside the known list" 1 "not on the known list: package Microsoft.Extensions.Http/10.0.15"
+assert "  publishing is blocked" grep -qF "G6 gate failed; publishing is blocked" <<<"$output"
+assert "  no gate record" no_marker "$dir"
 
 # --- fuzz.sh argument checks -------------------------------------------------------------
 # Each case fails before anything is fetched, built or published.

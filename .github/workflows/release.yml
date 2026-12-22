@@ -87,10 +87,11 @@ jobs:
           dotnet publish test/EccentricWare.Web3.RPC.AotSmoke -c Release -r linux-x64 -o artifacts/aot-smoke
           artifacts/aot-smoke/EccentricWare.Web3.RPC.AotSmoke
 
-      # Licence gate, strict G6 gate (spec §4.4, risk R5) and the tag version check, then a record
+      # Licence gate, README gate, G6 gate (spec §4.4, risk R5; tolerates only the 10 packages in
+      # scripts/g6-known-violations.txt) and the tag version check, then a record
       # of the package hashes. On a ref that is not a release tag, the packed version stands in
       # for the tag so the gates still run; the publish job is skipped there.
-      - name: Release gates (licence, strict G6, version)
+      - name: Release gates (licence, README, G6 known list, version)
         id: gates
         env:
           VERSION: ${{ steps.version.outputs.version }}
