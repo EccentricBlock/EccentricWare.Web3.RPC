@@ -6,7 +6,7 @@ Current status, plan and decisions for the EccentricWare.Web3.RPC build, for mai
 
 | Field | Value |
 | --- | --- |
-| Version | 0.1.0 (`Directory.Build.props`), the first publish (tag `v0.1.0`). The package ships the request-side codec only (spec §16.5). Nothing is on nuget.org yet. |
+| Version | 0.1.0 (`Directory.Build.props`), the first publish, released on 2026-12-22 (tag `v0.1.0`). The package ships the request-side codec only (spec §16.5). |
 | Delivered | P0 (scaffolding), P1 (request parsing, buffers and pools, error writers, event hub), the P1 remediation packages, the proxy API additions, test rigour work and the contention-free pools (commits `98b22a3` to `2d9fb2a`) and the Trusted Publishing release workflow (`9bd695c`). |
 | Branch | `main`. The work arrived through pull request #2 (a single commit on the initial commit `08b630c`). |
 | Specification | `design-spec.md`, Draft 0.8. Text marked **Pending** is normative but not implemented; spec §0 explains how to read it. |
@@ -35,7 +35,7 @@ The decisions that shape day-to-day work:
 | Fail-closed API | Fail-closed API: failed messages expose no method or params; `IsPayloadSuccess` and `AllMessagesSucceeded` replace `IsSuccess`. |
 | Forwarding rule | Forwarding rule before P5: forward the raw bytes only when `AllMessagesSucceeded` and no `RawForwardingUnsafe` flag; otherwise re-frame from `Range` slices. The package README holds the consumer contract. |
 | Event sink and samples | `RpcChannelEventSink` and `RpcEventRecord` arrive in P6; `/samples/` in P8. |
-| Pre-release | Everything before the first publish is pre-release: breaking changes are allowed. SemVer applies after the first publish. |
+| Pre-release | Ended with the first publish (0.1.0, 2026-12-22). SemVer applies from now on, so a break to a published member needs a migration note. |
 | §16.5 note | The first publish is 0.1.0, tag `v0.1.0`. |
 
 ## Phase plan
@@ -46,7 +46,7 @@ Phases come from spec §21.
 | --- | --- | --- | --- |
 | P0 | 0.0.1 | Scaffolding (§16) | Done |
 | P1 | 0.1.0 | Buffers, arena, handles, pools, ingest, tokeniser, envelope walk, limits, invariants, profiles, dialects, writers, event hub | Done; this is the first published version |
-| Remediation and segmentation | 0.1.0 (unpublished) | P1 remediation, proxy API additions, test rigour, contention-free pools: done. Then the four pending packages above | Partly done (see Status) |
+| Remediation and segmentation | after 0.1.0 (version chosen at release preparation) | P1 remediation, proxy API additions, test rigour, contention-free pools: done. Then the four pending packages above | Partly done (see Status) |
 | P2 | 0.2.0 | Registry, classification, `GetDescriptor` | Not started |
 | P3 | 0.3.0 | EVM extraction, grammar, facts, raw transactions, differential harness | Not started |
 | P4 | 0.4.0 | EIP-712 | Not started |
@@ -55,7 +55,7 @@ Phases come from spec §21.
 | P7 | 0.7.0 | WebSocket | Not started |
 | P8 | 1.0.0-rc | Full differential matrix, fuzzing campaign, gates frozen, README, `/samples/` | Not started |
 
-The version stays 0.1.0 through the remediation packages and segmentation; later phases are minor releases towards 1.0 (spec §16.5).
+0.1.0 is published, so the remediation packages and segmentation ship in the next release, whose version is chosen when it is prepared; later phases are minor releases towards 1.0 (spec §16.5). The Pending items in the spec's "Breaking changes after 0.1.0" list (§16.5) are breaks against the published package and need migration notes.
 
 ## Where things are in the specification
 

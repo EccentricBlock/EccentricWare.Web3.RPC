@@ -4,7 +4,7 @@
 | --- | --- |
 | Document status | Draft 0.8, for review. P0 and P1 are delivered. Text marked **Pending** is normative but not yet implemented; §0 says how to read it, and §21 gives the order of the pending work. |
 | Date | 2026-12-08 |
-| Package | `EccentricWare.Web3.RPC`, version 0.1.0 (the first publish, §16.5), unpublished until the `v0.1.0` tag release. The version policy is §16.5. |
+| Package | `EccentricWare.Web3.RPC`, version 0.1.0 (the first publish, §16.5), published to nuget.org on 2026-12-22 (tag `v0.1.0`). The version policy is §16.5. |
 | Target | .NET 10 / C# 14, `net10.0` only, one assembly |
 | Dependencies | `EccentricWare.Web3.DataTypes`, in a release without EF Core (§4.4). No ASP.NET Core, no `Microsoft.Extensions.*`, no EF Core. |
 | Author / company | EccentricBlock / EccentricWare |
@@ -2723,7 +2723,7 @@ The older reference projects were removed from `EccentricWare.Web3.RPC.slnx` in 
 | Licence | `PackageLicenseFile` = `LICENSE` (GPL-3.0). No SPDX expression, because `-only` versus `-or-later` is not stated by the file. |
 | `RepositoryUrl`, `PackageProjectUrl` | `https://github.com/EccentricBlock/EccentricWare.Web3.RPC`, with `RepositoryType` git, `PublishRepositoryUrl`, and SourceLink |
 | Symbols | `IncludeSymbols`, `snupkg`, `EmbedUntrackedSources` |
-| Validation | `EnablePackageValidation`; a baseline is added after the first publish |
+| Validation | `EnablePackageValidation`; `PackageValidationBaselineVersion` is set to the previous published version when the first release after 0.1.0 is prepared |
 
 ### 16.4 Scripts and workflows
 
@@ -2745,14 +2745,14 @@ No API key is stored anywhere; the only secret is `NUGET_USER` in the `productio
 ### 16.5 Versioning
 
 The policy:
-- **Pre-release:** every version before the first NuGet publish is pre-release. Breaking API changes are allowed and are recorded only in `PublicAPI.Unshipped.txt`; no migration note is required. The version stays 0.1.0 through the remediation packages and segmentation.
-- **First publish:** at the first NuGet publish, `PublicAPI.Shipped.txt` is filled from `PublicAPI.Unshipped.txt` (done for 0.1.0, which leaves `PublicAPI.Unshipped.txt` holding only `#nullable enable`), and the package-validation baseline is set (§16.3).
+- **Pre-release (ended with the first publish):** every version before the first NuGet publish was pre-release. Breaking API changes were allowed and were recorded only in `PublicAPI.Unshipped.txt`, with no migration note.
+- **First publish:** at the first NuGet publish, `PublicAPI.Shipped.txt` is filled from `PublicAPI.Unshipped.txt` (done for 0.1.0, which leaves `PublicAPI.Unshipped.txt` holding only `#nullable enable`). The package-validation baseline cannot be set until a published version exists, so it is set when the first release after 0.1.0 is prepared (§16.3).
 - **After it:** SemVer applies. Each later phase bumps the minor version until 1.0 (pre-1.0 minors may still break, as SemVer allows), and every break carries a migration note in the package README. P8 produces `1.0.0-rc.N`.
 - **Tags** are `v{version}`. `0.0.1` was P0 and `0.1.0` is P1.
 - **First publish is 0.1.0,** tag `v0.1.0`. The SemVer plan above applies after the first publish: later phases bump the minor version towards 1.0, pre-1.0 minors may break, and every break carries a migration note.
 
-**Changes since earlier unpublished 0.1.0 builds** (listed for maintainers; no consumer can hold code written against those builds, because 0.1.0 is the first publish):
-- `RpcParseResult.IsSuccess` became `IsPayloadSuccess`, with `AllMessagesSucceeded` added.
+**Breaking changes after 0.1.0** (0.1.0 is published, so consumers can hold code written against it: each item marked Pending changes a member that 0.1.0 shipped and needs a migration note in the package README of the release that carries it):
+- Already in 0.1.0, listed for history: `RpcParseResult.IsSuccess` became `IsPayloadSuccess`, with `AllMessagesSucceeded` added.
 - Pending: `GetPayload` and `Slice` return `RpcByteSegments`; `PooledBufferWriter.WrittenSpan` is replaced by `WrittenSegments` and `SliceWritten`. Write segments in order (`foreach (ROS<byte> segment in envelope.GetPayload()) …`). An asynchronous writer flushes by sub-range: `Slice(new JsonRange(offset, 64 KiB))`, write its segments, `await FlushAsync`, repeat, because a ref struct cannot cross an `await`. Never copy a whole large payload into a `PipeWriter` with one `GetSpan` (§7.2).
 - Pending: `RpcIngestOptions.TrustDeclaredLengthUpTo` is removed; a stream read holds at most 16 KiB before the first data byte, and `InitialBufferBytes` above 16,384 is clamped for the first rent.
 - Pending: under the `Unknown` dialect, escaped methods and escaped validated values now make a message unsafe to forward raw (rule 3).
@@ -3015,7 +3015,7 @@ Removed from this document. The decision history is not published.
 | --- | --- | --- | --- |
 | P0 | 0.0.1 | Scaffolding (§16): props, central package management, analyzers, PublicAPI, pack and publish scripts, CI and release workflows, solution hygiene, AOT and consumer smoke apps, interim EF Core exclusion, benchmark baselines | A valid `.nupkg` and `.snupkg`; CI green, verified on GitHub through a draft PR (planned; until then each CI step has run locally); nothing published |
 | P1 | 0.1.0 | Buffers, arena, handles (seqlock, finaliser), pools and budget, ingest, unescaper, key matcher and folding, envelope walk (no `Skip`), limits, invariants, profiles and dialects (envelope-level rows), status precedence, batch rules, error mapping, error and batch writers, event hub and parse events, Solana placeholders. **R1 decision** (taken early in P1), and the non-throwing tokeniser. | §17.1 envelope-level rows and the §17.2 rows P1 can meet (the HTTP rows are P6) green; fuzz harness running; R1 decided |
-| Remediation and segmentation | 0.1.0 (unpublished) | P1 remediation R-A to R-E, R-H and R-I (done); then, in order, `ingest-cancellation-dispatch` (§5.6), `spec-alignment-fixes` (the other Pending corrections, with the README, flag-set, dialect and range-check changes), `contention-counters` (inserted before `segmented-baseline`, so the segmentation baseline `BASE_SEG`, the `segmented-baseline` commit, includes it) and `segmented-payloads` (§5.10), whose first package is `segmented-baseline`; then R-F (performance, §18) | Each package's own acceptance criteria; its §17 rows green; `contention-counters` meets its CC1 and CC2 gates (§18) or the miss is explicitly accepted. Each package, when it lands, removes its own Pending markers (§0); the final package verifies that none of its markers remains |
+| Remediation and segmentation | after 0.1.0 (version chosen at release preparation) | P1 remediation R-A to R-E, R-H and R-I (done); then, in order, `ingest-cancellation-dispatch` (§5.6), `spec-alignment-fixes` (the other Pending corrections, with the README, flag-set, dialect and range-check changes), `contention-counters` (inserted before `segmented-baseline`, so the segmentation baseline `BASE_SEG`, the `segmented-baseline` commit, includes it) and `segmented-payloads` (§5.10), whose first package is `segmented-baseline`; then R-F (performance, §18) | Each package's own acceptance criteria; its §17 rows green; `contention-counters` meets its CC1 and CC2 gates (§18) or the miss is explicitly accepted. Each package, when it lands, removes its own Pending markers (§0); the final package verifies that none of its markers remains |
 | P2 | 0.2.0 | Registry, suffix and prefix rules, Appendix A, classification, fold-variant detection, `RpcMethodDescriptor` and `GetDescriptor`; the subscription namespace rule; `TenantBoundId` on the filter methods | Lookup within target; table review |
 | P3 | 0.3.0 | EVM extraction, deep validation, grammar, facts, enumerators, ABI bridge, raw transactions, blob wrapper, signing hash, bounds, recovery interface and recovery budget, slot totals, the request duplicate-key cap and hashed map checks, trace flags, URI redaction; **differential harness** (Docker runner, echo contract) | Differential corpus (request items) green on latest geth |
 | P4 | 0.4.0 | EIP-712 parse, validation, views, digest with the work-unit budgets, recognisers; sign payloads | Vectors green; typed-data target met |
